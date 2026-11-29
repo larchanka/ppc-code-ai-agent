@@ -120,7 +120,10 @@ Code Agent is equipped with native tools that allow it to act as an autonomous c
 - **`write_file`**: Create or overwrite files on the filesystem.
 - **`edit_file`**: Surgically edit existing files by replacing, inserting, or deleting specific line ranges (`start_line` to `end_line`, 1-based, inclusive) with replacement `content`.
 - **`list_dir`**: Browse directories and examine repository structures.
-- **`run_shell`**: Execute Unix commands in the Tiger shell (`sh`/`bash`), allowing the agent to run tests, inspect system metrics, manage processes, and build software.
+- **`grep`**: Search file contents using pure-Perl regular expressions with 1-based line numbers (`path:line:content`), optional glob/extension filtering (`glob`), case sensitivity toggle (`case_sensitive`), and configurable match limits (`max_matches`, default 50). Runs in-process with `File::Find`—zero shell fork overhead; available in both main agent and read-only `plan` subagents.
+- **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
+- **`run_shell`**: Execute Unix commands in the Tiger shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on vintage Macs.
+- **`fetch_url`**: Fetch web pages and API responses directly using the bundled modern TLS 1.2/1.3 `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CLAUDE_FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
 - **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget and conversation history.
 
 ### Sub-Agent Delegation & Context Isolation
@@ -129,8 +132,8 @@ When dealing with large codebases or exploratory analysis, running multiple tool
 
 1. **Context Isolation**: The sub-agent executes in a completely separate, temporary message session. Only its final summary is returned to the parent agent, keeping the main context clean and fast.
 2. **Specialized Roles**:
-   - **`plan`**: Strictly **read-only** mode (`read_file`, `list_dir`). File modification and shell execution are blocked, so it never prompts for destructive confirmation. Perfect for codebase survey and planning.
-   - **`build`** (default): Full implementation mode (`read_file`, `write_file`, `edit_file`, `list_dir`, `run_shell`). To prevent runaway recursion, sub-agents cannot invoke further sub-agents.
+   - **`plan`**: Strictly **read-only** mode (`read_file`, `list_dir`, `grep`, `glob`). File modification, shell execution, and external web requests are blocked, so it never prompts for destructive confirmation. Perfect for codebase survey and planning.
+   - **`build`** (default): Full implementation mode (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `glob`, `run_shell`, `fetch_url`). To prevent runaway recursion, sub-agents cannot invoke further sub-agents.
 3. **Turn Budget & Loop Safety**:
    - Sub-agents are capped at **50 turns** maximum.
    - In both the initial prompt and every tool result, the remaining turn countdown is injected into the context (`[Turn X of 50. Turns remaining: Y]`), ensuring the sub-agent plans within its budget.
@@ -248,8 +251,11 @@ graph TD
     ToolGate -->|Approved / /auto| T2["write_file"]
     ToolGate -->|Approved / /auto| T3["edit_file"]
     ToolGate -->|Approved / /auto| T4["list_dir"]
-    ToolGate -->|Approved / /auto| T5["run_shell"]
-    ToolGate -->|Approved / /auto| T6["invoke_subagent<br/>(plan / build)"]
+    ToolGate -->|Approved / /auto| T5["grep"]
+    ToolGate -->|Approved / /auto| T6["glob"]
+    ToolGate -->|Approved / /auto| T7["run_shell<br/>(timeout & 8KB cap)"]
+    ToolGate -->|Approved / /auto| T8["fetch_url<br/>(TLS curl & 32KB cap)"]
+    ToolGate -->|Approved / /auto| T9["invoke_subagent<br/>(plan / build)"]
     
     T1 --> Loop
     T2 --> Loop
@@ -257,6 +263,9 @@ graph TD
     T4 --> Loop
     T5 --> Loop
     T6 --> Loop
+    T7 --> Loop
+    T8 --> Loop
+    T9 --> Loop
 ```
 
 ---
@@ -356,6 +365,13 @@ export GEMINI_API_KEY="AIzaSy..."
 # export CLAUDE_AUTO_COMPACT="1"
 # export CLAUDE_COMPACT_THRESHOLD_CHARS="100000"
 # export CLAUDE_COMPACT_THRESHOLD_TURNS="10"
+
+# Shell execution hardening (timeout in seconds, max output buffer in bytes)
+# export CLAUDE_SHELL_TIMEOUT="30"
+# export CLAUDE_SHELL_MAX_OUTPUT="8192"
+
+# Web fetch limits (max response body size in bytes)
+# export CLAUDE_FETCH_MAX_OUTPUT="32768"
 ```
 
 ### Supported Environment Variables
@@ -374,6 +390,9 @@ export GEMINI_API_KEY="AIzaSy..."
 | `CLAUDE_AUTO_COMPACT` | Enable automatic background tool output compaction | `1` |
 | `CLAUDE_COMPACT_THRESHOLD_CHARS` | Character threshold in conversation history before triggering compaction | `100000` |
 | `CLAUDE_COMPACT_THRESHOLD_TURNS` | User turn count in conversation history before triggering compaction | `10` |
+| `CLAUDE_SHELL_TIMEOUT` | Shell command execution timeout in seconds before killing process group | `30` |
+| `CLAUDE_SHELL_MAX_OUTPUT` | Maximum shell stdout/stderr capture buffer in bytes before truncation | `8192` (8 KB) |
+| `CLAUDE_FETCH_MAX_OUTPUT` | Maximum HTTP response body size in bytes for `fetch_url` before truncation | `32768` (32 KB) |
 | `CLAUDE_CURL` | Custom path to a TLS 1.2+ capable `curl` binary | Auto-detected / bundled toolchain |
 | `CLAUDE_CACERT` | Custom path to Mozilla root CA certificate bundle (`cacert.pem`) | Auto-detected / `$BUILD_DIR/src/cacert.pem` |
 | `CLAUDE_TYPE_DELAY` | Simulated typing speed in seconds per character (`0` to disable) | `0.005` (PowerPC) / `0.003` (modern) |
@@ -415,7 +434,7 @@ perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scr
 prove -v t/*.t
 ```
 
-Test coverage includes 25 automated test suites:
+Test coverage includes 28 automated test suites:
 - `t/agents_context.t`: Global (~/.agents/AGENTS.md) and project-local instructions loading and deduplication.
 - `t/auto_manual_commands.t`: Unit tests for `/auto`, `/manual`, state accessors, and tool bypass logic.
 - `t/banner.t`: Unit tests for two-tone ANSI banner formatting, 80-column bounds, and `$NO_COLOR` graceful degradation.
@@ -435,12 +454,15 @@ Test coverage includes 25 automated test suites:
 - `t/prompt_injection.t`: Security tests for untrusted tool output XML tag escaping and spotlighting.
 - `t/retry.t`: Unit tests for automatic LLM API call retry logic (max 3 retries, 5s delay, transient HTTP/JSON/provider error recovery, and sub-agent resilience).
 - `t/select_model_interactive.t`: Terminal menu navigation, key reading, and scrolling tests.
+- `t/shell_timeout_truncation.t`: Unit tests for process group timeout termination, partial output capture, and 8KB buffer truncation.
 - `t/skills_context.t`: Global (`~/.agents/skills`) and project (`./.agents/skills`) skill frontmatter parsing, scope tagging (`[global]` / `[project]`), `dev`/`ino` deduplication, and lazy `<available_skills>` system prompt injection.
 - `t/stats_command.t`: Unit tests for session statistics, provider token extraction, formatting engine, `/stats` command, and `/new` reset.
 - `t/subagents.t`: Unit tests for sub-agent invocation (`plan`/`build`), turn countdown injection, loop limits, and ANSI tree formatting.
 - `t/thinking_visuals.t`: Extended reasoning / thinking progress visual timers.
 - `t/tool_call_visuals.t`: ANSI formatting and compact parameter summaries for tool calls.
+- `t/tool_fetch_url.t`: Unit tests for URL validation, mocked curl execution, SSL certificate handling, binary content detection, and size truncation.
 - `t/tool_read_edit_file.t`: Line slicing and targeted multi-line editing tests.
+- `t/tool_search.t`: Unit tests for pure-Perl regex `grep` with line numbers, wildcard `glob`, recursion, directory exclusion, and limit truncation.
 
 ---
 

@@ -83,6 +83,19 @@ sub _summary_list_dir {
     return (!defined $p || $p eq '' || $p eq '.') ? ('.') : (extract_basename($p));
 }
 
+sub _summary_pattern_and_path {
+    my ($input, $pat_keys, $path_keys) = @_;
+    my $pat = _first_nonempty_param($input, @$pat_keys);
+    my $p = _first_nonempty_param($input, @$path_keys);
+    $p = '.' if !defined $p || $p eq '';
+    my @out = (defined $pat && length $pat) ? (qq{"@{[truncate_text($pat, 20)]}"}) : ('""');
+    push @out, ($p eq '.' ? '.' : extract_basename($p));
+    return @out;
+}
+
+sub _summary_grep { return _summary_pattern_and_path($_[0], [qw(pattern regex query)], [qw(path dir file)]); }
+sub _summary_glob { return _summary_pattern_and_path($_[0], [qw(pattern glob)], [qw(path dir)]); }
+
 sub _summary_invoke_subagent {
     my ($input) = @_;
     my $type = (defined $input->{subagent_type} && length $input->{subagent_type})
@@ -91,6 +104,12 @@ sub _summary_invoke_subagent {
     my @out = ("[$type]");
     push @out, truncate_text($input->{task}, 30) if defined $input->{task} && length $input->{task};
     return @out;
+}
+
+sub _summary_fetch_url {
+    my ($input) = @_;
+    my $url = _first_nonempty_param($input, 'url', 'uri');
+    return (defined $url && length $url) ? ($url) : ();
 }
 
 sub _summary_generic_tool {
@@ -111,6 +130,9 @@ my %TOOL_SUMMARY_FORMATTERS = (
     edit_file       => \&_summary_edit_file,
     run_shell       => \&_summary_run_shell,
     list_dir        => \&_summary_list_dir,
+    grep            => \&_summary_grep,
+    glob            => \&_summary_glob,
+    fetch_url       => \&_summary_fetch_url,
     invoke_subagent => \&_summary_invoke_subagent,
 );
 

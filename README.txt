@@ -45,6 +45,23 @@ The agent can also autonomously delegate tasks to specialized sub-agents
 ("plan" for read-only exploration, "build" for implementation) with their
 own isolated context to keep conversation history clean.
 
+AGENT TOOLS & CAPABILITIES
+--------------------------
+The agent is equipped with native tools for coding and system management:
+- read_file      : Read file content, with optional line range (start_line, end_line)
+- write_file     : Create or overwrite files
+- edit_file      : Replace specific line ranges with replacement content
+- list_dir       : Browse directories and inspect repository structure
+- grep           : Pure-Perl regex search across files with line numbers (path:line:match)
+                   and optional glob filter; runs in-process with zero fork overhead
+- glob           : Pure-Perl recursive wildcard discovery (**/*.pl, *.txt)
+- run_shell      : Execute shell commands with process group timeout (default 30s)
+                   and 8KB output cap to prevent hangs and out-of-memory errors
+- fetch_url      : Download web pages or APIs over TLS 1.2/1.3 via bundled curl,
+                   with URL validation, confirmation, 32KB cap, and injection defense
+- invoke_subagent: Delegate tasks to isolated "plan" (read-only: read_file, list_dir,
+                   grep, glob) or "build" sub-agents with dedicated turn budgets
+
 SESSION PERSISTENCE & RESUMPTION
 ---------------------------------
 Conversations are automatically saved as schema-v1 JSON files with permissions
@@ -120,6 +137,9 @@ Settings and API keys are stored in "$HOME/.code-agent/env" (permissions 0600):
 - CLAUDE_AUTO_COMPACT: Enable automatic tool result compaction (default: 1)
 - CLAUDE_COMPACT_THRESHOLD_CHARS: Chars threshold before auto-compaction (100000)
 - CLAUDE_COMPACT_THRESHOLD_TURNS: User turns threshold before auto-compaction (10)
+- CLAUDE_SHELL_TIMEOUT: Shell execution timeout in seconds before killing process group (default: 30)
+- CLAUDE_SHELL_MAX_OUTPUT: Shell stdout/stderr output cap in bytes before truncation (default: 8192)
+- CLAUDE_FETCH_MAX_OUTPUT: Max HTTP response body size in bytes for fetch_url (default: 32768)
 - CLAUDE_SESSIONS_DIR: Custom path for saved sessions directory (~/.code-agent/sessions)
 - CLAUDE_MAX_SESSIONS: Max saved sessions before auto-pruning oldest (default: 100)
 - CLAUDE_SESSION_AUTO_TITLE: Auto-generate session title via LLM (1 = enabled, 0 = disabled)
