@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Agent — AI for Vintage PowerPC Macs</title>
+<meta name="description" content="A self-contained terminal AI agent for Mac OS X 10.4 Tiger PowerPC Macs. Claude, Gemini and local LLMs on your vintage iBook, PowerBook or Power Mac — zero dependencies.">
+<style>
+:root{
+  --bg:#0a0c10;
+  --bg2:#0e1218;
+  --panel:#12161f;
+  --panel2:#161b26;
+  --line:#232a38;
+  --txt:#e8ecf4;
+  --dim:#8b94a8;
+  --faint:#5b6376;
+  --green:#4ade80;
+  --green-dim:#22c55e;
+  --cyan:#22d3ee;
+  --amber:#fbbf24;
+  --pink:#f472b6;
+  --purple:#a78bfa;
+  --mono:"SF Mono","Menlo","Monaco","Consolas","Courier New",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Inter",Roboto,Helvetica,Arial,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--txt);font-family:var(--sans);overflow-x:hidden;line-height:1.6}
+::selection{background:rgba(74,222,128,.3)}
+a{color:var(--green);text-decoration:none}
+
+/* ---------- ambient background ---------- */
+.bg-grid{position:fixed;inset:0;z-index:-2;background-image:
+  linear-gradient(rgba(74,222,128,.035) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(74,222,128,.035) 1px,transparent 1px);
+  background-size:44px 44px;mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 40%,transparent 100%);
+  -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 40%,transparent 100%)}
+.bg-glow{position:fixed;z-index:-1;border-radius:50%;filter:blur(110px);opacity:.16;pointer-events:none}
+.bg-glow.g1{width:640px;height:640px;background:#22c55e;top:-260px;left:-160px;animation:drift 26s ease-in-out infinite alternate}
+.bg-glow.g2{width:520px;height:520px;background:#22d3ee;top:10%;right:-220px;animation:drift 32s ease-in-out infinite alternate-reverse}
+.bg-glow.g3{width:600px;height:600px;background:#a78bfa;bottom:-320px;left:30%;animation:drift 38s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(70px,50px) scale(1.12)}}
+
+/* scanline overlay on hero only */
+.crt{position:relative}
+.crt::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);
+  mix-blend-mode:overlay}
+
+/* ---------- layout ---------- */
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+section{padding:96px 0}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:var(--green);display:inline-flex;align-items:center;gap:10px;margin-bottom:18px}
+.eyebrow::before{content:"";width:28px;height:1px;background:var(--green)}
+h2{font-size:clamp(1.8rem,4vw,2.7rem);font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-bottom:14px}
+.sub{color:var(--dim);max-width:640px;font-size:1.05rem}
+
+/* ---------- nav ---------- */
+nav{position:fixed;top:0;left:0;right:0;z-index:100;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  background:rgba(10,12,16,.72);border-bottom:1px solid transparent;transition:border-color .3s}
+nav.scrolled{border-bottom-color:var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.logo{font-family:var(--mono);font-weight:700;font-size:1rem;color:var(--txt);display:flex;align-items:center;gap:10px}
+.logo .mark{color:var(--green);text-shadow:0 0 14px rgba(74,222,128,.55)}
+.nav-links{display:flex;gap:26px;align-items:center}
+.nav-links a{color:var(--dim);font-size:.92rem;transition:color .2s}
+.nav-links a:hover{color:var(--txt)}
+.btn{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.85rem;padding:10px 20px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--txt);cursor:pointer;transition:all .25s}
+.btn:hover{border-color:var(--green);box-shadow:0 0 22px rgba(74,222,128,.18)}
+.btn.primary{background:linear-gradient(135deg,#16a34a,#22c55e);border-color:#2ea75b;color:#04110a;font-weight:700}
+.btn.primary:hover{box-shadow:0 0 32px rgba(74,222,128,.45);transform:translateY(-1px)}
+.hamb{display:none;background:none;border:none;color:var(--txt);font-size:1.5rem;cursor:pointer}
+
+/* ---------- hero ---------- */
+.hero{padding:170px 0 110px;position:relative;text-align:left}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+.hero-badge{font-family:var(--mono);font-size:.72rem;color:var(--amber);border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);padding:6px 12px;border-radius:99px;display:inline-block;margin-bottom:22px}
+.hero-badge .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(251,191,36,.5)}50%{opacity:.55;box-shadow:0 0 0 6px rgba(251,191,36,0)}}
+.hero h1{font-size:clamp(2.4rem,5.2vw,3.9rem);font-weight:800;letter-spacing:-.03em;line-height:1.06;margin-bottom:22px}
+.hero h1 .accent{background:linear-gradient(92deg,#4ade80,#22d3ee 55%,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{color:var(--dim);font-size:1.12rem;max-width:520px;margin-bottom:32px}
+.hero-cta{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:38px}
+.hero-meta{display:flex;gap:26px;flex-wrap:wrap;font-family:var(--mono);font-size:.78rem;color:var(--faint)}
+.hero-meta span b{color:var(--green);font-weight:600}
+
+/* ---------- terminal ---------- */
+.term{background:#07090d;border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  box-shadow:0 24px 70px rgba(0,0,0,.55),0 0 0 1px rgba(74,222,128,.06),0 0 60px rgba(34,197,94,.07);
+  transform-style:preserve-3d;transition:transform .3s ease}
+.term-bar{display:flex;align-items:center;gap:8px;background:var(--panel2);padding:11px 14px;border-bottom:1px solid var(--line)}
+.term-bar .d{width:12px;height:12px;border-radius:50%}
+.term-bar .d1{background:#ff5f57}.term-bar .d2{background:#febc2e}.term-bar .d3{background:#28c840}
+.term-bar .title{margin-left:8px;font-family:var(--mono);font-size:.72rem;color:var(--faint)}
+.term-controls{margin-left:auto;display:flex;gap:6px}
+.term-controls button{font-family:var(--mono);font-size:.65rem;color:var(--dim);background:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer;transition:all .2s}
+.term-controls button:hover{color:var(--green);border-color:var(--green)}
+.term-body{font-family:var(--mono);font-size:.78rem;line-height:1.75;padding:18px;height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.term-body .c-user{color:var(--cyan)}
+.term-body .c-agent{color:var(--green)}
+.term-body .c-dim{color:var(--faint)}
+.term-body .c-amber{color:var(--amber)}
+.term-body .c-white{color:var(--txt)}
+.term-body .c-pink{color:var(--pink)}
+.term-body .c-purple{color:var(--purple)}
+.cursor{display:inline-block;width:8px;height:14px;background:var(--green);vertical-align:-2px;animation:blink 1s steps(1) infinite;box-shadow:0 0 8px rgba(74,222,128,.7)}
+@keyframes blink{50%{opacity:0}}
+
+/* ---------- stats band ---------- */
+.stats{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(18,22,31,.5),rgba(10,12,16,0));padding:44px 0}
+.stats .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;text-align:center}
+.stat .n{font-family:var(--mono);font-size:2.2rem;font-weight:700;color:var(--txt)}
+.stat .n em{font-style:normal;color:var(--green)}
+.stat .l{font-size:.8rem;color:var(--faint);font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+
+/* ---------- idea ---------- */
+.idea .wrap{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:start}
+.pain{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.pain .head{padding:16px 20px;font-family:var(--mono);font-size:.8rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.pain .head.bad{color:#f87171}.pain .head.good{color:var(--green)}
+.pain ul{list-style:none;padding:8px 0}
+.pain li{padding:13px 20px;display:flex;gap:12px;font-size:.95rem;color:var(--dim);border-bottom:1px solid rgba(35,42,56,.5)}
+.pain li:last-child{border-bottom:none}
+.pain li .ic{font-family:var(--mono)}
+.pain.bad-panel li .ic{color:#f87171}.pain.good-panel li .ic{color:var(--green)}
+.idea-points{margin-top:26px;display:flex;flex-direction:column;gap:14px}
+.idea-point{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.idea-point .ic{font-size:1.15rem;line-height:1.4}
+.idea-point b{display:block;font-size:.95rem;margin-bottom:2px}
+.idea-point span{color:var(--dim);font-size:.88rem}
+
+/* ---------- features ---------- */
+.features-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
+.fcard{border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--panel);position:relative;overflow:hidden;transition:transform .3s,border-color .3s,box-shadow .3s}
+.fcard::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,50%),rgba(74,222,128,.07),transparent 45%);opacity:0;transition:opacity .3s}
+.fcard:hover{transform:translateY(-4px);border-color:#33405a;box-shadow:0 14px 40px rgba(0,0,0,.4)}
+.fcard:hover::before{opacity:1}
+.fcard .fic{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;margin-bottom:16px;background:var(--panel2);border:1px solid var(--line)}
+.fcard h3{font-size:1.02rem;margin-bottom:8px;font-weight:700}
+.fcard p{color:var(--dim);font-size:.88rem}
+.fcard .tag{position:absolute;top:20px;right:20px;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;color:var(--faint);border:1px solid var(--line);border-radius:99px;padding:2px 8px}
+
+/* ---------- providers ---------- */
+.prov-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:34px 0 26px}
+.ptab{font-family:var(--mono);font-size:.82rem;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--dim);cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:9px}
+.ptab .pd{width:8px;height:8px;border-radius:50%}
+.ptab[data-p="anthropic"] .pd{background:#f97362}.ptab[data-p="gemini"] .pd{background:#60a5fa}.ptab[data-p="openai"] .pd{background:var(--purple)}
+.ptab.active{color:var(--txt);border-color:#3b465e;background:var(--panel2);box-shadow:0 0 24px rgba(34,211,238,.08)}
+.ptab.active[data-p="anthropic"]{border-color:rgba(249,115,98,.5)}
+.ptab.active[data-p="gemini"]{border-color:rgba(96,165,250,.5)}
+.ptab.active[data-p="openai"]{border-color:rgba(167,139,250,.5)}
+.prov-panel{display:none;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);animation:fadeUp .45s ease both}
+.prov-panel.active{display:grid}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.prov-info{padding:30px}
+.prov-info h3{font-size:1.25rem;margin-bottom:6px}
+.prov-info .price{font-family:var(--mono);font-size:.78rem;margin-bottom:18px}
+.prov-info p{color:var(--dim);font-size:.93rem}
+.prov-info ul{list-style:none;margin-top:18px}
+.prov-info li{padding:8px 0;color:var(--dim);font-size:.9rem;display:flex;gap:10px;border-bottom:1px solid rgba(35,42,56,.4)}
+.prov-info li:last-child{border-bottom:none}
+.prov-info li::before{content:"▸";color:var(--green)}
+.prov-code{border-left:1px solid var(--line);background:#07090d;font-family:var(--mono);font-size:.78rem;padding:26px;line-height:1.9;color:var(--dim);overflow-x:auto}
+.prov-code .k{color:var(--cyan)}.prov-code .v{color:var(--amber)}.prov-code .c{color:#4b5364}
+
+/* ---------- subagent flow ---------- */
+.flow-demo{margin-top:40px;border:1px solid var(--line);border-radius:14px;background:#07090d;font-family:var(--mono);font-size:.78rem;padding:26px;line-height:2;min-height:230px}
+.flow-demo .ln{opacity:0;transform:translateX(-8px);transition:all .4s ease;white-space:pre-wrap}
+.flow-demo .ln.show{opacity:1;transform:none}
+.flow-replay{margin-top:14px}
+
+/* ---------- commands ---------- */
+.cmd-search{margin-top:36px;display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 18px;background:var(--panel);max-width:420px}
+.cmd-search span{color:var(--green);font-family:var(--mono)}
+.cmd-search input{flex:1;background:none;border:none;outline:none;color:var(--txt);font-family:var(--mono);font-size:.88rem}
+.cmd-search input::placeholder{color:var(--faint)}
+.cmd-table{margin-top:22px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.cmd-row{display:grid;grid-template-columns:210px 1fr;border-bottom:1px solid var(--line);transition:background .2s}
+.cmd-row:last-child{border-bottom:none}
+.cmd-row:hover{background:rgba(74,222,128,.04)}
+.cmd-row .cmd{font-family:var(--mono);font-size:.8rem;color:var(--cyan);padding:13px 18px}
+.cmd-row .desc{padding:13px 18px;color:var(--dim);font-size:.88rem;border-left:1px solid var(--line)}
+.cmd-row.hidden{display:none}
+.no-results{display:none;padding:22px;color:var(--faint);font-family:var(--mono);font-size:.8rem}
+
+/* ---------- quick start ---------- */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
+.step{border:1px solid var(--line);border-radius:14px;padding:26px;background:var(--panel);position:relative}
+.step .num{font-family:var(--mono);font-size:2.6rem;font-weight:700;color:transparent;-webkit-text-stroke:1px var(--green);opacity:.7;line-height:1;margin-bottom:14px}
+.step h3{font-size:1rem;margin-bottom:8px}
+.step p{color:var(--dim);font-size:.88rem;margin-bottom:14px}
+.step code{display:block;font-family:var(--mono);font-size:.78rem;background:#07090d;border:1px solid var(--line);border-radius:8px;padding:10px 14px;color:var(--green);overflow-x:auto}
+
+/* ---------- compatibility ---------- */
+table.compat{width:100%;margin-top:36px;border-collapse:collapse;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.9rem}
+.compat th{background:var(--panel2);text-align:left;padding:14px 18px;font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.compat td{padding:14px 18px;border-top:1px solid var(--line);color:var(--dim)}
+.compat td:first-child{color:var(--txt);font-weight:600}
+.compat tr:hover td{background:rgba(74,222,128,.03)}
+
+/* ---------- cta ---------- */
+.cta{border:1px solid var(--line);border-radius:20px;padding:70px 40px;text-align:center;background:
+  radial-gradient(600px circle at 50% 0%,rgba(74,222,128,.08),transparent 60%),var(--panel);position:relative;overflow:hidden}
+.cta h2{margin-bottom:12px}
+.cta p{color:var(--dim);max-width:540px;margin:0 auto 30px}
+
+/* ---------- footer ---------- */
+footer{border-top:1px solid var(--line);padding:36px 0;font-family:var(--mono);font-size:.75rem;color:var(--faint)}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+/* ---------- reveal ---------- */
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+
+/* ---------- responsive ---------- */
+@media(max-width:960px){
+  .hero .wrap,.idea .wrap{grid-template-columns:1fr}
+  .features-grid{grid-template-columns:repeat(2,1fr)}
+  .prov-panel{grid-template-columns:1fr}
+  .prov-code{border-left:none;border-top:1px solid var(--line)}
+  .stats .wrap{grid-template-columns:repeat(2,1fr);gap:28px}
+  .steps{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .features-grid{grid-template-columns:1fr}
+  .nav-links{display:none}
+  .hamb{display:block}
+  .nav-links.open{display:flex;position:absolute;top:64px;left:0;right:0;flex-direction:column;background:var(--bg2);border-bottom:1px solid var(--line);padding:18px 24px;gap:16px}
+  section{padding:64px 0}
+  .hero{padding:130px 0 80px}
+}
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-glow g1"></div><div class="bg-glow g2"></div><div class="bg-glow g3"></div>
+
+<nav id="nav">
+  <div class="wrap">
+    <a href="#top" class="logo"><span class="mark">█·█·█</span> CodeAgent</a>
+    <div class="nav-links" id="navlinks">
+      <a href="#idea">The Idea</a>
+      <a href="#features">Features</a>
+      <a href="#providers">Providers</a>
+      <a href="#agents">Sub-Agents</a>
+      <a href="#commands">Commands</a>
+      <a href="#start">Quick Start</a>
+      <a href="#start" class="btn primary">Get Started</a>
+    </div>
+    <button class="hamb" id="hamb" aria-label="menu">☰</button>
+  </div>
+</nav>
+
+<!-- ============ HERO ============ -->
+<header class="hero crt" id="top">
+  <div class="wrap">
+    <div>
+      <span class="hero-badge"><span class="dot"></span>SELF-CONTAINED · NO CPAN · NO XCODE · NO COMPILING</span>
+      <h1>A real AI coding agent for your <span class="accent">2005 PowerPC Mac</span>.</h1>
+      <p class="lead" id="typeline">Code Agent brings Claude, Gemini and local LLMs to Mac OS X 10.4 Tiger — turning a vintage iBook or Power Mac into a fully autonomous terminal coding assistant with zero dependencies.</p>
+      <div class="hero-cta">
+        <a href="#start" class="btn primary">⌘ Launch in 2 minutes</a>
+        <a href="#features" class="btn">Explore features ↓</a>
+      </div>
+      <div class="hero-meta">
+        <span><b>Perl 5.8.6</b> pure stdlib</span>
+        <span><b>TLS 1.2/1.3</b> bundled curl</span>
+        <span><b>9 tools</b> + sub-agents</span>
+        <span><b>MIT</b> licensed</span>
+      </div>
+    </div>
+
+    <div class="term" id="heroTerm">
+      <div class="term-bar">
+        <span class="d d1"></span><span class="d d2"></span><span class="d d3"></span>
+        <span class="title">Terminal — iBook G4 · Tiger</span>
+        <div class="term-controls">
+          <button id="termReplay" title="replay demo">↻ replay</button>
+          <button id="termSpeed" title="toggle speed">≫ speed</button>
+        </div>
+      </div>
+      <div class="term-body" id="termBody"></div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ STATS ============ -->
+<div class="stats">
+  <div class="wrap">
+    <div class="stat reveal"><div class="n"><em>0</em></div><div class="l">CPAN dependencies</div></div>
+    <div class="stat reveal"><div class="n"><em>3</em></div><div class="l">AI providers</div></div>
+    <div class="stat reveal"><div class="n"><em>9</em></div><div class="l">Native agent tools</div></div>
+    <div class="stat reveal"><div class="n"><em>1</em></div><div class="l">Perl file = whole agent</div></div>
+  </div>
+</div>
+
+<!-- ============ IDEA ============ -->
+<section class="idea" id="idea">
+  <div class="wrap">
+    <div class="reveal">
+      <span class="eyebrow">The Idea</span>
+      <h2>Your vintage Mac deserves modern AI.</h2>
+      <p class="sub">A 20-year-old iBook is a wonderful machine — silent, beautiful, distraction-free. But it's locked out of the modern web: Tiger's OpenSSL speaks only SSLv3/TLS 1.0, and today's toolchains won't run on PowerPC without days of compiling.</p>
+      <p class="sub" style="margin-top:14px">Code Agent breaks both barriers at once: a 100% pure-Perl agent that runs on the stock Perl 5.8.6 shipped with Tiger, plus a prebuilt TLS&nbsp;1.2/1.3 curl binary tuned for PowerPC. Copy one folder, double-click, chat.</p>
+      <div class="idea-points">
+        <div class="idea-point reveal"><div class="ic">🔒</div><div><b>TLS 1.2 &amp; 1.3 on Tiger</b><span>A statically-linked PowerPC curl with OpenSSL 1.0.2u and a current Mozilla root bundle talk to any modern HTTPS API.</span></div></div>
+        <div class="idea-point reveal"><div class="ic">📦</div><div><b>Zero dependencies</b><span>JSON parsing, readline, Markdown rendering, menus, session store — everything is hand-written pure Perl, nothing to install.</span></div></div>
+        <div class="idea-point reveal"><div class="ic">🧠</div><div><b>Context engineered for slow CPUs</b><span>Automatic compaction, sub-agent delegation and output caps keep the G4 responsive even in long sessions.</span></div></div>
+      </div>
+    </div>
+    <div class="reveal">
+      <div class="pain bad-panel">
+        <div class="head bad"><span>✕ Without Code Agent</span><span>10.4 Tiger</span></div>
+        <ul>
+          <li><span class="ic">✕</span>Modern APIs reject Tiger's SSLv3 / TLS 1.0 handshake</li>
+          <li><span class="ic">✕</span>No Python 3, Node, Rust or modern Perl available</li>
+          <li><span class="ic">✕</span>MacPorts / Homebrew don't exist for this machine</li>
+          <li><span class="ic">✕</span>Compiling toolchains takes hours on a G4</li>
+          <li><span class="ic">✕</span>AI assistants simply can't reach vintage hardware</li>
+        </ul>
+      </div>
+      <div class="pain good-panel" style="margin-top:18px">
+        <div class="head good"><span>✓ With Code Agent</span><span>same machine</span></div>
+        <ul>
+          <li><span class="ic">✓</span>Bundled TLS 1.2/1.3 curl + current CA bundle</li>
+          <li><span class="ic">✓</span>Runs on stock Perl 5.8.6 out of the box</li>
+          <li><span class="ic">✓</span>One folder, one double-click installer</li>
+          <li><span class="ic">✓</span>Claude · Gemini · local LAN models</li>
+          <li><span class="ic">✓</span>Autonomous tools: read, write, edit, run, fetch</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FEATURES ============ -->
+<section id="features" style="padding-top:40px">
+  <div class="wrap">
+    <span class="eyebrow reveal">Features</span>
+    <h2 class="reveal">Everything a serious agent needs,<br>in one Perl file.</h2>
+
+    <div class="features-grid">
+      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🤖</div><h3>Agentic tool loop</h3><p>The agent plans, calls tools, reads results and iterates — autonomously inspecting directories, reading code, writing files and executing shell commands on your Mac.</p></div>
+      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔀</div><h3>Multi-provider switching</h3><p>Anthropic Claude, Google Gemini (free tier, no credit card) or any OpenAI-compatible LAN endpoint like Ollama and llama.cpp — switch at runtime with a single slash command.</p></div>
+      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔐</div><h3>Modern TLS on vintage TLS-less OS</h3><p>Bundled prebuilt PowerPC curl with OpenSSL 1.0.2u (TLS 1.2/1.3) plus an up-to-date Mozilla CA bundle — HTTPS just works on Tiger.</p></div>
+      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🛠️</div><h3>9 native tools</h3><p>read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url and invoke_subagent — each hardened with timeouts and output caps.</p></div>
+      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🧭</div><h3>Sub-agent delegation</h3><p>Offload exploration to read-only <b>plan</b> sub-agents or implementation to <b>build</b> sub-agents — isolated contexts, 50-turn budgets, rendered as a live tree.</p></div>
+      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🌐</div><h3>Remote MCP support</h3><p>Connect Model Context Protocol servers over JSON-RPC: dynamically discovered tools, custom headers, /mcp add / remove / refresh — extend the agent without touching code.</p></div>
+      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">💾</div><h3>Sessions &amp; resume</h3><p>Conversations auto-save as 0600-permission JSON under ~/.code-agent/sessions with short IDs, LLM-generated titles, an interactive browser and 100-session retention.</p></div>
+      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">✂️</div><h3>Context compaction</h3><p>Two-tiered automatic + manual /compact truncates old tool output while strictly preserving tool_use/tool_result ID pairs — built for slow PowerPC CPUs and long sessions.</p></div>
+      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">⌨️</div><h3>Vintage terminal UX</h3><p>Pure-Perl VT100 line editor with history and arrow keys, retro typewriter printing, Markdown rendering tuned for Tiger's Terminal.app, /sysinfo hardware tables.</p></div>
+      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">🛡️</div><h3>Manual &amp; autonomous modes</h3><p>/manual requires y/N confirmation before any write, edit or shell action; /auto runs uninterrupted. API-key writes always confirm, regardless of mode.</p></div>
+      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">⏱️</div><h3>Hardened execution</h3><p>Shell commands run in isolated process groups with 30s timeouts and 8 KB output caps; fetch_url validates schemes and fences untrusted output against prompt injection.</p></div>
+      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">🔁</div><h3>Resilient transport</h3><p>Automatic retries with backoff on transient API errors, plus strict Perl 5.8.6 syntax checks enforced in CI on every commit.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PROVIDERS ============ -->
+<section id="providers">
+  <div class="wrap">
+    <span class="eyebrow reveal">Providers</span>
+    <h2 class="reveal">Three brains, one terminal.</h2>
+    <p class="sub reveal">Switch the active backend any time — provider, model and mode persist in <span style="font-family:var(--mono);color:var(--cyan)">~/.code-agent/env</span> (0600).</p>
+
+    <div class="prov-tabs reveal">
+      <button class="ptab active" data-p="anthropic"><span class="pd"></span>/claude · Anthropic</button>
+      <button class="ptab" data-p="gemini"><span class="pd"></span>/gemini · Google</button>
+      <button class="ptab" data-p="openai"><span class="pd"></span>/openai · Local LAN</button>
+    </div>
+
+    <div class="prov-panel active reveal" data-p="anthropic">
+      <div class="prov-info">
+        <h3>Anthropic Claude</h3>
+        <div class="price" style="color:#f97362">claude-sonnet-4-5 · pay-as-you-go API</div>
+        <p>Full-strength frontier coding intelligence on a machine from 2005. Best reasoning and tool-use reliability for complex refactors and long agentic chains.</p>
+        <ul>
+          <li>Usage billed at console.anthropic.com (not a claude.ai subscription)</li>
+          <li>Rich native tool-use &amp; sub-agent delegation</li>
+          <li>Automatic retry with 5s backoff on transient errors</li>
+        </ul>
+      </div>
+      <div class="prov-code"><span class="c"># ~/.code-agent/env</span>
+<span class="k">export</span> CLAUDE_PROVIDER=<span class="v">"anthropic"</span>
+<span class="k">export</span> ANTHROPIC_API_KEY=<span class="v">"sk-ant-..."</span>
+
+<span class="c"># or switch live:</span>
+User&gt; <span class="k">/claude</span></div>
+    </div>
+
+    <div class="prov-panel reveal" data-p="gemini">
+      <div class="prov-info">
+        <h3>Google Gemini</h3>
+        <div class="price" style="color:#60a5fa">gemini-flash family · free tier available</div>
+        <p>The easiest way in: a free API key from aistudio.google.com with no credit card at all. Fast, capable, and generous — ideal for everyday coding on the iBook.</p>
+        <ul>
+          <li>Free tier — perfect first provider for vintage hardware</li>
+          <li>Interactive /models menu to browse and switch models</li>
+          <li>Interactive setup wizard during installation</li>
+        </ul>
+      </div>
+      <div class="prov-code"><span class="c"># ~/.code-agent/env</span>
+<span class="k">export</span> CLAUDE_PROVIDER=<span class="v">"gemini"</span>
+<span class="k">export</span> GEMINI_API_KEY=<span class="v">"AIzaSy..."</span>
+
+<span class="c"># free key:</span>
+<span class="c">#   aistudio.google.com/apikey</span>
+User&gt; <span class="k">/gemini</span></div>
+    </div>
+
+    <div class="prov-panel reveal" data-p="openai">
+      <div class="prov-info">
+        <h3>Local / LAN Models</h3>
+        <div class="price" style="color:var(--purple)">Ollama · llama.cpp · LocalAI · fully offline</div>
+        <p>Run models on a modern machine in your house and point the agent at it over the LAN — sub-second responses, zero cloud, zero API keys, works even without internet.</p>
+        <ul>
+          <li>Any OpenAI-compatible endpoint, endpoint auto-normalization</li>
+          <li>Great for privacy: nothing leaves your network</li>
+          <li>Alias /local — interactive URL prompt with save</li>
+        </ul>
+      </div>
+      <div class="prov-code"><span class="c"># on your modern machine:</span>
+<span class="k">OLLAMA_HOST</span>=0.0.0.0 ollama serve
+
+<span class="c"># ~/.code-agent/env</span>
+<span class="k">export</span> CLAUDE_PROVIDER=<span class="v">"openai"</span>
+<span class="k">export</span> OPENAI_BASE_URL=<span class="v">"http://192.168.1.100:11434/v1"</span>
+<span class="k">export</span> OPENAI_API_KEY=<span class="v">"none"</span>
+<span class="k">export</span> CLAUDE_MODEL=<span class="v">"llama3.2:1b"</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SUB-AGENTS ============ -->
+<section id="agents" style="padding-top:20px">
+  <div class="wrap">
+    <span class="eyebrow reveal">Sub-Agents</span>
+    <h2 class="reveal">Delegate. Isolate. Stay fast.</h2>
+    <p class="sub reveal">Large explorations burn tokens and slow serialization on vintage CPUs. Code Agent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation.</p>
+
+    <div class="flow-demo reveal" id="flowDemo">
+      <div class="ln"><span class="c-dim">User&gt;</span> <span class="c-white">Survey the codebase and summarize the core modules</span></div>
+      <div class="ln"><span class="c-agent">Agent&gt;</span> <span class="c-dim">I'll delegate this to a read-only</span> <span class="c-agent">plan</span> <span class="c-dim">sub-agent.</span></div>
+      <div class="ln"> </div>
+      <div class="ln"><span class="c-purple">  ┌── [Sub-agent: plan]</span> <span class="c-white">Survey the codebase</span></div>
+      <div class="ln"><span class="c-purple">  │</span> <span class="c-dim">[Turn 1/50]</span> <span class="c-cyan">list_dir</span>    <span class="c-dim">src</span></div>
+      <div class="ln"><span class="c-purple">  │</span> <span class="c-dim">[Turn 2/50]</span> <span class="c-cyan">read_file</span>   <span class="c-dim">src/header.pl</span> <span class="c-dim">L1-40</span></div>
+      <div class="ln"><span class="c-purple">  │</span> <span class="c-dim">[Turn 3/50]</span> <span class="c-cyan">grep</span>        <span class="c-dim">"^[a-z_]+ sub" src/*.pl</span></div>
+      <div class="ln"><span class="c-purple">  └── [Sub-agent: plan]</span> <span class="c-dim">Completed in 3 turn(s)</span></div>
+      <div class="ln"> </div>
+      <div class="ln"><span class="c-agent">Agent&gt;</span> <span class="c-white">The codebase contains 16 modular Perl 5.8.6 source files in</span></div>
+      <div class="ln"><span class="c-white">src/</span><span class="c-dim">, compiled by build.pl into a standalone, zero-dependency agent.</span></div>
+    </div>
+    <button class="btn flow-replay reveal" id="flowReplay">↻ Replay animation</button>
+  </div>
+</section>
+
+<!-- ============ COMMANDS ============ -->
+<section id="commands">
+  <div class="wrap">
+    <span class="eyebrow reveal">Interactive Commands</span>
+    <h2 class="reveal">A full cockpit of slash commands.</h2>
+    <div class="cmd-search reveal"><span>&gt;</span><input type="text" id="cmdFilter" placeholder="filter commands… (try: session, mcp, mode)"></div>
+
+    <div class="cmd-table reveal" id="cmdTable">
+      <div class="cmd-row"><div class="cmd">/new</div><div class="desc">Start a fresh conversation without restarting the agent or re-authenticating.</div></div>
+      <div class="cmd-row"><div class="cmd">/session &lt;id&gt;</div><div class="desc">Switch to or delete a saved session by exact ID or unique prefix.</div></div>
+      <div class="cmd-row"><div class="cmd">/sessions [all]</div><div class="desc">Interactive full-screen browser to resume recent sessions — current dir or everywhere.</div></div>
+      <div class="cmd-row"><div class="cmd">/models</div><div class="desc">Curses-style menu to browse and switch models for the active provider.</div></div>
+      <div class="cmd-row"><div class="cmd">/ctx [64k]</div><div class="desc">View or set max output tokens per response (default 16k).</div></div>
+      <div class="cmd-row"><div class="cmd">/compact</div><div class="desc">Compress older tool results while strictly preserving tool ID pairs.</div></div>
+      <div class="cmd-row"><div class="cmd">/stats</div><div class="desc">Live session stats: duration, turns, tokens, cache, per-tool usage, compaction savings.</div></div>
+      <div class="cmd-row"><div class="cmd">/sysinfo</div><div class="desc">ASCII table of detected hardware and software environment (alias /system).</div></div>
+      <div class="cmd-row"><div class="cmd">/mcp</div><div class="desc">Manage remote MCP servers: list, add, remove, refresh — tools auto-discovered.</div></div>
+      <div class="cmd-row"><div class="cmd">/claude</div><div class="desc">Switch active provider to Anthropic Claude.</div></div>
+      <div class="cmd-row"><div class="cmd">/gemini</div><div class="desc">Switch active provider to Google Gemini.</div></div>
+      <div class="cmd-row"><div class="cmd">/openai · /local</div><div class="desc">Switch to an OpenAI-compatible endpoint with interactive URL prompt and persistence.</div></div>
+      <div class="cmd-row"><div class="cmd">/auto</div><div class="desc">Autonomous mode — tools execute without confirmation for long multi-step runs.</div></div>
+      <div class="cmd-row"><div class="cmd">/manual</div><div class="desc">Manual mode — every write, edit and shell action asks [y/N] first. Default.</div></div>
+      <div class="cmd-row"><div class="cmd">/help</div><div class="desc">Interactive command cheatsheet and usage tips.</div></div>
+      <div class="no-results" id="noResults">// no matching commands</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ QUICK START ============ -->
+<section id="start">
+  <div class="wrap">
+    <span class="eyebrow reveal">Quick Start</span>
+    <h2 class="reveal">Two minutes. One folder. One command.</h2>
+    <p class="sub reveal">No Xcode, no MacPorts, no Homebrew, no CPAN. Copy the repo over USB, AFP/SMB share, FTP or Target Disk Mode.</p>
+
+    <div class="steps">
+      <div class="step reveal"><div class="num">01</div><h3>Transfer &amp; install</h3><p>Copy the folder to your PowerPC Mac and double-click the installer in Finder or Terminal.</p><code>./Install.command</code></div>
+      <div class="step reveal"><div class="num">02</div><h3>Pick a provider</h3><p>Choose Anthropic or Gemini in the prompts and paste your key — Gemini's free tier needs no credit card. Modern Mac or Linux? Use modern-install.command.</p><code>provider: gemini → API key → done</code></div>
+      <div class="step reveal"><div class="num">03</div><h3>Start chatting</h3><p>Open a fresh Terminal window and type the three-letter command. Resume any time with <span style="font-family:var(--mono);color:var(--cyan)">code --session 1128-a1b2</span>.</p><code>code</code></div>
+    </div>
+
+    <div class="reveal" style="margin-top:44px;overflow-x:auto">
+      <table class="compat">
+        <tr><th>Component</th><th>Minimum</th><th>Verified</th></tr>
+        <tr><td>Operating System</td><td>Mac OS X 10.4.0 Tiger</td><td>Mac OS X 10.4.11 Tiger</td></tr>
+        <tr><td>Processor</td><td>PowerPC G3 (300 MHz+)</td><td>PowerPC G4 1.2–1.33 GHz</td></tr>
+        <tr><td>RAM</td><td>256 MB</td><td>512 MB – 1.5 GB</td></tr>
+        <tr><td>Perl</td><td>5.8.6 (stock OS X install)</td><td>Perl 5.8.6 darwin-thread-multi</td></tr>
+        <tr><td>Network</td><td>Any Ethernet / AirPort / PPP</td><td>Built-in Ethernet &amp; AirPort Extreme</td></tr>
+        <tr><td>Tested models</td><td>—</td><td>iBook G4, PowerBook G4, iMac G4, Power Mac G4/G5</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section style="padding-top:20px">
+  <div class="wrap">
+    <div class="cta reveal">
+      <h2>Put AI on the shelf next to your Tiger install DVDs.</h2>
+      <p>One self-contained Perl script, a TLS-capable curl, and your favorite vintage machine. Distraction-free computing, now with a brain.</p>
+      <a href="#top" class="btn primary" style="font-size:.95rem">⌘ Launch the installer</a>
+      <a href="#features" class="btn" style="font-size:.95rem">Re-read the features</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>█·█·█ CodeAgent — AI everywhere · MIT License</span>
+    <span>Perl 5.8.6 · Tiger 10.4 · PowerPC G3/G4/G5</span>
+  </div>
+</footer>
+
+<script>
+/* ---------- nav ---------- */
+var nav=document.getElementById('nav');
+addEventListener('scroll',function(){nav.classList.toggle('scrolled',scrollY>10)},{passive:true});
+document.getElementById('hamb').addEventListener('click',function(){
+  document.getElementById('navlinks').classList.toggle('open');
+});
+
+/* ---------- reveal on scroll ---------- */
+var io=new IntersectionObserver(function(es){
+  es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})
+},{threshold:.12});
+document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
+
+/* ---------- feature card glow follows cursor ---------- */
+document.querySelectorAll('.fcard').forEach(function(c){
+  c.addEventListener('mousemove',function(e){
+    var r=c.getBoundingClientRect();
+    c.style.setProperty('--mx',(e.clientX-r.left)+'px');
+    c.style.setProperty('--my',(e.clientY-r.top)+'px');
+  });
+});
+
+/* ---------- provider tabs ---------- */
+var ptabs=document.querySelectorAll('.ptab');
+ptabs.forEach(function(t){
+  t.addEventListener('click',function(){
+    ptabs.forEach(function(x){x.classList.remove('active')});
+    document.querySelectorAll('.prov-panel').forEach(function(p){p.classList.remove('active')});
+    t.classList.add('active');
+    var p=document.querySelector('.prov-panel[data-p="'+t.getAttribute('data-p')+'"]');
+    p.classList.add('active');
+    /* restart entrance animation */
+    p.style.animation='none';p.offsetHeight;p.style.animation='';
+  });
+});
+
+/* ---------- commands filter ---------- */
+var cf=document.getElementById('cmdFilter');
+if(cf){cf.addEventListener('input',function(){
+  var q=cf.value.toLowerCase(),any=false;
+  document.querySelectorAll('#cmdTable .cmd-row').forEach(function(r){
+    var hit=r.textContent.toLowerCase().indexOf(q)>-1;
+    r.classList.toggle('hidden',!hit);
+    if(hit)any=true;
+  });
+  document.getElementById('noResults').style.display=any?'none':'block';
+});}
+
+/* ---------- shared demo speed (hero typewriter + terminal) ---------- */
+var fastMode=false;
+function fast(){return fastMode}
+
+/* ---------- hero typewriter ---------- */
+(function(){
+  var el=document.getElementById('typeline');
+  var full=el.textContent;
+  var h=el.offsetHeight;
+  el.textContent='';
+  el.style.minHeight=h+'px';
+  var i=0;
+  function tick(){
+    if(i<=full.length){
+      el.textContent=full.slice(0,i);
+      i++;
+      setTimeout(tick,fast()?9:18);
+    }
+  }
+  setTimeout(tick,500);
+})();
+
+/* ---------- terminal demo ---------- */
+(function(){
+  var body=document.getElementById('termBody');
+  var script=[
+    {t:'c-dim',s:'█·█·█  CodeAgent v1.4.4',d:0},
+    {t:'c-dim',s:' ▀ ▀   AI everywhere',d:0},
+    {t:'c-dim',s:' ',d:0},
+    {t:'c-dim',s:' [gemini / gemini-2.5-flash]  mode: manual',d:0},
+    {t:'c-dim',s:' Type /help for commands, /models to switch model.',d:0},
+    {t:'c-dim',s:' ',d:0},
+    {type:'user',s:'Inspect codebase structure and summarize core modules',d:0},
+    {type:'agent',s:"I'll delegate this survey to a read-only plan sub-agent.",d:0},
+    {t:'c-dim',s:' ',d:0},
+    {type:'tree',lines:[
+      ['c-purple','  ┌── [Sub-agent: plan] Inspect codebase structure'],
+      ['c-purple','  │ [Turn 1/50] list_dir     src'],
+      ['c-purple','  │ [Turn 2/50] read_file    src/tools.pl   L1-40'],
+      ['c-purple','  └── [Sub-agent: plan] Completed in 2 turn(s)']
+    ],d:0},
+    {t:'c-dim',s:' ',d:0},
+    {type:'agent',s:'The codebase contains 16 modular Perl 5.8.6 source',d:0},
+    {type:'agent',s:'components in src/, compiled by build.pl into a',d:0},
+    {type:'agent',s:'standalone, zero-dependency distribution agent.',d:0},
+    {t:'c-dim',s:' ',d:0},
+    {type:'user',s:'/stats',d:0},
+    {t:'c-amber',s:' Session: 00:14:22  ·  turns: 8  ·  tokens: 12,404',d:0},
+    {t:'c-amber',s:' tools: list_dir(1) read_file(2) invoke_subagent(1)',d:0},
+    {t:'c-dim',s:' ',d:0},
+    {type:'user',s:'',prompt:true,d:0}
+  ];
+  function line(cls,text){
+    var d=document.createElement('div');
+    d.className=cls;
+    d.textContent=text;
+    body.appendChild(d);
+    body.scrollTop=body.scrollHeight;
+    return d;
+  }
+  function typeInto(el,text,done){
+    var i=0;
+    (function step(){
+      if(i<=text.length){
+        el.textContent=text.slice(0,i);
+        i++;
+        setTimeout(step,fast()?10:26);
+      } else done&&done();
+    })();
+  }
+  var running=false;
+  function run(){
+    if(running)return;running=true;
+    body.innerHTML='';
+    var q=script.slice(0);
+    (function next(){
+      if(!q.length){running=false;return}
+      var item=q.shift();
+      if(item.type==='tree'){
+        item.lines.forEach(function(l){line(l[0],l[1])});
+        setTimeout(next,fast()?60:420);
+      } else if(item.type==='user'){
+        var d=document.createElement('div');
+        var u=document.createElement('span');u.className='c-user';u.textContent='User> ';
+        var tx=document.createElement('span');tx.className='c-white';
+        d.appendChild(u);d.appendChild(tx);
+        body.appendChild(d);body.scrollTop=body.scrollHeight;
+        typeInto(tx,item.s,function(){
+          setTimeout(next,fast()?60:300);
+        });
+      } else if(item.type==='agent'){
+        var d=document.createElement('div');
+        var a=document.createElement('span');a.className='c-agent';a.textContent='Agent> ';
+        var tx=document.createElement('span');tx.className='c-white';
+        d.appendChild(a);d.appendChild(tx);
+        body.appendChild(d);body.scrollTop=body.scrollHeight;
+        typeInto(tx,item.s,function(){
+          setTimeout(next,fast()?60:260);
+        });
+      } else if(item.prompt){
+        var d=document.createElement('div');
+        d.innerHTML='<span class="c-user">User> </span><span class="cursor"></span>';
+        body.appendChild(d);body.scrollTop=body.scrollHeight;
+        running=false;
+      } else {
+        line(item.t,item.s);
+        setTimeout(next,fast()?20:120);
+      }
+    })();
+  }
+  document.getElementById('termReplay').addEventListener('click',run);
+  document.getElementById('termSpeed').addEventListener('click',function(){
+    fastMode=!fastMode;
+    this.textContent=fastMode?'≫ fast: on':'≫ speed';
+  });
+  /* start when visible */
+  var started=false;
+  var tio=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting&&!started){started=true;run();tio.disconnect()}
+    })
+  },{threshold:.3});
+  tio.observe(document.getElementById('heroTerm'));
+})();
+
+/* ---------- sub-agent flow animation ---------- */
+(function(){
+  var box=document.getElementById('flowDemo');
+  var lines=box.querySelectorAll('.ln');
+  var t;
+  function play(){
+    clearTimeout(t);
+    lines.forEach(function(l){l.classList.remove('show')});
+    var i=0;
+    (function step(){
+      if(i<lines.length){
+        lines[i].classList.add('show');
+        i++;
+        t=setTimeout(step,520);
+      }
+    })();
+  }
+  var started=false;
+  var fio=new IntersectionObserver(function(es){
+    es.forEach(function(e){if(e.isIntersecting&&!started){started=true;play();fio.disconnect()}})
+  },{threshold:.25});
+  fio.observe(box);
+  document.getElementById('flowReplay').addEventListener('click',play);
+})();
+</script>
+</body>
+</html>
