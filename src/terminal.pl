@@ -637,3 +637,71 @@
     }
 }
 
+# Read a single line secret (such as an API key) without echoing to screen.
+# Unlike read_line_interactive, arrow keys are not supported (only key pasting
+# is expected); instead, either Esc or Ctrl+C immediately returns undef to cancel
+# (Esc is standard for canceling uncommitted input, Ctrl+C is standard for interrupting
+# in terminal). Treating standalone ESC as cancel without waiting for following bytes
+# is a simplification valid here because escape sequences like arrow keys do not need
+# to be parsed. In stty raw mode, ISIG is disabled, so Ctrl+C (0x03) arrives as a raw byte.
+# Return value: input string (raw bytes, without newline). undef on cancel.
+sub read_secret_or_cancel {
+    my ($prompt) = @_;
+    return _read_prompt_or_cancel($prompt, 0);
+}
+
+# Read a single line of visible input with prompt, allowing Esc or Ctrl+C to cancel.
+# Echoes characters as typed. undef on cancel.
+sub read_line_or_cancel {
+    my ($prompt) = @_;
+    return _read_prompt_or_cancel($prompt, 1);
+}
+
+sub _read_prompt_or_cancel {
+    my ($prompt, $echo) = @_;
+    cursor_show();
+    print $prompt if defined $prompt;
+
+    my $is_tty = -t STDIN;
+    my $orig_stty;
+    if ($is_tty) {
+        $orig_stty = `stty -g 2>/dev/null`;
+        chomp $orig_stty if defined $orig_stty;
+        system('stty', 'raw', '-echo', '-opost');
+    }
+
+    my $buf = '';
+    my $cancelled = 0;
+    while (1) {
+        my $ch;
+        my $n = sysread(STDIN, $ch, 1);
+        last unless defined $n && $n > 0;
+        my $b = ord($ch);
+        if ($b == 0x1b || $b == 0x03) {  # Esc or Ctrl+C -> cancel
+            $cancelled = 1;
+            last;
+        }
+        elsif ($b == 0x0d || $b == 0x0a) {  # Enter
+            last;
+        }
+        elsif ($b == 0x7f || $b == 0x08) {  # Backspace/Delete
+            if (length($buf) > 0) {
+                substr($buf, -1, 1, '');
+                print "\b \b" if $echo && $is_tty;
+            }
+        }
+        elsif ($b >= 0x20) {
+            $buf .= $ch;
+            print $ch if $echo && $is_tty;
+        }
+    }
+
+    if ($is_tty && defined $orig_stty && $orig_stty ne '') {
+        system('stty', $orig_stty);
+    }
+    print "\n";
+    cursor_hide();
+    return $cancelled ? undef : $buf;
+}
+
+

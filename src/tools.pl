@@ -50,12 +50,57 @@ our @TOOLS = (
         },
     },
     {
+        name => 'grep',
+        description => 'Search file contents using regular expressions',
+        input_schema => {
+            type => 'object',
+            properties => {
+                pattern        => { type => 'string',  description => 'Regular expression pattern to search for' },
+                path           => { type => 'string',  description => 'Directory or file path to search (defaults to current directory)' },
+                glob           => { type => 'string',  description => 'Optional file glob/extension filter (e.g. "*.pl", "*.pm")' },
+                case_sensitive => { type => 'boolean', description => 'Whether matching is case-sensitive (default: true)' },
+                max_matches    => { type => 'integer', description => 'Maximum number of matching lines to return (default: 50)' },
+            },
+            required => ['pattern'],
+        },
+    },
+    {
+        name => 'glob',
+        description => 'Find files matching wildcard patterns (e.g. "**/*.pl", "src/*.pm")',
+        input_schema => {
+            type => 'object',
+            properties => {
+                pattern     => { type => 'string',  description => 'Wildcard pattern to match (e.g. "**/*.pl", "*.txt")' },
+                path        => { type => 'string',  description => 'Directory to search (defaults to current directory)' },
+                max_results => { type => 'integer', description => 'Maximum number of results to return (default: 100)' },
+            },
+            required => ['pattern'],
+        },
+    },
+    {
         name => 'run_shell',
         description => 'Execute a shell command and return stdout/stderr',
         input_schema => {
             type => 'object',
-            properties => { command => { type => 'string', description => 'Shell command to execute' } },
+            properties => {
+                command    => { type => 'string',  description => 'Shell command to execute' },
+                timeout    => { type => 'integer', description => 'Optional execution timeout in seconds' },
+                max_output => { type => 'integer', description => 'Optional maximum output size in bytes (default: 8192)' },
+            },
             required => ['command'],
+        },
+    },
+    {
+        name => 'fetch_url',
+        description => 'Fetch content from an HTTP or HTTPS URL using the bundled curl toolchain',
+        input_schema => {
+            type => 'object',
+            properties => {
+                url       => { type => 'string',  description => 'URL to fetch (must start with http:// or https://)' },
+                timeout   => { type => 'integer', description => 'Optional request timeout in seconds (default: 15)' },
+                max_bytes => { type => 'integer', description => 'Optional maximum response size in bytes (default: 32768)' },
+            },
+            required => ['url'],
         },
     },
     {
@@ -98,7 +143,12 @@ sub get_subagent_tools {
     my ($type) = @_;
     $type ||= 'build';
     if ($type eq 'plan') {
-        my @plan_tools = grep { $_->{name} eq 'read_file' || $_->{name} eq 'list_dir' } @TOOLS;
+        my @plan_tools = grep {
+            $_->{name} eq 'read_file' ||
+            $_->{name} eq 'list_dir'  ||
+            $_->{name} eq 'grep'      ||
+            $_->{name} eq 'glob'
+        } @TOOLS;
         return \@plan_tools;
     }
     # 'build' or any other: all tools EXCEPT invoke_subagent (prevent recursive delegation)
@@ -106,247 +156,13 @@ sub get_subagent_tools {
     return \@build_tools;
 }
 
-# Display responses incrementally like a typewriter. Added based on feedback
-# from physical PowerBook G4 where fast output scrolls too quickly to read.
-# CLAUDE_TYPE_DELAY (seconds per char) adjusts speed; setting to 0 restores
-# immediate display (original behavior). Pauses slightly longer on newlines.
-# select(undef,undef,undef,$t) is a fractional second sleep without Time::HiRes.
-
-# --- Gemini API key setup helper ---
-# Displays numbered steps, optionally opens the page in a browser, and validates
-# the pasted key by calling the API live. Returns the key string on success
-# (caller sets $ENV{GEMINI_API_KEY} and calls configure_provider).
-# Returns undef on cancel/failure.
-sub gemini_key_setup {
-    my $url = 'https://ai.google.dev/gemini-api/docs/api-key';
-    print <<"GUIDE";
-
-──────────────────────────────────────────────
- Get a Gemini API key
-   (free tier, no credit card)
-──────────────────────────────────────────────
- GEMINI_API_KEY is not set yet. Here is how to get a free key:
-
-  1. Open this page in a browser:
-       $url
-  2. Sign in with a Google account (top right)
-  3. Click the blue "Get a Gemini API key" button
-     -> it takes you to Google AI Studio, "API keys"
-  4. Click "Create API key" (top right)
-  5. In the "Create API key" dialog, leave the defaults
-     (key name as-is, project "Default Gemini Project")
-     and click "Create API key" / "Create key"
-  6. Copy the string it shows (starts with AIza...)
-
-
-
-GUIDE
-
-    if (-x '/usr/bin/open') {
-        print "  Open this page in your browser now? [Y/n] ";
-        my $a = read_line_interactive('', 0);
-        return undef unless defined $a;
-        if ($a !~ /^\s*n/i) {
-            my $rc = system('open', $url);
-            print $rc == 0
-                ? "  -> opened.\n"
-                : "  -> could not open it automatically; open the URL above by hand.\n";
-        }
-    }
-
-    for my $attempt (1 .. 3) {
-        my $key = read_secret_or_cancel(
-            "\n  Paste the key and press Enter (Esc or Ctrl+C to cancel)\n"
-          . "  key> ");
-        return undef unless defined $key;
-        $key =~ s/\A[\s"']+//;
-        $key =~ s/[\s"']+\z//;
-        if ($key eq '') {
-            print "  Nothing entered.\n";
-            next;
-        }
-        if ($key !~ /\AAIza[0-9A-Za-z_\-]{20,}\z/) {
-            print "  * That does not look like a Gemini key (starts with AIza, ~39 chars).\n";
-            print "    Try it anyway? [y/N] ";
-            my $a = read_line_interactive('', 0);
-            next unless defined $a && $a =~ /^\s*y/i;
-        }
-
-        print "  Checking the key...\n";
-        my ($status, $detail) = _validate_gemini_key($key);
-        if ($status eq 'ok') {
-            print "  OK - the key works.\n";
-            _maybe_save_gemini_key($key);
-            return $key;
-        }
-        elsif ($status eq 'skip') {
-            print "  (verification skipped: $detail)\n";
-            _maybe_save_gemini_key($key);
-            return $key;
-        }
-        elsif ($status eq 'bad_key') {
-            print "  X - the key was rejected ($detail).\n";
-            print "      Check for a copy/paste slip and that the whole key is there.\n";
-        }
-        elsif ($status eq 'api_disabled') {
-            print "  X - the key is valid but the Generative Language API is not enabled ($detail).\n";
-            print "      Recreate the key in AI Studio, or wait a bit and retry.\n";
-        }
-        else {
-            print "  X - could not reach the API ($detail).\n";
-            print "      Check that you are online.\n";
-        }
-        print "  (" . (3 - $attempt) . " left)\n" if $attempt < 3;
-    }
-    print "\n  Could not set up a key.\n";
-    return undef;
-}
-
-# Send pasted key to Generative Language API models list endpoint to verify validity.
-# Return value: ('ok'|'bad_key'|'api_disabled'|'network'|'skip', detail)
-sub _validate_gemini_key {
-    my ($key) = @_;
-    return ('skip', 'curl not found')   unless -x $CURL;
-    return ('skip', 'cacert not found') unless -f $CACERT;
-
-    my $tmp_resp   = "/tmp/code-agent-keychk-resp-$$.json";
-    my $tmp_config = "/tmp/code-agent-keychk-cfg-$$.txt";
-    open(my $cf, '>', $tmp_config) or return ('network', "cannot create temp file: $!");
-    chmod 0600, $tmp_config;
-    print $cf qq(url = "https://generativelanguage.googleapis.com/v1beta/models"\n);
-    print $cf qq(header = "x-goog-api-key: $key"\n);
-    print $cf qq(cacert = "$CACERT"\n);
-    print $cf qq(output = "$tmp_resp"\n);
-    print $cf qq(write-out = "%{http_code}"\n);
-    print $cf qq(max-time = "20"\n);
-    print $cf qq(silent\n);
-    print $cf qq(show-error\n);
-    close $cf;
-
-    my $http = `@{[quote($CURL)]} -K @{[quote($tmp_config)]} 2>/dev/null`;
-    unlink $tmp_config;
-    my $body = '';
-    if (open(my $rf, '<', $tmp_resp)) { local $/; $body = <$rf>; close $rf; }
-    unlink $tmp_resp;
-    $body = '' unless defined $body;
-    $http = '' unless defined $http;
-
-    return ('ok', "HTTP $http")            if $http =~ /^2\d\d$/;
-    return ('network', 'no response from curl') if $http eq '' || $http eq '000';
-    return ('bad_key', "HTTP $http")       if $body =~ /API_KEY_INVALID/ || $http eq '400';
-    return ('api_disabled', "HTTP $http")  if $body =~ /SERVICE_DISABLED|PERMISSION_DENIED|has not been used|is disabled/;
-    return ('bad_key', "HTTP $http");
-}
-
-# Prompt whether to save key to ~/.code-agent/env; if confirmed,
-# strip existing GEMINI_API_KEY line and append new one.
-sub _maybe_save_gemini_key {
-    my ($key) = @_;
-    my $target_file = get_env_file_path();
-    print "\n  Save this key to $target_file so future runs pick it up automatically? [Y/n] ";
-    my $a = read_line_interactive('', 0);
-    return unless defined $a;
-    return if $a =~ /^\s*n/i;
-
-    (my $dir = $target_file) =~ s{/[^/]+$}{};
-    if (length $dir && !-d $dir) {
-        mkdir $dir, 0700;
-        chmod 0700, $dir;
-    }
-
-    my @keep;
-    if (open(my $rf, '<', $target_file)) {
-        while (my $l = <$rf>) {
-            next if $l =~ /^\s*export\s+GEMINI_API_KEY=/;
-            push @keep, $l;
-        }
-        close $rf;
-    }
-    push @keep, "export GEMINI_API_KEY=$key\n";
-    if (open(my $wf, '>', $target_file)) {
-        print $wf @keep;
-        close $wf;
-        chmod 0600, $target_file;
-        print "  -> saved. It will be loaded automatically from now on.\n";
-    }
-    else {
-        print "  -> could not save (cannot write $target_file).\n";
-        print "     Please add the following line manually:\n";
-        print "       export GEMINI_API_KEY=$key\n";
-    }
-}
-
-# Read a single line secret (such as an API key) without echoing to screen.
-# Unlike read_line_interactive, arrow keys are not supported (only key pasting
-# is expected); instead, either Esc or Ctrl+C immediately returns undef to cancel
-# (Esc is standard for canceling uncommitted input, Ctrl+C is standard for interrupting
-# in terminal). Treating standalone ESC as cancel without waiting for following bytes
-# is a simplification valid here because escape sequences like arrow keys do not need
-# to be parsed. In stty raw mode, ISIG is disabled, so Ctrl+C (0x03) arrives as a raw byte.
-# Return value: input string (raw bytes, without newline). undef on cancel.
-sub read_secret_or_cancel {
-    my ($prompt) = @_;
-    return _read_prompt_or_cancel($prompt, 0);
-}
-
-# Read a single line of visible input with prompt, allowing Esc or Ctrl+C to cancel.
-# Echoes characters as typed. undef on cancel.
-sub read_line_or_cancel {
-    my ($prompt) = @_;
-    return _read_prompt_or_cancel($prompt, 1);
-}
-
-sub _read_prompt_or_cancel {
-    my ($prompt, $echo) = @_;
-    cursor_show();
-    print $prompt if defined $prompt;
-
-    my $is_tty = -t STDIN;
-    my $orig_stty;
-    if ($is_tty) {
-        $orig_stty = `stty -g 2>/dev/null`;
-        chomp $orig_stty if defined $orig_stty;
-        system('stty', 'raw', '-echo', '-opost');
-    }
-
-    my $buf = '';
-    my $cancelled = 0;
-    while (1) {
-        my $ch;
-        my $n = sysread(STDIN, $ch, 1);
-        last unless defined $n && $n > 0;
-        my $b = ord($ch);
-        if ($b == 0x1b || $b == 0x03) {  # Esc or Ctrl+C -> cancel
-            $cancelled = 1;
-            last;
-        }
-        elsif ($b == 0x0d || $b == 0x0a) {  # Enter
-            last;
-        }
-        elsif ($b == 0x7f || $b == 0x08) {  # Backspace/Delete
-            if (length($buf) > 0) {
-                substr($buf, -1, 1, '');
-                print "\b \b" if $echo && $is_tty;
-            }
-        }
-        elsif ($b >= 0x20) {
-            $buf .= $ch;
-            print $ch if $echo && $is_tty;
-        }
-    }
-
-    if ($is_tty && defined $orig_stty && $orig_stty ne '') {
-        system('stty', $orig_stty);
-    }
-    print "\n";
-    cursor_hide();
-    return $cancelled ? undef : $buf;
-}
-
 %UNTRUSTED_OUTPUT_TOOLS = (
     read_file       => 1,
     list_dir        => 1,
+    grep            => 1,
+    glob            => 1,
     run_shell       => 1,
+    fetch_url       => 1,
     invoke_subagent => 1,
 );
 
@@ -358,34 +174,6 @@ sub format_tool_result {
     my $sanitized = $result;
     $sanitized =~ s{<(/(?i:untrusted_tool_output)\b)}{<\\$1}g;
     return "<untrusted_tool_output tool=\"$name\">\n$sanitized\n</untrusted_tool_output>";
-}
-
-sub _first_nonempty_param {
-    my ($input, @keys) = @_;
-    return undef unless ref($input) eq 'HASH';
-    for my $key (@keys) {
-        return $input->{$key} if defined $input->{$key} && length($input->{$key});
-    }
-    return undef;
-}
-
-sub resolve_path_param {
-    my ($input) = @_;
-    return _first_nonempty_param($input, 'path', 'file_path', 'filepath', 'filename', 'file', 'dir', 'directory');
-}
-
-sub resolve_content_param {
-    my ($input, @extra_keys) = @_;
-    return undef unless ref($input) eq 'HASH';
-    for my $key ('content', @extra_keys, 'text', 'data', 'body') {
-        return $input->{$key} if defined $input->{$key};
-    }
-    return undef;
-}
-
-sub resolve_command_param {
-    my ($input) = @_;
-    return _first_nonempty_param($input, 'command', 'cmd', 'script', 'shell_command');
 }
 
 sub _ensure_parent_dir {
@@ -595,14 +383,388 @@ sub _tool_list_dir {
     return join("\n", @entries);
 }
 
+my %_SEARCH_IGNORED_DIRS = (
+    '.git'           => 1,
+    'node_modules'   => 1,
+    '.context_cache' => 1,
+    'CVS'            => 1,
+    '.svn'           => 1,
+);
+
+sub _grep_scan_file {
+    my ($file_path, $display_path, $re, $matches, $max_matches) = @_;
+    return 0 if !-f $file_path || -B $file_path;
+
+    open my $fh, '<', $file_path or return 0;
+    my $lineno = 0;
+    my $hit_limit = 0;
+    while (my $line = <$fh>) {
+        if ($line =~ /\0/) {
+            close $fh;
+            return 0;
+        }
+        $lineno++;
+        if ($line =~ $re) {
+            $line =~ s/\r?\n$//;
+            push @$matches, "$display_path:$lineno:$line";
+            if (@$matches >= $max_matches) {
+                $hit_limit = 1;
+                last;
+            }
+        }
+    }
+    close $fh;
+    return $hit_limit;
+}
+
+sub _tool_grep {
+    my ($input) = @_;
+    my $pattern = _first_nonempty_param($input, 'pattern', 'regex', 'query');
+    if (!defined $pattern || $pattern eq '') {
+        return "Error: 'pattern' parameter is required for grep";
+    }
+
+    my $path = _first_nonempty_param($input, 'path', 'dir', 'file');
+    $path = '.' if !defined $path || $path eq '';
+    if (!-e $path) {
+        return "Error: Path '$path' does not exist";
+    }
+
+    my $case_sensitive = 1;
+    if (exists $input->{case_sensitive}) {
+        $case_sensitive = $input->{case_sensitive} ? 1 : 0;
+    } elsif (exists $input->{caseSensitive}) {
+        $case_sensitive = $input->{caseSensitive} ? 1 : 0;
+    }
+
+    my $max_matches = _first_positive_int_param($input, 'max_matches', 'maxMatches', 'limit') || 50;
+    my $glob = _first_nonempty_param($input, 'glob', 'file_pattern', 'mask');
+    my $glob_re;
+    if (defined $glob && length $glob) {
+        $glob_re = _glob_to_regex($glob);
+        if (!defined $glob_re) {
+            return "Error: Invalid glob filter '$glob'";
+        }
+    }
+
+    my ($re, $err) = _compile_search_regex($pattern, $case_sensitive);
+    if (!defined $re) {
+        return "Error: Invalid regular expression '$pattern': $err";
+    }
+
+    my @matches;
+    if (-f $path) {
+        if (defined $glob_re) {
+            my $rel_path = _relative_search_path($path, '.');
+            return "No matches found for pattern '$pattern'"
+                unless ($rel_path =~ $glob_re || $path =~ $glob_re || File::Basename::basename($path) =~ $glob_re);
+        }
+        _grep_scan_file($path, $path, $re, \@matches, $max_matches);
+    } elsif (-d $path) {
+        my $hit_limit = 0;
+        my $target_root = $path;
+        File::Find::find({
+            preprocess => sub { return sort @_ },
+            wanted => sub {
+                return if $hit_limit;
+                if (-d $_ && exists $_SEARCH_IGNORED_DIRS{$_} && $File::Find::name ne $target_root) {
+                    $File::Find::prune = 1;
+                    return;
+                }
+                return unless -f $_;
+
+                my $disp_path = ($target_root eq '.') ? _relative_search_path($File::Find::name, $target_root) : $File::Find::name;
+                my $rel_path  = _relative_search_path($File::Find::name, $target_root);
+
+                if (defined $glob_re) {
+                    return unless ($rel_path =~ $glob_re || $disp_path =~ $glob_re || $File::Find::name =~ $glob_re || $_ =~ $glob_re);
+                }
+
+                if (_grep_scan_file($_, $disp_path, $re, \@matches, $max_matches)) {
+                    $hit_limit = 1;
+                    $File::Find::prune = 1;
+                }
+            },
+        }, $path);
+    }
+
+    return "No matches found for pattern '$pattern'" unless @matches;
+
+    my $res = join("\n", @matches);
+    if (@matches >= $max_matches) {
+        $res .= "\n\n[Reached limit of $max_matches matches. Use more specific pattern/path.]";
+    }
+    return $res;
+}
+
+sub _tool_glob {
+    my ($input) = @_;
+    my $pattern = _first_nonempty_param($input, 'pattern', 'glob', 'query');
+    return "Error: 'pattern' parameter is required for glob" if !defined $pattern || $pattern eq '';
+
+    my $path = _first_nonempty_param($input, 'path', 'dir');
+    $path = '.' if !defined $path || $path eq '';
+    return "Error: Path '$path' does not exist" if !-e $path;
+    return "Error: Path '$path' is not a directory" if !-d $path;
+
+    my $max_results = _first_positive_int_param($input, 'max_results', 'maxResults', 'limit') || 100;
+    my $glob_re = _glob_to_regex($pattern);
+    if (!defined $glob_re) {
+        return "Error: Invalid glob pattern '$pattern'";
+    }
+
+    my (@results, $hit_limit);
+    my $target_root = $path;
+
+    File::Find::find({
+        preprocess => sub { return sort @_ },
+        wanted => sub {
+            return if $hit_limit;
+            if (-d $_ && exists $_SEARCH_IGNORED_DIRS{$_} && $File::Find::name ne $target_root) {
+                $File::Find::prune = 1;
+                return;
+            }
+            return unless -f $_;
+
+            my $rel_path = _relative_search_path($File::Find::name, $target_root);
+            if (defined $glob_re && ($rel_path =~ $glob_re || $File::Find::name =~ $glob_re)) {
+                push @results, $rel_path;
+                if (@results >= $max_results) {
+                    $hit_limit = 1;
+                    $File::Find::prune = 1;
+                }
+            }
+        },
+    }, $path);
+
+    return "No files found matching pattern '$pattern'" unless @results;
+
+    my @sorted = sort @results;
+    @sorted = @sorted[0 .. $max_results - 1] if @sorted > $max_results;
+    my $res = join("\n", @sorted);
+    $res .= "\n\n[Reached limit of $max_results results. Use more specific pattern.]" if @results >= $max_results;
+    return $res;
+}
+
+my $_has_tools_hires = eval { require Time::HiRes; 1 };
+sub _shell_hires_time {
+    return $_has_tools_hires ? Time::HiRes::time() : time();
+}
+
+sub _kill_process_tree {
+    my ($pid) = @_;
+    return unless defined $pid && $pid > 0;
+    eval { kill('TERM', -$pid) };
+    select(undef, undef, undef, 0.05);
+    eval { kill('KILL', -$pid) };
+    if (kill(0, $pid)) {
+        eval { kill('KILL', $pid) };
+    }
+    waitpid($pid, 0);
+}
+
+sub _truncate_output {
+    my ($raw, $max_output) = @_;
+    return '' unless defined $raw && length($raw);
+    my $content;
+    if (defined $max_output && $max_output > 0 && length($raw) > $max_output) {
+        my $truncated = substr($raw, 0, $max_output);
+        eval { $content = decode('UTF-8', $truncated, FB_DEFAULT) };
+        $content = $truncated if !defined $content || $@;
+        $content .= "\n\n[Output truncated: exceeded $max_output bytes limit. Use specific filters, grep, or head/tail.]";
+    } else {
+        eval { $content = decode('UTF-8', $raw, FB_DEFAULT) };
+        $content = $raw if !defined $content || $@;
+    }
+    return $content;
+}
+
+sub _slurp_temp_output {
+    my ($path, $max_output) = @_;
+    return '' unless defined $path && -f $path;
+    my $raw = '';
+    if (open(my $fh, '<', $path)) {
+        binmode($fh);
+        if (defined $max_output && $max_output > 0) {
+            read($fh, $raw, $max_output + 1);
+        } else {
+            local $/ = undef;
+            $raw = <$fh>;
+        }
+        close $fh;
+    }
+    unlink $path;
+    return _truncate_output($raw, $max_output);
+}
+
+sub _execute_shell_fallback {
+    my ($command, $timeout, $tmp_out, $max_output) = @_;
+    unlink $tmp_out if defined $tmp_out && -f $tmp_out;
+    my $output;
+    my $timed_out = 0;
+    eval {
+        local $SIG{ALRM} = sub { $timed_out = 1; die "alarm\n" };
+        alarm($timeout);
+        $output = `(\n$command\n) 2>&1`;
+        alarm(0);
+    };
+    alarm(0);
+    if ($timed_out || ($@ && $@ =~ /alarm/)) {
+        my $msg = "Error: command timed out after ${timeout}s.";
+        if (defined $output && length($output)) {
+            my $truncated = _truncate_output($output, $max_output);
+            $msg .= "\nPartial output:\n$truncated";
+        }
+        return $msg;
+    }
+    $output = _truncate_output($output, $max_output) if defined $output && length($output);
+    return (!defined $output || $output eq '') ? '(no output)' : $output;
+}
+
+sub _execute_shell_command {
+    my ($command, $timeout, $max_output) = @_;
+    my $tmp_out = _create_secure_tempfile('shell', '.txt');
+    my $pid = fork();
+
+    if (!defined $pid) {
+        return _execute_shell_fallback($command, $timeout, $tmp_out, $max_output);
+    }
+
+    if ($pid == 0) {
+        eval { POSIX::setsid() } || eval { setpgrp(0, 0) };
+        open(STDIN, '<', '/dev/null');
+        open(STDOUT, '>', $tmp_out) or POSIX::_exit(1);
+        open(STDERR, '>&STDOUT')    or POSIX::_exit(1);
+        exec('/bin/sh', '-c', "(\n$command\n)") or POSIX::_exit(127);
+    }
+
+    my $start_time = _shell_hires_time();
+    my $timed_out = 0;
+
+    while (1) {
+        my $res = waitpid($pid, WNOHANG);
+        if ($res == $pid || $res == -1) {
+            last;
+        }
+        if (_shell_hires_time() - $start_time >= $timeout) {
+            $timed_out = 1;
+            last;
+        }
+        select(undef, undef, undef, 0.05);
+    }
+
+    if ($timed_out) {
+        _kill_process_tree($pid);
+    }
+
+    my $output = _slurp_temp_output($tmp_out, $max_output);
+
+    if ($timed_out) {
+        my $msg = "Error: command timed out after ${timeout}s.";
+        if (defined $output && length($output)) {
+            $msg .= "\nPartial output:\n$output";
+        }
+        return $msg;
+    }
+
+    return (!defined $output || $output eq '') ? '(no output)' : $output;
+}
+
 sub _tool_run_shell {
     my ($input) = @_;
     my $command = resolve_command_param($input);
     return "Error: missing required 'command' parameter" unless defined $command;
     return "Cancelled by user." unless confirm_tool("Run this command: $command");
     return '(no output)' if index($command, "\0") >= 0;
-    my $output = `(\n$command\n) 2>&1`;
-    return (!defined $output || $output eq '') ? '(no output)' : $output;
+
+    my $env_timeout = defined $ENV{CLAUDE_SHELL_TIMEOUT} ? $ENV{CLAUDE_SHELL_TIMEOUT} : $ENV{SHELL_TIMEOUT};
+    my $timeout = resolve_timeout_param($input)
+        || ($env_timeout ? int($env_timeout) : undef)
+        || $SHELL_TIMEOUT;
+
+    my $env_max = defined $ENV{CLAUDE_SHELL_MAX_OUTPUT} ? $ENV{CLAUDE_SHELL_MAX_OUTPUT} : $ENV{SHELL_MAX_OUTPUT};
+    my $max_output = resolve_max_output_param($input)
+        || ($env_max ? int($env_max) : undef)
+        || $SHELL_MAX_OUTPUT;
+
+    return _execute_shell_command($command, $timeout, $max_output);
+}
+
+sub _tool_fetch_url {
+    my ($input) = @_;
+    my $url = _first_nonempty_param($input, 'url', 'uri');
+    return "Error: missing required 'url' parameter" unless defined $url && length $url;
+    return "Error: invalid URL scheme in '$url' (only http:// and https:// are supported)"
+        unless $url =~ m{^https?://}i;
+    return "Cancelled by user." unless confirm_tool("Fetch URL '$url'?");
+
+    my $timeout = resolve_timeout_param($input) || 15;
+    my $env_fetch_max = defined $ENV{CLAUDE_FETCH_MAX_OUTPUT} ? $ENV{CLAUDE_FETCH_MAX_OUTPUT} : $ENV{FETCH_MAX_OUTPUT};
+    my $max_bytes = resolve_max_output_param($input)
+        || ($env_fetch_max ? int($env_fetch_max) : undef)
+        || $FETCH_MAX_OUTPUT;
+
+    my $curl_bin = (exists $ENV{CLAUDE_CURL} && defined $ENV{CLAUDE_CURL} && length $ENV{CLAUDE_CURL})
+        ? $ENV{CLAUDE_CURL}
+        : ($CURL || 'curl');
+    my $cacert = exists $ENV{CLAUDE_CACERT} ? $ENV{CLAUDE_CACERT} : $CACERT;
+    $cacert = '' unless defined $cacert;
+
+    my $tmp_out = _create_secure_tempfile('fetch-out', '.txt');
+    my $tmp_err = _create_secure_tempfile('fetch-err', '.txt');
+
+    my @cmd = (
+        quote($curl_bin), '-s', '-S', '--location',
+        '--max-redirs', '5',
+        '--max-time', int($timeout),
+        '-A', quote('ppc-code-agent/1.0'),
+    );
+    push @cmd, ('--cacert', quote($cacert)) if length($cacert) && -f $cacert;
+    push @cmd, quote($url);
+
+    my $cmd_str = join(' ', @cmd) . ' > ' . quote($tmp_out) . ' 2> ' . quote($tmp_err);
+    my $ret = system($cmd_str);
+
+    if ($ret != 0) {
+        my $stderr = _read_and_unlink($tmp_err);
+        _read_and_unlink($tmp_out);
+        $stderr =~ s/^\s+|\s+$//g;
+        my $code = ($ret == -1) ? 127 : ($ret >> 8);
+        return "Error: curl failed (exit code $code): $stderr";
+    }
+
+    unlink $tmp_err if -f $tmp_err;
+
+    my $raw = '';
+    my $file_size = (-f $tmp_out) ? (-s $tmp_out || 0) : 0;
+    my $is_bin = (-f $tmp_out && -B $tmp_out) ? 1 : 0;
+
+    if (open(my $fh, '<', $tmp_out)) {
+        binmode($fh);
+        read($fh, $raw, $max_bytes + 1);
+        close $fh;
+    }
+    unlink $tmp_out if -f $tmp_out;
+
+    if ($is_bin || index($raw, "\0") >= 0) {
+        return "[Binary data received: $file_size bytes. Cannot display in terminal.]";
+    }
+
+    my $truncated = 0;
+    if (length($raw) > $max_bytes) {
+        $raw = substr($raw, 0, $max_bytes);
+        $truncated = 1;
+    }
+
+    my $content;
+    eval { $content = decode('UTF-8', $raw, FB_DEFAULT) };
+    $content = $raw if !defined $content || $@;
+
+    if ($truncated) {
+        $content .= "\n\n[Output truncated: exceeded $max_bytes bytes limit. Fetch smaller chunks or specific endpoints.]";
+    }
+
+    return $content;
 }
 
 sub _tool_invoke_subagent {
@@ -618,7 +780,10 @@ my %BUILTIN_TOOL_HANDLERS = (
     write_file      => \&_tool_write_file,
     edit_file       => \&_tool_edit_file,
     list_dir        => \&_tool_list_dir,
+    grep            => \&_tool_grep,
+    glob            => \&_tool_glob,
     run_shell       => \&_tool_run_shell,
+    fetch_url       => \&_tool_fetch_url,
     invoke_subagent => \&_tool_invoke_subagent,
 );
 
@@ -660,13 +825,6 @@ sub _extract_subagent_turn_blocks {
     return ($turn_text, \@tool_calls);
 }
 
-sub _should_continue_subagent_turn {
-    my ($resp, $content_blocks_ref, $turn_text) = @_;
-    return 1 if is_response_truncated($resp);
-    return 1 if has_thinking_block($content_blocks_ref) && $turn_text !~ /\S/;
-    return 0;
-}
-
 sub _build_subagent_continuation_prompt {
     my ($turn, $max_turns, $turns_left) = @_;
     my $countdown_note = get_subagent_countdown_note($turn, $max_turns, $turns_left);
@@ -676,7 +834,7 @@ sub _build_subagent_continuation_prompt {
 
 sub _execute_subagent_tool_call {
     my ($subagent_type, $t_name, $t_input) = @_;
-    if ($subagent_type eq 'plan' && $t_name ne 'read_file' && $t_name ne 'list_dir') {
+    if ($subagent_type eq 'plan' && $t_name ne 'read_file' && $t_name ne 'list_dir' && $t_name ne 'grep' && $t_name ne 'glob') {
         return "Error: tool '$t_name' is not permitted for 'plan' sub-agent (read-only mode).";
     }
     if ($t_name eq 'invoke_subagent') {
@@ -753,7 +911,9 @@ sub _format_subagent_max_turns_summary {
 sub _can_continue_subagent {
     my ($turn, $max_turns, $cont_count, $max_cont, $resp, $blocks_ref, $turn_text) = @_;
     return 0 unless $turn < $max_turns && $cont_count < $max_cont;
-    return _should_continue_subagent_turn($resp, $blocks_ref, $turn_text);
+    return 1 if is_response_truncated($resp);
+    return 1 if has_thinking_block($blocks_ref) && $turn_text !~ /\S/;
+    return 0;
 }
 
 sub run_subagent {

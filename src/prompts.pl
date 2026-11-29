@@ -13,12 +13,12 @@ my $FILE_EDITING_RULES = <<'EOS';
 </file_editing>
 EOS
 
-my $TOOL_BOUNDARIES_RULES = <<'EOS';
+our $TOOL_BOUNDARIES_RULES = <<'EOS';
 <tool_boundaries>
-- Tools are strictly limited to: read_file, write_file, edit_file, list_dir, run_shell, invoke_subagent (plus remote MCP tools if active).
+- Tools are strictly limited to: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url, invoke_subagent (plus remote MCP tools if active).
 - No message-passing tools (send_message), background processes, task queues, or worker swarms exist. Subagents run synchronously to completion.
 - Subagents cannot invoke subagents (recursive subagents are blocked).
-- 'plan' subagents are strictly read-only (read_file, list_dir only); they cannot write or edit files or run shell commands. If an external skill asks a plan subagent to produce or write files (such as tasks/plan.md), the parent coordinator agent must write them.
+- 'plan' subagents are strictly read-only (read_file, list_dir, grep, glob only); they cannot write or edit files or run shell commands. If an external skill asks a plan subagent to produce or write files (such as tasks/plan.md), the parent coordinator agent must write them.
 - When following external skills or workflows (e.g. agent-loop), adapt their instructions to these local synchronous tool boundaries rather than attempting unsupported commands.
 </tool_boundaries>
 EOS
@@ -41,7 +41,7 @@ EOS
 
 our $SYSTEM_PROMPT = <<'EOS' . "\n" . $FILE_EDITING_RULES . "\n" . $TOOL_BOUNDARIES_RULES . "\n" . $TIGER_ENV_RULES . "\n" . $SECURITY_RULES;
 You are a concise coding agent on a PowerPC G4 Mac (Mac OS X 10.4 Tiger).
-Tools: read_file, write_file, edit_file, list_dir, run_shell, invoke_subagent.
+Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url, invoke_subagent.
 Reply in the user's language. Keep output brief and 80-col terminal-friendly.
 
 <turn_economy>
@@ -54,10 +54,10 @@ EOS
 # Default prompt for 'plan' sub-agents (strictly read-only)
 our $SUBAGENT_PLAN_PROMPT = <<'EOS' . "\n" . $TOOL_BOUNDARIES_RULES . "\n" . $SECURITY_RULES;
 You are a read-only 'plan' sub-agent on Mac OS X 10.4 Tiger (PowerPC).
-Tools: read_file, list_dir only (no file edits or shell commands).
+Tools: read_file, list_dir, grep, glob only (no file edits or shell commands).
 
 <turn_economy>
-- Batch independent read_file and list_dir calls in a single turn to conserve your turn budget.
+- Batch independent search and read calls (grep, glob, read_file, list_dir) in a single turn to conserve your turn budget.
 - Use start_line and end_line in read_file to inspect large files efficiently.
 - Return a concise, actionable summary citing exact file paths and 1-based line numbers.
 - Always provide a non-empty final summary before completing. You cannot write files; return any plans or task breakdowns as text for the parent agent.
@@ -67,7 +67,7 @@ EOS
 # Default prompt for 'build' sub-agents (implementation with full tools)
 our $SUBAGENT_BUILD_PROMPT = <<'EOS' . "\n" . $FILE_EDITING_RULES . "\n" . $TOOL_BOUNDARIES_RULES . "\n" . $TIGER_ENV_RULES . "\n" . $SECURITY_RULES;
 You are a 'build' implementation sub-agent on Mac OS X 10.4 Tiger (PowerPC).
-Tools: read_file, write_file, edit_file, list_dir, run_shell.
+Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url.
 
 <turn_economy>
 - Batch independent tool calls in one turn to conserve your turn budget.

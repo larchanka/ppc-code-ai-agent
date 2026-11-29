@@ -33,11 +33,11 @@ ok($sub_tool->{input_schema}{properties}{subagent_type}, "has 'subagent_type' pr
 # ==================================================================
 my $plan_tools = get_subagent_tools('plan');
 my @plan_names = sort map { $_->{name} } @$plan_tools;
-is_deeply(\@plan_names, ['list_dir', 'read_file'], "plan sub-agent has strictly read-only tools");
+is_deeply(\@plan_names, ['glob', 'grep', 'list_dir', 'read_file'], "plan sub-agent has strictly read-only tools");
 
 my $build_tools = get_subagent_tools('build');
 my @build_names = sort map { $_->{name} } @$build_tools;
-is_deeply(\@build_names, ['edit_file', 'list_dir', 'read_file', 'run_shell', 'write_file'],
+is_deeply(\@build_names, ['edit_file', 'fetch_url', 'glob', 'grep', 'list_dir', 'read_file', 'run_shell', 'write_file'],
     "build sub-agent has full editing and shell tools but NOT invoke_subagent");
 
 my $default_tools = get_subagent_tools();
@@ -301,20 +301,77 @@ close $tf;
         "Explicit notice returned when subagent completes with whitespace-only text summary");
 }
 
+# Test Case 6g: Plan subagent permitted to execute grep and glob
+{
+    my $turn_count = 0;
+    my $grep_called = 0;
+    my $glob_called = 0;
+
+    no warnings 'redefine';
+    local *call_api = sub {
+        my ($url, $headers, $payload_json) = @_;
+        $turn_count++;
+        if ($turn_count == 1) {
+            return {
+                content => [
+                    {
+                        type  => 'tool_use',
+                        id    => 'toolu_grep_1',
+                        name  => 'grep',
+                        input => { pattern => 'Hello', path => $test_file },
+                    },
+                    {
+                        type  => 'tool_use',
+                        id    => 'toolu_glob_1',
+                        name  => 'glob',
+                        input => { pattern => '*.txt', path => $temp_dir },
+                    },
+                ]
+            };
+        }
+        else {
+            if ($payload_json =~ /toolu_grep_1/ && $payload_json !~ /not permitted/) {
+                $grep_called = 1;
+            }
+            if ($payload_json =~ /toolu_glob_1/ && $payload_json !~ /not permitted/) {
+                $glob_called = 1;
+            }
+            return {
+                content => [
+                    {
+                        type => 'text',
+                        text => 'Search completed.',
+                    }
+                ]
+            };
+        }
+    };
+    use warnings 'redefine';
+
+    my $out = run_subagent("Search files", "plan");
+    is($grep_called, 1, "Plan subagent permitted to run grep without error");
+    is($glob_called, 1, "Plan subagent permitted to run glob without error");
+    is($out, "Search completed.", "Plan subagent completed search workflow");
+}
+
 # ==================================================================
 # 7. Prompt guidelines for build sub-agent
 # ==================================================================
 {
-    our ($SUBAGENT_BUILD_PROMPT, $SUBAGENT_PLAN_PROMPT, $SYSTEM_PROMPT);
+    our ($SUBAGENT_BUILD_PROMPT, $SUBAGENT_PLAN_PROMPT, $SYSTEM_PROMPT, $TOOL_BOUNDARIES_RULES);
     ok(defined $SUBAGENT_BUILD_PROMPT, "SUBAGENT_BUILD_PROMPT is defined");
     like($SUBAGENT_BUILD_PROMPT, qr/chain.*run_shell/i, "SUBAGENT_BUILD_PROMPT instructs command chaining");
     like($SUBAGENT_BUILD_PROMPT, qr/<turn_economy>.*<\/turn_economy>/s, "SUBAGENT_BUILD_PROMPT includes <turn_economy> section");
     like($SUBAGENT_BUILD_PROMPT, qr/<file_editing>.*<\/file_editing>/s, "SUBAGENT_BUILD_PROMPT includes shared <file_editing> section");
     like($SUBAGENT_BUILD_PROMPT, qr/<tool_boundaries>.*<\/tool_boundaries>/s, "SUBAGENT_BUILD_PROMPT includes <tool_boundaries> section");
     like($SUBAGENT_BUILD_PROMPT, qr/<tiger_env>.*<\/tiger_env>/s, "SUBAGENT_BUILD_PROMPT includes shared <tiger_env> section");
+    like($SUBAGENT_BUILD_PROMPT, qr/Tools:.*grep.*glob/s, "SUBAGENT_BUILD_PROMPT includes grep and glob in tools");
     like($SUBAGENT_PLAN_PROMPT, qr/<turn_economy>.*<\/turn_economy>/s, "SUBAGENT_PLAN_PROMPT includes <turn_economy> section");
     like($SUBAGENT_PLAN_PROMPT, qr/<tool_boundaries>.*<\/tool_boundaries>/s, "SUBAGENT_PLAN_PROMPT includes <tool_boundaries> section");
+    like($SUBAGENT_PLAN_PROMPT, qr/read_file.*list_dir.*grep.*glob/i, "SUBAGENT_PLAN_PROMPT lists read_file, list_dir, grep, glob");
     like($SYSTEM_PROMPT, qr/<tool_boundaries>.*<\/tool_boundaries>/s, "SYSTEM_PROMPT includes <tool_boundaries> section");
+    like($SYSTEM_PROMPT, qr/Tools:.*grep.*glob/s, "SYSTEM_PROMPT includes grep and glob in tools");
+    like($TOOL_BOUNDARIES_RULES, qr/Tools are strictly limited to:.*grep.*glob/s, "TOOL_BOUNDARIES_RULES includes grep and glob in tools");
 }
 
 # ==================================================================
@@ -331,7 +388,7 @@ close $tf;
 
     my $plan_tools_with_mcp = get_subagent_tools('plan');
     my @plan_tool_names = sort map { $_->{name} } @$plan_tools_with_mcp;
-    is_deeply(\@plan_tool_names, ['list_dir', 'read_file'],
+    is_deeply(\@plan_tool_names, ['glob', 'grep', 'list_dir', 'read_file'],
         "plan sub-agent strictly excludes remote MCP tools");
 
     my $build_tools_with_mcp = get_subagent_tools('build');
