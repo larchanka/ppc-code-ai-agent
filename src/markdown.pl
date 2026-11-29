@@ -16,6 +16,7 @@ sub _format_link_span {
 sub format_inline_markdown {
     my ($text) = @_;
     return '' unless defined $text;
+    return $text unless $text =~ /[`\[\*_]/;
 
     my $c_reset = _md_color($COLOR_RESET);
     my $c_code  = _md_color($COLOR_CODE);
@@ -52,7 +53,9 @@ sub format_inline_markdown {
 sub _visible_width {
     my ($str) = @_;
     return 0 unless defined $str && length $str;
+    return length($str) unless $str =~ /[^\x20-\x7e]/;
     (my $plain = $str) =~ s/\x1b\[[0-9;]*[A-Za-z]//g;
+    return length($plain) unless $plain =~ /[^\x20-\x7e]/;
     return defined(&_display_width_chars) ? _display_width_chars($plain) : length($plain);
 }
 
@@ -99,17 +102,28 @@ sub _lock_narrow_columns {
 
 sub _balance_col_remainder {
     my ($alloc, $rem_cols, $diff, $min_col) = @_;
-    my $idx = 0;
     my $n = scalar(@$rem_cols);
-    while ($diff != 0 && $idx <= 1000) {
-        my $c = $rem_cols->[$idx % $n];
-        if ($diff > 0) {
-            $alloc->[$c]++;
-            $diff--;
+    return if $n == 0 || $diff == 0;
+
+    if ($diff > 0) {
+        my $per = int($diff / $n);
+        my $extra = $diff % $n;
+        for my $i (0 .. $n - 1) {
+            my $c = $rem_cols->[$i];
+            $alloc->[$c] += $per + ($i < $extra ? 1 : 0);
         }
-        elsif ($alloc->[$c] > $min_col) {
+        return;
+    }
+
+    # diff < 0: distribute deficit round-robin without breaching min_col
+    my $need = -$diff;
+    my $idx = 0;
+    my $limit = $n * $need;
+    while ($need > 0 && $idx < $limit) {
+        my $c = $rem_cols->[$idx % $n];
+        if ($alloc->[$c] > $min_col) {
             $alloc->[$c]--;
-            $diff++;
+            $need--;
         }
         $idx++;
     }
@@ -158,6 +172,8 @@ sub _update_active_sgr {
 
 sub _break_long_token {
     my ($token, $col_width) = @_;
+    return ($token =~ /.{1,$col_width}/g) unless $token =~ /[^\x20-\x7e]/;
+
     my @parts = split /(\x1b\[[0-9;]*[A-Za-z])/, $token;
     my @chunks;
     my $cur = '';
@@ -189,12 +205,25 @@ sub _wrap_words_raw {
     my @raw_tokens = grep { length $_ } split /\s+/, $text;
     return ('') unless @raw_tokens;
 
-    my @tokens = map { (_visible_width($_) > $col_width) ? _break_long_token($_, $col_width) : $_ } @raw_tokens;
+    my @tokens;
+    for my $tok (@raw_tokens) {
+        my $w = _visible_width($tok);
+        if ($w > $col_width) {
+            for my $part (_break_long_token($tok, $col_width)) {
+                push @tokens, [$part, _visible_width($part)];
+            }
+        }
+        else {
+            push @tokens, [$tok, $w];
+        }
+    }
+    return ('') unless @tokens;
+
     my @lines;
-    my $cur = shift @tokens;
-    my $cur_w = _visible_width($cur);
-    for my $tok (@tokens) {
-        my $tw = _visible_width($tok);
+    my $first = shift @tokens;
+    my ($cur, $cur_w) = @$first;
+    for my $item (@tokens) {
+        my ($tok, $tw) = @$item;
         if ($cur_w + 1 + $tw <= $col_width) {
             $cur .= ' ' . $tok;
             $cur_w += 1 + $tw;
@@ -213,6 +242,8 @@ sub _wrap_table_cell {
     my ($formatted_text, $col_width) = @_;
     $col_width = 1 if !defined $col_width || $col_width < 1;
     my @raw_lines = _wrap_words_raw($formatted_text, $col_width);
+    return \@raw_lines unless defined $formatted_text && $formatted_text =~ /\x1b\[/;
+
     my $c_reset = _md_color($COLOR_RESET);
     my $active_sgr = '';
     my @out;
@@ -253,14 +284,15 @@ sub _parse_table_alignment {
 }
 
 sub _align_cell {
-    my ($text, $width, $align) = @_;
-    my $vis = _visible_width($text);
+    my ($text, $width, $align, $known_vis) = @_;
+    return ' ' x $width if !defined $text || $text eq '';
+    my $vis = defined $known_vis ? $known_vis : _visible_width($text);
     my $pad = $width - $vis;
     $pad = 0 if $pad < 0;
-    if ($align eq 'right') {
+    if (defined $align && $align eq 'right') {
         return (' ' x $pad) . $text;
     }
-    if ($align eq 'center') {
+    if (defined $align && $align eq 'center') {
         my $left = int($pad / 2);
         my $right = $pad - $left;
         return (' ' x $left) . $text . (' ' x $right);
@@ -284,16 +316,6 @@ sub _format_table_row_cells {
     return \@formatted;
 }
 
-sub _pad_table_row {
-    my ($row, $col_widths, $aligns, $num_cols) = @_;
-    my @padded;
-    for my $c (0 .. $num_cols - 1) {
-        my $al = $aligns->[$c] || 'left';
-        push @padded, ' ' . _align_cell($row->[$c], $col_widths->[$c], $al) . ' ';
-    }
-    return '  |' . join('|', @padded) . '|';
-}
-
 sub _render_wrapped_grid_row {
     my ($row, $col_widths, $aligns, $num_cols) = @_;
     my @wrapped_cols;
@@ -305,8 +327,13 @@ sub _render_wrapped_grid_row {
     }
     my @physical_lines;
     for my $l_idx (0 .. $max_lines - 1) {
-        my @line_cells = map { defined $wrapped_cols[$_][$l_idx] ? $wrapped_cols[$_][$l_idx] : '' } (0 .. $num_cols - 1);
-        push @physical_lines, _pad_table_row(\@line_cells, $col_widths, $aligns, $num_cols);
+        my @padded;
+        for my $c (0 .. $num_cols - 1) {
+            my $cell = defined $wrapped_cols[$c][$l_idx] ? $wrapped_cols[$c][$l_idx] : '';
+            my $al   = $aligns->[$c] || 'left';
+            push @padded, ' ' . _align_cell($cell, $col_widths->[$c], $al) . ' ';
+        }
+        push @physical_lines, '  |' . join('|', @padded) . '|';
     }
     return \@physical_lines;
 }

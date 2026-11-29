@@ -66,6 +66,7 @@
 
     sub _display_width_chars {
         my ($text) = @_;
+        return length($text) unless $text =~ /[^\x20-\x7e]/;
         my $w = 0;
         $w += _char_width($_) for split //, $text;
         return $w;
@@ -77,18 +78,34 @@
         return _display_width_chars(decode('UTF-8', $bytes, FB_DEFAULT));
     }
 
+    my ($_cached_term_rows, $_cached_term_cols, $_cached_term_time);
+    eval {
+        $SIG{WINCH} = sub { $_cached_term_time = 0; } if exists $SIG{WINCH};
+    };
+
     # Return terminal (rows, cols); fallback if unable to obtain or 0.
     #
     # In some environments (verified on PowerMac G4: Mac OS X 10.4.0, build 8A428),
     # stty size may return "0 0" even when normal. Using 0 as columns causes _walk_position
     # to always return (0, 0), locking the cursor to column 0 (which caused Backspace to delete
     # the wrong character after arrow key editing). Values <= 0 are rejected as invalid.
+    # Results are cached for 2s (invalidated on SIGWINCH) to prevent repeated stty process forks.
     sub _term_size {
-        my $wh = `stty size 2>/dev/null`;
-        if ($wh =~ /^\s*(\d+)\s+(\d+)\s*$/ && $2 > 0) {
-            my ($rows, $cols) = ($1, $2);
-            return ($rows > 0 ? $rows : 24, $cols);
+        my $now = time();
+        if (defined $_cached_term_time && defined $_cached_term_cols && ($now - $_cached_term_time) < 2) {
+            return ($_cached_term_rows, $_cached_term_cols);
         }
+        my $wh = `stty size 2>/dev/null`;
+        if (defined $wh && $wh =~ /^\s*(\d+)\s+(\d+)\s*$/ && $2 > 0) {
+            my ($rows, $cols) = ($1, $2);
+            $_cached_term_rows = $rows > 0 ? $rows : 24;
+            $_cached_term_cols = $cols;
+            $_cached_term_time = $now;
+            return ($_cached_term_rows, $_cached_term_cols);
+        }
+        $_cached_term_rows = 24;
+        $_cached_term_cols = 80;
+        $_cached_term_time = $now;
         return (24, 80);
     }
 

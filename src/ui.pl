@@ -262,7 +262,7 @@ sub slow_print {
     my ($text) = @_;
     return unless defined $text && length $text;
     my $delay = $ENV{CLAUDE_TYPE_DELAY};
-    $delay = 0.006 unless defined $delay && $delay ne '';
+    $delay = 0 unless defined $delay && $delay ne '';
     $delay = 0 + $delay;
     if ($delay <= 0) {
         print $text;
