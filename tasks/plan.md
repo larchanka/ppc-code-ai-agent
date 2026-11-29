@@ -1,310 +1,305 @@
-# Implementation Plan: Top 3 ROI Improvements for ppc-code-ai-agent
+# Implementation Plan: System Info Detection & Dynamic System Prompts
 
 ## Overview
-Implement the top 3 highest-ROI tool and stability improvements identified in the codebase audit for `ppc-code-ai-agent` on Mac OS X 10.4 Tiger (PowerPC G3/G4/G5) running standard Perl 5.8.6:
-1. **Shell Timeout & Enforced Output Cap in `run_shell`**: Prevent runaway commands from hanging the agent or crashing vintage machines with low RAM (256MB-512MB) through POSIX process-group timeouts and strict output truncation (default 8KB).
-2. **Dedicated Pure-Perl `grep` & `glob` File Search Tools**: Eliminate token waste and expensive shell invocations for code exploration. Permit these read-only search tools in the isolated 'plan' sub-agent.
-3. **Dedicated `fetch_url` Web Tool**: Allow direct fetching of documentation and web APIs by reusing the bundled TLS 1.2/1.3 `curl` binary and `cacert.pem` with timeout, size caps, and prompt injection defense fences.
+Currently, system and environment information (e.g. Mac OS X 10.4 Tiger, PowerPC G4, Bash 2.05b, Perl 5.8.6, Python 2.3) is hardcoded directly into the agent's system prompts in `src/prompts.pl`. However, users run this agent across different hardware and OS versions—such as Mac OS X 10.5.8 Leopard on an iBook G4 with Bash 3.2, Perl 5.8.8, and Python 2.5/2.7/3.10 (as evidenced by the user's terminal screenshot), as well as PowerPC G5s, Tiger G3s, modern Intel/Apple Silicon Macs, and Linux systems.
 
-All changes maintain 100% pure Perl 5.8.6 compatibility (no external CPAN modules), zero stderr leakage, untrusted output spotlighting (`<untrusted_tool_output>`), and seamless provider-agnostic operation across Anthropic, Gemini, and OpenAI adapters.
+This plan implements dynamic hardware and software environment detection during installation, stores the detected profile in `~/.code-agent/system.info` as structured key-value data, displays a clean 80-column ASCII summary table, and builds customized system prompts at runtime. The implementation maintains 100% pure Perl 5.8.6 standard library compatibility (zero CPAN modules), preserves full backward compatibility with existing tests and defaults when `system.info` is absent, and integrates seamlessly into both vintage (`Install.command`) and modern (`modern-install.command`) installation workflows.
 
 ---
 
 ## Architecture Decisions
 
-### 1. Process-Group Timeout & Buffer-Capped Execution in `run_shell`
-- **Hang Prevention**: Shell commands are executed in a dedicated child process group (`POSIX::setsid()` or `setpgrp(0, 0)`), allowing the agent to terminate the entire process subtree (`kill('KILL', -$pid)`) if execution exceeds a timeout (default 30 seconds, configurable via `$ENV{CLAUDE_SHELL_TIMEOUT}` or tool parameter `timeout`).
-- **Memory & Output Cap**: Commands write stdout/stderr directly to a secure temporary file (`_create_secure_tempfile('shell', '.txt')`). The parent process reads at most `$max_output + 1` bytes (default 8,192 bytes / 8KB, configurable via `$ENV{CLAUDE_SHELL_MAX_OUTPUT}` or tool parameter `max_output`), preventing memory exhaustion on vintage hardware even if a command emits megabytes of data.
-- **Graceful Truncation Notice**: When output exceeds the limit, it is cleanly truncated with an appended notice: `\n\n[Output truncated: exceeded 8192 bytes limit. Use specific filters, grep, or head/tail.]`.
-- **Fallback**: If `fork()` is unavailable (e.g. system resource exhaustion), fall back to `eval` with `alarm()` signal handling.
+### 1. Data Model & File Specification (`~/.code-agent/system.info`)
+The file will be stored at `$HOME/.code-agent/system.info` (with runtime override support via `$ENV{CLAUDE_SYSTEM_INFO_FILE}`).
+The format is a clean, human-editable key-value text format (`Key: Value`) matching the 7 items displayed in the user's uploaded terminal capture:
 
-### 2. Pure-Perl `grep` and `glob` Search Tools
-- **Tool Definitions**:
-  - `grep`: Searches file contents using Perl regular expressions. Parameters: `pattern` (required), `path` (default `.`), `glob` (optional file mask), `case_sensitive` (default `1`), `max_matches` (default 50). Returns `path:line_number:matched_line`.
-  - `glob`: Discovers filenames matching wildcard patterns (`**/*.pl`, `*.txt`, etc.). Parameters: `pattern` (required), `path` (default `.`), `max_results` (default 100).
-- **Pure-Perl Implementation**: Uses core `File::Find` for directory traversal without spawning child processes. Efficiently skips binary files (`-B` or null bytes) and noisy directories (`.git`, `node_modules`, `.context_cache`).
-- **Sub-Agent Permissions**:
-  - Add `grep` and `glob` to `@plan_tools` in `get_subagent_tools('plan')`.
-  - Update `_execute_subagent_tool_call` to permit `grep` and `glob` under `subagent_type eq 'plan'`.
-  - Both tools are strictly read-only and safe for exploration.
-- **Security Fencing**: Register `grep` and `glob` in `%UNTRUSTED_OUTPUT_TOOLS` so returned file content/names are wrapped in `<untrusted_tool_output tool="...">` tags.
+```ini
+OS: Mac OS X 10.5.8 Leopard (Build 9L31a) - Darwin 9.8.0
+Host: ibook-g4-van-ibook.local, Power Macintosh
+CPU: ppc7450 (PowerPC G4), 1 core
+RAM: 768 MB (805306368 bytes)
+Bash: 3.2.17(1)-release (powerpc-apple-darwin9)
+Perl: v5.8.8 (darwin-thread-multi-2level)
+Python: 2.5.1 (default python), 2.7.18, 3.10.20
+```
 
-### 3. Dedicated `fetch_url` Tool Reusing Bundled Toolchain
-- **Tool Definition**:
-  - `fetch_url`: Downloads web pages or API endpoints. Parameters: `url` (required, `http://` or `https://`), `max_bytes` (default 32,768 / 32KB), `timeout` (default 15s).
-- **Transport Execution**: Reuses `$CURL` and `$CACERT` via temporary curl config (`-K`), passing `--max-time`, `-L` (follow redirects up to 5), and `--cacert` for TLS.
-- **Safety & Injection Defense**:
-  - Confirmed via `confirm_tool("Fetch URL: $url")` (automatically approved in `$AUTO_MODE`).
-  - Added to `%UNTRUSTED_OUTPUT_TOOLS` to protect against web-based prompt injection.
-  - Excluded from 'plan' sub-agents (strictly local read-only exploration).
+- **Parsing**: Standard Perl 5.8.6 regex line parsing (`/^\s*([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$/`). Comments (`#`) and blank lines are ignored.
+- **Serialization**: Writes standard key-value lines with atomic write/rename pattern and `chmod 0644`.
 
-### 4. UI & Visual Integration
-- Provide concise, 80-column terminal-friendly summaries in `format_tool_summary` (`src/ui.pl`):
-  - `grep`: `grep   "pattern"   path`
-  - `glob`: `glob   "*.pl"   src`
-  - `fetch_url`: `fetch_url   https://...`
-- Update system prompts (`$SYSTEM_PROMPT`, `$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`) and `<tool_boundaries>` in `src/prompts.pl`.
+### 2. Modular Source Architecture & Build Integration
+- Create new source module: `src/system_info.pl`.
+- Placed in `build.pl` `@MODULES` between `src/header.pl` and `src/prompts.pl`:
+  ```perl
+  my @MODULES = (
+      'src/header.pl',
+      'src/system_info.pl',
+      'src/prompts.pl',
+      ...
+  );
+  ```
+- This allows `src/prompts.pl` to use `system_info` functions during prompt composition without circular dependencies.
+- Update `build.pl`, `t/build.t`, and `AGENTS.md` (increments module count from 15 to 16).
+
+### 3. Multi-Platform Detection Engine (`detect_system_info`)
+Designed to run robustly on Darwin (Tiger 10.4, Leopard 10.5, Snow Leopard 10.6, modern macOS) and Linux without CPAN dependencies:
+- **OS**:
+  - Darwin: Parse `sw_vers` (product name, version, build) + OS codename lookup (Tiger, Leopard, Snow Leopard, etc.) + `uname -s -r` (e.g. `Darwin 9.8.0`).
+  - Linux: Parse `/etc/os-release` (`PRETTY_NAME`) + `uname -s -r`.
+- **Host**:
+  - `uname -n` (hostname) + `, ` + `uname -m` (e.g. `Power Macintosh`, `arm64`, `x86_64`).
+- **CPU**:
+  - Darwin: `sysctl -n hw.machine` (e.g. `ppc7450`, `ppc970`, `arm64`, `x86_64`) mapped to marketing family (`PowerPC G4`, `PowerPC G5`, `PowerPC G3`, Apple Silicon) or `machdep.cpu.brand_string` + `sysctl -n hw.ncpu` (core count).
+  - Linux: `/proc/cpuinfo` model + core count via `nproc` or `/proc/cpuinfo`.
+- **RAM**:
+  - Darwin: Query `sysctl -n hw.memsize` (with fallback to `sysctl -n hw.physmem` on Mac OS X 10.4 Tiger), format as `X MB (Y bytes)` or `X GB (Y bytes)`.
+  - Linux: Parse `/proc/meminfo` `MemTotal`.
+- **Bash**:
+  - Execute `bash --version 2>/dev/null` and extract the version string.
+- **Perl**:
+  - Running Perl version string (`$^V` / `$]`) + `$Config{archname}`.
+- **Python**:
+  - Detect default `python` version (`python -V`), then scan PATH for additional binaries (`python2`, `python3`, `python2.7`, `python3.10`, etc.). Deduplicate and format: `2.5.1 (default python), 2.7.18, 3.10.20`.
+- **Safety**:
+  - All shell executions use redirection (`2>/dev/null`) and fallback to safe defaults if commands fail or aren't present.
+
+### 4. ASCII Table Formatter (`format_system_info_table`)
+Generates an 80-column terminal-friendly box-drawing ASCII table that exactly mirrors the user's screenshot:
+```
++-------------------------------------------------------------------------------------+
+| Item   | Value                                                                      |
++--------+----------------------------------------------------------------------------+
+| OS     | Mac OS X 10.5.8 Leopard (Build 9L31a) - Darwin 9.8.0                       |
+| Host   | ibook-g4-van-ibook.local, Power Macintosh                                  |
+| CPU    | ppc7450 (PowerPC G4), 1 core                                               |
+| RAM    | 768 MB (805306368 bytes)                                                   |
+| Bash   | 3.2.17(1)-release (powerpc-apple-darwin9)                                  |
+| Perl   | v5.8.8 (darwin-thread-multi-2level)                                        |
+| Python | 2.5.1 (default python), 2.7.18, 3.10.20                                     |
++-------------------------------------------------------------------------------------+
+```
+
+### 5. Dynamic Prompt Builder (`src/prompts.pl`)
+- **System Environment Block (`<system_environment>`)**:
+  Replaces static `<tiger_env>` when `system.info` is loaded:
+  - Dynamic OS, Host, Hardware (CPU, RAM).
+  - Dynamic Shell guidance: adapts based on Bash version (e.g. notes `Bash 3.2` vs `Bash 2.05b`, warns about `|&` and `declare -A` only if Bash < 4.0; detects BSD vs GNU userland).
+  - Dynamic Toolchain guidance: lists detected Perl and Python versions (informs model which `python` binary to invoke).
+  - HTTPS / TLS guidance: adapts curl notes (`$CLAUDE_CURL --cacert $CLAUDE_CACERT` on PowerPC vs system curl on modern OS).
+- **Persona Opening**:
+  - Adapts `You are a concise coding agent on <OS> (<CPU>).`
+  - Subagents:
+    - Plan: `You are a read-only 'plan' sub-agent on <OS> (<CPU>).`
+    - Build: `You are a 'build' implementation sub-agent on <OS> (<CPU>).`
+- **Fallback Guarantee**:
+  - If `system.info` is not found, defaults to standard Tiger 10.4 PowerPC settings. Static package globals `$SYSTEM_PROMPT`, `$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT` remain defined with `<tiger_env>` to ensure zero breakage for existing test suites.
+
+### 6. Installer & CLI Integration
+- `scripts/detect_system_info.pl`:
+  - Standalone script with CLI flags (`--write PATH`, `--json`, `--help`).
+  - Can be invoked directly or used as a library.
+- `Install.command` & `modern-install.command`:
+  - Execute `perl scripts/detect_system_info.pl --write "$AGENT_DIR/system.info"` during install.
+  - Print the table in terminal so the user immediately sees what hardware and software was detected.
+- Interactive REPL `/sysinfo` command (alias `/system`):
+  - Added to `src/main.pl` and `src/session.pl`.
+  - Prints the formatted system info table in the interactive REPL.
 
 ---
 
 ## Dependency Graph
 
 ```
-           ┌────────────────────────┐
-           │ Phase 1: Shell Hardening│
-           │ (Timeout & 8KB Cap)    │
-           └───────────┬────────────┘
-                       │
-         ┌─────────────┴─────────────┐
-         ▼                           ▼
-┌─────────────────────────┐ ┌─────────────────────────┐
-│ Phase 2: Search Tools   │ │ Phase 3: fetch_url Tool │
-│ (pure-Perl grep/glob &  │ │ (bundled curl + cacert  │
-│  'plan' permissions)    │ │  & injection defense)   │
-└────────────┬────────────┘ └────────────┬────────────┘
-             │                           │
-             └─────────────┬─────────────┘
-                           ▼
-           ┌─────────────────────────────┐
-           │ Phase 4: Integration, Build │
-           │ & Context Maintenance       │
-           └─────────────────────────────┘
+           ┌──────────────────────────────────────────────┐
+           │ Phase 1: Detection Engine & Table Formatter  │
+           │ (src/system_info.pl, scripts/detect_*.pl)   │
+           └──────────────────────┬───────────────────────┘
+                                  │
+                                  ▼
+           ┌──────────────────────────────────────────────┐
+           │ Phase 2: Dynamic System Prompt Builder       │
+           │ (src/prompts.pl integration & fallbacks)     │
+           └──────────────────────┬───────────────────────┘
+                                  │
+                                  ▼
+           ┌──────────────────────────────────────────────┐
+           │ Phase 3: Installer & /sysinfo REPL Command   │
+           │ (Install.command, modern-install, REPL)      │
+           └──────────────────────┬───────────────────────┘
+                                  │
+                                  ▼
+           ┌──────────────────────────────────────────────┐
+           │ Phase 4: Build, Testing & Context Sync       │
+           │ (build.pl, check_minimum_version, AST sync)  │
+           └──────────────────────────────────────────────┘
 ```
 
 ---
 
 ## Task List
 
-### Phase 1: Shell Execution Hardening (Timeout & Output Cap)
+### Phase 1: Detection Engine & Table Formatter
 
-#### Task 1: Shell Execution Timeout & Process Group Management
-**Description:** Implement process-group isolation and configurable timeouts in `_tool_run_shell` to prevent runaway child commands from freezing the interactive agent.
-
+#### Task 1: Core Detection & Persistence Engine (`src/system_info.pl`)
+**Description:** Implement `src/system_info.pl` with `detect_system_info()`, `load_system_info()`, `save_system_info()`, and `get_system_info()`. Support Darwin (PowerPC Tiger/Leopard, Intel, Apple Silicon) and Linux with zero CPAN dependencies.
 **Acceptance criteria:**
-- [ ] `run_shell` terminates child processes when elapsed time exceeds configured timeout (default 30 seconds or `timeout` parameter).
-- [ ] Entire process group is killed via `kill('KILL', -$pid)` to prevent orphaned background children.
-- [ ] Returns clear error: `Command timed out after X second(s).` along with any partial output captured before the timeout.
-- [ ] Honors `$ENV{CLAUDE_SHELL_TIMEOUT}` and per-call `timeout` parameter in tool input schema.
-
+- [ ] `detect_system_info()` successfully discovers OS, Host, CPU, RAM, Bash, Perl, and Python on current system.
+- [ ] `load_system_info($path)` parses key-value pairs accurately and trims whitespace.
+- [ ] `save_system_info($info, $path)` writes key-value format matching specification with secure permissions.
+- [ ] `get_system_info()` loads cached info, falls back to disk file, and falls back to detection or Tiger defaults if missing.
 **Verification:**
-- [ ] Tests pass: `prove -I. t/shell_timeout_truncation.t` with simulated long-running commands (`sleep 5`).
-- [ ] Existing shell execution tests pass: `prove -I. t/auto_manual_commands.t t/tool_read_edit_file.t`.
-
+- [ ] Tests pass: `prove -I. t/system_info.t`
+- [ ] Syntax check: `perl -c src/system_info.pl`
 **Dependencies:** None
-
 **Files likely touched:**
-- `src/tools.pl`
-- `src/header.pl`
-- `t/shell_timeout_truncation.t`
+- `src/system_info.pl`
+- `t/system_info.t`
+**Estimated scope:** Medium (2 files)
 
-**Estimated scope:** Small (2 files + 1 test file)
-
----
-
-#### Task 2: Output Buffer Cap & Safe Truncation
-**Description:** Enforce a strict output capture cap (default 8KB / 8192 bytes) on `run_shell` stdout/stderr, reading at most `$max_output + 1` bytes into Perl memory and appending a truncation indicator.
-
+#### Task 2: ASCII Table Formatter & Standalone CLI Script (`scripts/detect_system_info.pl`)
+**Description:** Implement `format_system_info_table($info)` in `src/system_info.pl` to render the exact 80-column ASCII box table from the user's screenshot. Create executable `scripts/detect_system_info.pl` for CLI usage.
 **Acceptance criteria:**
-- [ ] `run_shell` truncates output exceeding `$max_output` (default 8,192 bytes or `$ENV{CLAUDE_SHELL_MAX_OUTPUT}`).
-- [ ] Appends explicit warning: `\n\n[Output truncated: exceeded 8192 bytes limit. Use specific filters, grep, or head/tail.]`.
-- [ ] Output under the limit is returned completely without modification or truncation warnings.
-- [ ] Does not buffer unbounded data in Perl memory even if the command produces megabytes of output.
-
+- [ ] `format_system_info_table()` generates formatted table with headers `Item` and `Value`.
+- [ ] Output table fits within 80-85 columns and aligns values cleanly.
+- [ ] `scripts/detect_system_info.pl` runs standalone, supports `--write <path>` and prints table.
 **Verification:**
-- [ ] Tests pass: `prove -I. t/shell_timeout_truncation.t` verifying output truncation at exactly 8192 bytes.
-- [ ] Build succeeds: `perl build.pl && perl -c code-agent.pl`.
-
+- [ ] CLI check: `perl scripts/detect_system_info.pl`
+- [ ] Tests pass: `prove -I. t/system_info.t`
 **Dependencies:** Task 1
-
 **Files likely touched:**
-- `src/tools.pl`
-- `t/shell_timeout_truncation.t`
-
-**Estimated scope:** Small (1 source file + 1 test file)
+- `src/system_info.pl`
+- `scripts/detect_system_info.pl`
+- `t/system_info.t`
+**Estimated scope:** Small (2 files)
 
 ---
 
 ### Checkpoint: Foundation (Phase 1)
-- [ ] `prove -I. t/shell_timeout_truncation.t` passes all assertions.
-- [ ] Zero regressions in `t/auto_manual_commands.t` and `t/tool_read_edit_file.t`.
-- [ ] `perl scripts/check_minimum_version.pl --perl 5.008006 src/*.pl` passes.
+- [ ] `src/system_info.pl` compiles cleanly under Perl 5.8.6.
+- [ ] Detection, file persistence, and ASCII table formatting are covered by unit tests in `t/system_info.t`.
 
 ---
 
-### Phase 2: Dedicated Pure-Perl File Search Tools (grep & glob)
+### Phase 2: Dynamic System Prompt Builder
 
-#### Task 3: Pure-Perl `grep` Tool with Regex Matching & Line Numbers
-**Description:** Implement a pure-Perl file search tool (`grep`) using `File::Find` that searches text files for regex matches and formats results with line numbers (`path:line:content`).
-
+#### Task 3: Environment Rules Formatter (`format_system_environment_rules`)
+**Description:** In `src/system_info.pl`, implement `format_system_environment_rules($info)` to produce an XML `<system_environment>` block derived from detected or loaded system information.
 **Acceptance criteria:**
-- [ ] `grep` tool added to `@TOOLS` with schema: `pattern` (required), `path`, `glob`, `case_sensitive`, `max_matches`.
-- [ ] Pure Perl implementation scanning line-by-line via `File::Find`; skips binary files (`-B` / null bytes) and noisy dirs (`.git`, `node_modules`, `.context_cache`).
-- [ ] Returns `path:line:content` formatted output, capped at `max_matches` (default 50) with truncation notice.
-- [ ] Registered in `%UNTRUSTED_OUTPUT_TOOLS` for automatic `<untrusted_tool_output>` fencing.
-- [ ] Compact UI summary formatted in `src/ui.pl` (`_summary_grep`).
-
+- [ ] Generates `<system_environment>` with OS, Host, Hardware, Shell, HTTPS, and Toolchain entries.
+- [ ] Tailors shell advice (BSD vs GNU userland; Bash version capabilities).
+- [ ] Informs model of all available Python versions and default Python binary.
+- [ ] Fallback to Tiger rules if info is empty or missing.
 **Verification:**
-- [ ] Tests pass: `prove -I. t/tool_search.t` testing regex matching, line numbers, file filtering, and limits.
-- [ ] Parameter alias support verified (`pattern`/`regex`/`query`, `path`/`dir`/`file`).
-
-**Dependencies:** None (can run in parallel with Phase 1)
-
+- [ ] Tests pass: `prove -I. t/system_info_prompts.t`
+**Dependencies:** Task 1
 **Files likely touched:**
-- `src/tools.pl`
-- `src/ui.pl`
-- `t/tool_search.t`
+- `src/system_info.pl`
+- `t/system_info_prompts.t`
+**Estimated scope:** Small (2 files)
 
-**Estimated scope:** Medium (2 source files + 1 test file)
-
----
-
-#### Task 4: Pure-Perl `glob` Tool & 'plan' Sub-Agent Permissions
-**Description:** Implement a pure-Perl file discovery tool (`glob`) supporting recursive wildcards (`**/*.pl`, `*.txt`) and permit both `grep` and `glob` in read-only 'plan' sub-agents.
-
+#### Task 4: Dynamic Prompt Integration (`src/prompts.pl`)
+**Description:** Update `src/prompts.pl` so `get_effective_system_prompt()` and `get_subagent_system_prompt()` utilize dynamic system environment info and persona headers while keeping static global prompt variables intact for backward compatibility.
 **Acceptance criteria:**
-- [ ] `glob` tool added to `@TOOLS` with schema: `pattern` (required), `path`, `max_results`.
-- [ ] Resolves recursive wildcards (`**`) and standard glob patterns using `File::Find` in pure Perl 5.8.6.
-- [ ] Returns sorted relative file paths up to `max_results` (default 100) with limit notice.
-- [ ] Registered in `%UNTRUSTED_OUTPUT_TOOLS`.
-- [ ] Permitted in 'plan' subagents: update `get_subagent_tools('plan')`, `_execute_subagent_tool_call`, and prompts in `src/prompts.pl`.
-- [ ] Update `t/subagents.t` tool assertions to expect `glob` and `grep` in `plan_tools`.
-
+- [ ] `get_effective_system_prompt()` incorporates dynamic system info when `$base_prompt` is undef.
+- [ ] Subagents ('plan' and 'build') receive dynamic target descriptions and `<system_environment>` blocks.
+- [ ] Static `$SYSTEM_PROMPT`, `$SUBAGENT_PLAN_PROMPT`, and `$SUBAGENT_BUILD_PROMPT` maintain `<tiger_env>` defaults when inspected in test harnesses.
+- [ ] Existing prompt tests in `t/tool_read_edit_file.t`, `t/subagents.t`, and `t/agents_context.t` pass without modification.
 **Verification:**
-- [ ] Tests pass: `prove -I. t/tool_search.t t/subagents.t`.
-- [ ] Plan sub-agent can execute `grep` and `glob` without receiving permission errors.
-
+- [ ] Tests pass: `prove -I. t/tool_read_edit_file.t t/subagents.t t/agents_context.t t/system_info_prompts.t`
 **Dependencies:** Task 3
-
 **Files likely touched:**
-- `src/tools.pl`
-- `src/ui.pl`
 - `src/prompts.pl`
-- `t/tool_search.t`
-- `t/subagents.t`
-
-**Estimated scope:** Medium (3 source files + 2 test files)
+- `t/system_info_prompts.t`
+**Estimated scope:** Medium (2 files)
 
 ---
 
-### Checkpoint: Search Tools (Phase 2)
-- [ ] `prove -I. t/tool_search.t` and `t/subagents.t` pass.
-- [ ] `grep` and `glob` output is properly XML-fenced against prompt injection.
-- [ ] `perl build.pl --check` succeeds.
+### Checkpoint: Core Prompts (Phase 2)
+- [ ] Both main agent and subagent prompts dynamically adapt to host system info.
+- [ ] All existing regression tests continue to pass with 0 failures.
 
 ---
 
-### Phase 3: Dedicated `fetch_url` Tool
+### Phase 3: Installer & REPL Slash Command Integration
 
-#### Task 5: Toolchain curl Integration & URL Validation
-**Description:** Implement the `fetch_url` tool utilizing the bundled TLS 1.2/1.3 `curl` and Mozilla root certificate bundle (`cacert.pem`).
-
+#### Task 5: Installer Detection & Display (`Install.command`, `modern-install.command`)
+**Description:** Update `Install.command` and `modern-install.command` to invoke `scripts/detect_system_info.pl --write "$AGENT_DIR/system.info"` and print the ASCII table during installation.
 **Acceptance criteria:**
-- [ ] `fetch_url` tool added to `@TOOLS` with schema: `url` (required), `max_bytes`, `timeout`.
-- [ ] Validates URL protocol strictly (only `http://` and `https://` permitted; rejects `file://`, local sockets, etc.).
-- [ ] Executes HTTP GET via `$CURL` with `--max-time`, `--location` (redirect follow), and `--cacert "$CACERT"` for HTTPS.
-- [ ] Requires interactive confirmation `confirm_tool("Fetch URL: $url")` (auto-approved in `$AUTO_MODE`).
-- [ ] Returns clear error details on non-2xx HTTP response or connection failure.
-
+- [ ] `Install.command` detects system info, writes `$AGENT_DIR/system.info`, and displays table.
+- [ ] `modern-install.command` detects system info, writes `$AGENT_DIR/system.info`, and displays table.
+- [ ] Installers handle failure gracefully (installer continues if detection emits a warning).
 **Verification:**
-- [ ] Tests pass: `prove -I. t/tool_fetch_url.t` with mock curl verifying CLI arguments, timeout, and redirect handling.
-- [ ] UI summary formatted in `src/ui.pl` (`_summary_fetch_url`).
-
-**Dependencies:** None
-
+- [ ] Syntax check: `bash -n Install.command modern-install.command`
+- [ ] Simulated test run of installer detection step.
+**Dependencies:** Task 2
 **Files likely touched:**
-- `src/tools.pl`
-- `src/ui.pl`
-- `t/tool_fetch_url.t`
+- `Install.command`
+- `modern-install.command`
+**Estimated scope:** Small (2 files)
 
-**Estimated scope:** Medium (2 source files + 1 test file)
-
----
-
-#### Task 6: Prompt Injection Defense & Size Truncation for `fetch_url`
-**Description:** Enforce prompt injection defense fencing and response size limits for external web data.
-
+#### Task 6: Interactive `/sysinfo` Command & Help Integration
+**Description:** Add `/sysinfo` (and alias `/system`) slash command in `src/main.pl` and `src/session.pl` to display the formatted system info table in the interactive REPL. Update `/help` command text.
 **Acceptance criteria:**
-- [ ] `fetch_url` registered in `%UNTRUSTED_OUTPUT_TOOLS` so responses are wrapped in `<untrusted_tool_output tool="fetch_url">`.
-- [ ] Any embedded closing tags (`</untrusted_tool_output>`) in downloaded web content are properly escaped (`<\untrusted_tool_output>`).
-- [ ] Caps response body at `max_bytes` (default 32,768 bytes / 32KB) with explicit truncation warning.
-- [ ] Binary / non-text content detected and cleanly reported.
-
+- [ ] `/sysinfo` and `/system` load `system.info` and print formatted table.
+- [ ] Included in `handle_help()` in `src/session.pl`.
 **Verification:**
-- [ ] Tests pass: `prove -I. t/tool_fetch_url.t t/prompt_injection.t`.
-- [ ] Verify HTML with embedded `<untrusted_tool_output>` tags cannot break the fence boundary.
-
-**Dependencies:** Task 5
-
+- [ ] Tests pass: `prove -I. t/sysinfo_command.t`
+**Dependencies:** Task 2
 **Files likely touched:**
-- `src/tools.pl`
-- `t/tool_fetch_url.t`
-- `t/prompt_injection.t`
-
-**Estimated scope:** Small (1 source file + 2 test files)
-
----
-
-### Checkpoint: Web Fetching (Phase 3)
-- [ ] `prove -I. t/tool_fetch_url.t` and `t/prompt_injection.t` pass.
-- [ ] Safe fallback on TLS / connection errors.
+- `src/main.pl`
+- `src/session.pl`
+- `t/sysinfo_command.t`
+**Estimated scope:** Small (3 files)
 
 ---
 
-### Phase 4: Integration, Build Sync & Context Maintenance
+### Checkpoint: Installer & UI (Phase 3)
+- [ ] Installers and interactive CLI provide first-class visibility of detected system info.
 
-#### Task 7: Update Documentation, Prompts & Rebuild Standalone Agent
-**Description:** Update user documentation, system prompts, tool boundaries, and assemble the distribution script `code-agent.pl`.
+---
 
+### Phase 4: Build System, Compatibility & Context Synchronization
+
+#### Task 7: Build System Manifest & Code Generation (`build.pl`, `t/build.t`)
+**Description:** Add `src/system_info.pl` to `@MODULES` in `build.pl`. Update mock manifest in `t/build.t`. Run `perl build.pl` to compile standalone `code-agent.pl`.
 **Acceptance criteria:**
-- [x] Update `$SYSTEM_PROMPT`, `$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`, and `<tool_boundaries>` in `src/prompts.pl`.
-- [x] Update `README.md` and `README.txt` documenting `grep`, `glob`, `fetch_url`, shell timeout, and output cap.
-- [x] Run `perl build.pl` to compile modular sources into `code-agent.pl` with `chmod 0755`.
-- [x] Verify `perl build.pl --check` exits with 0.
-
+- [ ] `build.pl` includes `src/system_info.pl` in correct order.
+- [ ] `perl build.pl` compiles cleanly without warnings.
+- [ ] `perl build.pl --check` confirms synchronization between `src/` and `code-agent.pl`.
+- [ ] `t/build.t` passes.
 **Verification:**
-- [x] `perl build.pl --check` passes.
-- [x] `perl -c code-agent.pl` passes syntax verification.
-
+- [ ] Build execution: `perl build.pl`
+- [ ] Sync check: `perl build.pl --check`
+- [ ] Tests pass: `prove -I. t/build.t`
 **Dependencies:** Tasks 1-6
-
 **Files likely touched:**
-- `src/prompts.pl`
-- `README.md`
-- `README.txt`
+- `build.pl`
+- `t/build.t`
 - `code-agent.pl`
+**Estimated scope:** Small (3 files)
 
-**Estimated scope:** Medium (4 files)
-
----
-
-#### Task 8: Verification Suite & Context/Symbol Graph Synchronization
-**Description:** Run full test suite, verify strict Perl 5.8.6 compatibility across all files, and update AST/symbol context graphs.
-
+#### Task 8: Compatibility Verification & Context/Symbol Graph Maintenance
+**Description:** Run strict Perl 5.8.6 compatibility check, execute entire test suite, update `AGENTS.md`, and refresh AST/symbol graphs.
 **Acceptance criteria:**
-- [x] Full test suite passes: `prove -I. t/*.t`.
-- [x] Compatibility checker passes: `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl`.
-- [x] AST and dependency graphs refreshed via `ast_scanner.py`, `dependency_graph.py`, and `symbol_graph.py`.
-- [x] Context documentation verified: `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`.
-
+- [ ] `scripts/check_minimum_version.pl --perl 5.008006` passes on all scripts.
+- [ ] All test files pass: `prove -I. t/*.t`.
+- [ ] `AGENTS.md` updated with the 16-module architecture.
+- [ ] AST and symbol graphs synchronized and verified with `verify_context.py`.
 **Verification:**
-- [x] All verification commands exit with code 0.
-
+- [ ] Strict Perl version check: `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl scripts/detect_system_info.pl src/*.pl`
+- [ ] Full test suite: `prove -I. t/*.t`
+- [ ] Context verification: `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
 **Dependencies:** Task 7
-
 **Files likely touched:**
+- `AGENTS.md`
 - `context/signatures.md`
 - `context/modules.md`
-- `context/architecture.md`
-- `.context_cache/`
-
-**Estimated scope:** Small (Documentation & toolchain execution)
+**Estimated scope:** Medium (3 files)
 
 ---
 
-### Checkpoint: Complete (Phase 4)
-- [x] All 8 tasks completed and verified.
-- [x] Zero external dependencies added (pure Perl 5.8.6 standard library only).
-- [x] Ready for review and commit.
+### Checkpoint: Complete
+- [ ] All acceptance criteria met across all 8 tasks.
+- [ ] Ready for review and execution.
 
 ---
 
@@ -312,13 +307,12 @@ All changes maintain 100% pure Perl 5.8.6 compatibility (no external CPAN module
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Process group `kill('KILL', -$pid)` behavior differs on older Mac OS X Tiger kernel | Med | Use `POSIX::setsid()` in child; fallback to killing direct `$pid` if process group kill returns error. Test with standard POSIX signals. |
-| Large directory traversal in `grep`/`glob` consumes high CPU/memory on G4 | High | Skip hidden/build dirs (`.git`, `node_modules`, `.context_cache`) by default; limit search depth and enforce `max_matches`/`max_results` caps. |
-| Memory bloat from huge file reading in `grep` | Med | Read files line-by-line (`while (my $line = <$fh>)`) instead of slurp into memory. Skip files larger than 2MB or marked as binary. |
-| Malicious or runaway web responses in `fetch_url` | High | Enforce `--max-time` on curl, read response with strict byte limit (32KB default), and escape tags via `<untrusted_tool_output>` fences. |
-| Existing tests fail due to changes in `@TOOLS` count or subagent tools | Med | Update `t/subagents.t`, `t/mcp.t`, and `t/tool_call_visuals.t` to explicitly account for new built-in tools. |
+| External tool (e.g. `sw_vers` or `sysctl`) missing or hangs on unknown UNIX | Med | Wrap all command invocations with shell redirects (`2>/dev/null`) and fallback to POSIX `uname` and pure Perl `$Config` values. |
+| Incompatible Perl constructs (e.g. `//`, `say`, state vars) | High | Mechanically enforce Perl 5.8.6 compatibility with `scripts/check_minimum_version.pl` in Task 8. |
+| Hardcoded tests expecting literal `<tiger_env>` in `$SYSTEM_PROMPT` | High | Retain `<tiger_env>` in default static `$SYSTEM_PROMPT`, inject dynamic `<system_environment>` only at runtime when `system.info` is loaded. |
+| Python detection taking too long if PATH contains slow NFS mounts | Low | Limit python detection to specific standard binary names in `/usr/bin`, `/usr/local/bin`, `/opt/local/bin`, `/sw/bin`, `~/bin` with quick version checks. |
 
 ---
 
 ## Open Questions
-- None. Requirements and interfaces are fully constrained by pure Perl 5.8.6 standard library and Tiger compatibility rules.
+- None. Requirements and implementation details are fully resolved.

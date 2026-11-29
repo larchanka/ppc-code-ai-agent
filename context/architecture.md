@@ -127,10 +127,18 @@ graph TD
   - **Server Lifecycle & Dynamic Discovery**: Discovers servers from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables (`CLAUDE_MCP_CONFIG`, `CLAUDE_MCP_SERVERS`). Negotiates MCP handshake (`initialize` -> `notifications/initialized` -> `tools/list`), namespaces tools as `mcp__<server>__<name>` to avoid collisions, and registers them dynamically into global `@TOOLS`.
   - **Runtime Management Command**: `handle_mcp_command()` provides the interactive `/mcp` slash command (`/mcp list`, `/mcp add <name> <url> [headers]`, `/mcp remove <name>`, `/mcp refresh`).
 
-### 7. Build & Modular Assembly Layer
+### 7. System Information & Dynamic Environment Prompt Layer
+- **Location**: [`code-agent.pl`](../code-agent.pl), [`src/system_info.pl`](../src/system_info.pl), [`src/prompts.pl`](../src/prompts.pl), [`scripts/detect_system_info.pl`](../scripts/detect_system_info.pl)
+- **Responsibilities**:
+  - **Hardware & Software Detection**: Discovers OS (Darwin release, marketing name, build, or Linux distribution), Host machine, CPU architecture and core count, physical RAM, Bash version, Perl version, and installed Python runtimes.
+  - **Environment Profile Persistence**: Reads and writes structured key-value profiles at `~/.code-agent/system.info` (override via `CLAUDE_SYSTEM_INFO_FILE`) with atomic rename and `0644` permissions.
+  - **ASCII Presentation**: Formats detected parameters into an 80-column box-drawing ASCII table for installer feedback and the interactive `/sysinfo` (alias `/system`) REPL command.
+  - **Dynamic Prompt Synthesis**: Generates targeted XML `<system_environment>` rules customized to host OS, Bash capabilities, Python versions, and TLS curl syntax, dynamically injecting them into both primary agent and subagent prompts while maintaining fallback guarantees to default PowerPC Tiger `<tiger_env>` configurations.
+
+### 8. Build & Modular Assembly Layer
 - **Location**: [`build.pl`](../build.pl), [`src/`](../src/), [`Install.command`](../Install.command), [`modern-install.command`](../modern-install.command)
 - **Responsibilities**:
-  - Modular decomposition of the monolithic codebase into 15 focused modules in `src/` (`header.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
+  - Modular decomposition of the monolithic codebase into 16 focused modules in `src/` (`header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
   - `build.pl`: Pure Perl 5.8.6 manifest-driven assembly script concatenating `src/*.pl` into the single-file distribution executable `code-agent.pl`, applying `chmod 0755`, and verifying syntax (`perl -c`).
   - Supports `--check` for CI/CD synchronization checks, and custom `--src-dir` and `--output` paths.
   - `Install.command`: Integrates automated `perl build.pl` rebuild when `build.pl` and `src/` are detected before deploying to `$BUILD_DIR/code-agent.pl` on PowerPC Tiger.
@@ -140,7 +148,7 @@ graph TD
 
 1. **User Input**: The user enters a prompt at `User> `. Characters are read one-by-one in raw mode, handling VT100 control codes and UTF-8 multibyte sequences.
 2. **Context Assembly**: The prompt is appended to `$CURRENT_SESSION->{messages}` (managed by the session subsystem). Typing `/new` triggers `handle_new_command()`, archiving the old session and resetting `$CURRENT_SESSION` with a clean history without restarting the agent.
-3. **Request Serialization**: `build_request()` translates `$CURRENT_SESSION->{messages}`, available `@TOOLS`, and the effective system prompt (composed dynamically from `$SYSTEM_PROMPT` and discovered `AGENTS.md` instructions via `get_effective_system_prompt()`) into the appropriate provider format and encodes it with `MiniJSON::encode()`.
+3. **Request Serialization**: `build_request()` translates `$CURRENT_SESSION->{messages}`, available `@TOOLS`, and the effective system prompt (composed dynamically from detected host environment info, base prompt templates, and discovered `AGENTS.md` instructions via `get_effective_system_prompt()`) into the appropriate provider format and encodes it with `MiniJSON::encode()`.
 4. **Transport**: `call_api()` spawns `curl` with `--cacert cacert.pem` to POST the payload to the provider endpoint over TLS 1.2/1.3.
 5. **Response Parsing**: The returned JSON is parsed with `MiniJSON::decode()` and normalized by `parse_response()` into text blocks or `tool_use` events.
 6. **Execution / Feedback**:
