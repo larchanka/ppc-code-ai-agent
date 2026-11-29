@@ -526,6 +526,11 @@ like($SYSTEM_PROMPT, qr/<turn_economy>.*<\/turn_economy>/s, "SYSTEM_PROMPT defin
 like($SYSTEM_PROMPT, qr/<file_editing>.*<\/file_editing>/s, "SYSTEM_PROMPT defines <file_editing> XML section");
 like($SYSTEM_PROMPT, qr/<tool_boundaries>.*<\/tool_boundaries>/s, "SYSTEM_PROMPT defines <tool_boundaries> XML section");
 like($SYSTEM_PROMPT, qr/<tiger_env>.*<\/tiger_env>/s, "SYSTEM_PROMPT defines <tiger_env> XML section");
+like($SYSTEM_PROMPT, qr/<task_completion>.*<\/task_completion>/s, "SYSTEM_PROMPT defines <task_completion> XML section");
+like($SYSTEM_PROMPT, qr/<communication>.*<\/communication>/s, "SYSTEM_PROMPT defines <communication> XML section");
+like($SYSTEM_PROMPT, qr/<code_quality>.*<\/code_quality>/s, "SYSTEM_PROMPT defines <code_quality> XML section");
+like($SYSTEM_PROMPT, qr/<destructive_actions>.*<\/destructive_actions>/s, "SYSTEM_PROMPT defines <destructive_actions> XML section");
+unlike($SYSTEM_PROMPT, qr/agent-loop/i, "SYSTEM_PROMPT does not mention hardcoded external skills like agent-loop");
 like($SYSTEM_PROMPT, qr/\bread_file\b/, "SYSTEM_PROMPT documents read_file");
 like($SYSTEM_PROMPT, qr/\bwrite_file\b/, "SYSTEM_PROMPT documents write_file");
 like($SYSTEM_PROMPT, qr/\bedit_file\b/, "SYSTEM_PROMPT documents edit_file");

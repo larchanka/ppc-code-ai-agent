@@ -174,6 +174,53 @@ sub clear_thinking_line {
     return "\r\033[K";
 }
 
+# --- Dynamic Startup Status Display ---
+our $STARTUP_STATUS_LINES = 0;
+
+sub _can_show_startup_status {
+    if (defined &_is_tty_active) {
+        return _is_tty_active();
+    }
+    return defined $ENV{CLAUDE_TEST_TTY} ? ($ENV{CLAUDE_TEST_TTY} ? 1 : 0) : (-t STDOUT ? 1 : 0);
+}
+
+sub _format_startup_status_line {
+    my ($text) = @_;
+    my $c_dim   = defined $COLOR_DIM   ? $COLOR_DIM   : '';
+    my $c_reset = defined $COLOR_RESET ? $COLOR_RESET : '';
+    return "${c_dim}- $text${c_reset}\n";
+}
+
+sub startup_status_step {
+    my ($text, $fh) = @_;
+    return unless _can_show_startup_status();
+    $fh ||= \*STDOUT;
+    local $| = 1;
+    print $fh _format_startup_status_line($text);
+    $STARTUP_STATUS_LINES++;
+}
+
+sub startup_status_update_last {
+    my ($text, $fh) = @_;
+    return unless _can_show_startup_status();
+    $fh ||= \*STDOUT;
+    return startup_status_step($text, $fh) unless $STARTUP_STATUS_LINES > 0;
+    local $| = 1;
+    print $fh "\033[1A\r\033[K" . _format_startup_status_line($text);
+}
+
+sub startup_status_clear {
+    my ($fh) = @_;
+    return unless _can_show_startup_status();
+    return unless $STARTUP_STATUS_LINES > 0;
+    $fh ||= \*STDOUT;
+    local $| = 1;
+    for (1 .. $STARTUP_STATUS_LINES) {
+        print $fh "\033[1A\r\033[K";
+    }
+    $STARTUP_STATUS_LINES = 0;
+}
+
 sub format_retry_status {
     my ($retry_num, $max_retries, $delay) = @_;
     my $text = "* API error, retrying in ${delay}s ($retry_num/$max_retries)...";

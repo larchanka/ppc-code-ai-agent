@@ -916,6 +916,14 @@ sub _can_continue_subagent {
     return 0;
 }
 
+sub _inject_subagent_turn_warning {
+    my ($sub_session, $turn, $max_turns, $turns_left) = @_;
+    my $threshold = (defined $max_turns && $max_turns > 3) ? ($max_turns - 3) : 1;
+    return unless $turn >= $threshold && $turn < $max_turns;
+    my $warning = get_subagent_graceful_exit_warning($turn, $max_turns, $turns_left);
+    push @{ $sub_session->{messages} }, { role => 'user', content => $warning };
+}
+
 sub run_subagent {
     my ($task, $subagent_type) = @_;
     $subagent_type = _normalize_subagent_type($subagent_type);
@@ -968,6 +976,8 @@ sub run_subagent {
         $accumulated_text = '';
         my $tool_results_ref = _run_subagent_tool_calls($subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref);
         push @{$sub_session->{messages}}, { role => 'user', content => $tool_results_ref };
+
+        _inject_subagent_turn_warning($sub_session, $turn, $max_turns, $turns_left);
 
         if ($turn >= $max_turns) {
             print format_subagent_finish($subagent_type, $turn, "Reached max turns ($max_turns)");

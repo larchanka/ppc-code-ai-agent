@@ -964,11 +964,14 @@ sub mcp_execute_tool {
 
 # Connects all configured MCP servers.
 # Loads configuration automatically if %MCP_SERVERS is empty.
+# Accepts an optional callback invoked with the server name as each connects.
 # Returns the number of successfully connected servers.
 sub mcp_init_all {
+    my ($status_cb) = @_;
     load_mcp_config() unless keys %MCP_SERVERS;
     my $connected = 0;
     for my $name (sort keys %MCP_SERVERS) {
+        $status_cb->($name) if defined $status_cb && ref($status_cb) eq 'CODE';
         my $ok = mcp_connect_server($name);
         $connected++ if $ok;
     }

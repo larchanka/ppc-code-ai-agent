@@ -138,13 +138,19 @@ sub init_startup_session {
     return 1;
 }
 
-unless (caller) {
+sub init_application {
+    my ($argv) = @_;
+    $argv ||= \@ARGV;
+
+    startup_status_step("loading");
+
     load_env_file();
 
-    my $cli_opts = parse_cli_args(\@ARGV);
+    my $cli_opts = parse_cli_args($argv);
     my $resumed_from_cli = (defined $cli_opts && exists $cli_opts->{session}) ? 1 : 0;
     unless (init_startup_session($cli_opts)) {
-        exit 1;
+        startup_status_clear();
+        return (0, undef);
     }
 
     # Determine provider: if not explicitly specified, use Anthropic if key exists,
@@ -153,31 +159,51 @@ unless (caller) {
     if (!defined $_want_provider || $_want_provider eq '') {
         $_want_provider = $ENV{ANTHROPIC_API_KEY} ? 'anthropic' : 'gemini';
     }
+    startup_status_step("configuring provider ($_want_provider)");
     unless (eval { configure_provider($_want_provider); 1 }) {
         my $err = $@ || "Configuration error\n";
         # Only when launched without a Gemini key, guide user through obtaining one with steps.
         # Otherwise (Anthropic key unset, unknown provider, etc.), die as usual.
         if ($_want_provider eq 'gemini' && !$ENV{GEMINI_API_KEY}) {
+            startup_status_clear();
             my $key = gemini_key_setup();
             unless (defined $key && $key ne '') {
                 print "\nNo API key was set, so exiting.\n";
-                exit 1;
+                return (0, undef);
             }
             $ENV{GEMINI_API_KEY} = $key;
             configure_provider('gemini');
         }
         else {
+            startup_status_clear();
             die $err;
         }
     }
 
-    mcp_init_all();
+    load_mcp_config() unless keys %MCP_SERVERS;
+    my @mcp_names = sort keys %MCP_SERVERS;
+    if (@mcp_names) {
+        startup_status_step("connecting MCPs");
+        mcp_init_all(sub {
+            my ($server_name) = @_;
+            startup_status_update_last("connecting MCPs ($server_name)");
+        });
+    }
+
+    startup_status_clear();
 
     show_banner();
 
     if ($resumed_from_cli && defined $CURRENT_SESSION && ref($CURRENT_SESSION) eq 'HASH') {
         format_session_resume_summary($CURRENT_SESSION);
     }
+
+    return (1, $cli_opts);
+}
+
+unless (caller) {
+    my ($ok) = init_application(\@ARGV);
+    exit 1 unless $ok;
 
 while (1) {
     my $input = read_line_interactive("\nUser> ${COLOR_RESET}", 1, $COLOR_USER);
