@@ -120,10 +120,122 @@ sub get_subagent_base_prompt {
     return $type eq 'plan' ? $SUBAGENT_PLAN_PROMPT : $SUBAGENT_BUILD_PROMPT;
 }
 
+sub _resolve_prompt_system_info {
+    my ($info) = @_;
+    if (!defined $info || (ref($info) eq 'HASH' && !keys %$info)) {
+        if (defined &get_system_info) {
+            $info = get_system_info();
+        } elsif (defined &get_default_system_info) {
+            $info = get_default_system_info();
+        }
+    }
+    return $info;
+}
+
+sub _resolve_prompt_os_cpu {
+    my ($info) = @_;
+    $info = _resolve_prompt_system_info($info);
+    my $os = (defined $info && ref($info) eq 'HASH' && defined $info->{OS} && length $info->{OS})
+        ? $info->{OS}
+        : 'Mac OS X 10.4.11 Tiger (Build 8S165) - Darwin 8.11.0';
+    my $cpu = (defined $info && ref($info) eq 'HASH' && defined $info->{CPU} && length $info->{CPU})
+        ? $info->{CPU}
+        : 'ppc7450 (PowerPC G4), 1 core';
+    return ($info, $os, $cpu);
+}
+
+sub _resolve_prompt_env_rules {
+    my ($info) = @_;
+    if (defined &format_system_environment_rules) {
+        return format_system_environment_rules($info);
+    }
+    return $TIGER_ENV_RULES;
+}
+
+sub _compose_prompt_rules {
+    my ($env_rules, $is_plan) = @_;
+    my @sections = $is_plan
+        ? ($COMMUNICATION_RULES, $TOOL_BOUNDARIES_RULES, $env_rules, $SECURITY_RULES)
+        : ($TASK_COMPLETION_RULES, $COMMUNICATION_RULES, $FILE_EDITING_RULES, $CODE_QUALITY_RULES,
+           $SAFETY_RULES, $TOOL_BOUNDARIES_RULES, $env_rules, $SECURITY_RULES);
+    return join("\n", '', @sections);
+}
+
+sub _append_project_context {
+    my ($prompt, $project_context) = @_;
+    if (defined $project_context && length $project_context) {
+        my $trimmed = $project_context;
+        $trimmed =~ s/^\s+|\s+$//g;
+        if (length $trimmed) {
+            $prompt =~ s/\s+$//;
+            $prompt .= "\n\n" . $trimmed . "\n";
+        }
+    }
+    return $prompt;
+}
+
+sub build_system_prompt {
+    my ($info, $project_context) = @_;
+    my ($resolved_info, $os, $cpu) = _resolve_prompt_os_cpu($info);
+    my $env_rules = _resolve_prompt_env_rules($resolved_info);
+
+    my $prompt = <<"EOS";
+You are a concise coding agent on $os ($cpu).
+Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url, invoke_subagent.
+Reply in the user's language. Keep output brief and 80-col terminal-friendly.
+
+<turn_economy>
+- Batch independent tool calls (e.g. multiple read_file or list_dir calls) in one turn to minimize API round-trips.
+- Use command chaining (`&&`, `||`, pipes) in a single run_shell call for dependent steps to save turns and user y/N confirmations.
+- Only invoke subagents ("plan" for read-only exploration, "build" for multi-step implementation; 50-turn max) when explicitly requested or when a complex multi-step task warrants isolating context. Do not spawn subagents for simple or single-step tasks.
+</turn_economy>
+EOS
+    $prompt .= _compose_prompt_rules($env_rules, 0);
+
+    return _append_project_context($prompt, $project_context);
+}
+
+sub build_subagent_prompt {
+    my ($type, $info, $project_context) = @_;
+    $type = 'build' unless defined $type && length $type;
+    my ($resolved_info, $os, $cpu) = _resolve_prompt_os_cpu($info);
+    my $env_rules = _resolve_prompt_env_rules($resolved_info);
+
+    my $prompt;
+    if ($type eq 'plan') {
+        $prompt = <<"EOS";
+You are a read-only 'plan' sub-agent on $os ($cpu).
+Tools: read_file, list_dir, grep, glob only (no file edits or shell commands).
+
+<turn_economy>
+- Batch independent search and read calls (grep, glob, read_file, list_dir) in a single turn to conserve your turn budget.
+- Use start_line and end_line in read_file to inspect large files efficiently.
+- Return a concise, actionable summary citing exact file paths and 1-based line numbers.
+- Always provide a non-empty final summary before completing. You cannot write files; return any plans or task breakdowns as text for the parent agent.
+</turn_economy>
+EOS
+        $prompt .= _compose_prompt_rules($env_rules, 1);
+    } else {
+        $prompt = <<"EOS";
+You are a 'build' implementation sub-agent on $os ($cpu).
+Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url.
+
+<turn_economy>
+- Batch independent tool calls in one turn to conserve your turn budget.
+- Chain dependent shell commands with `&&` in a single run_shell call to save turns and user y/N confirmations.
+- Always provide a concise, non-empty final summary of the changes made and tests passed upon completion.
+</turn_economy>
+EOS
+        $prompt .= _compose_prompt_rules($env_rules, 0);
+    }
+
+    return _append_project_context($prompt, $project_context);
+}
+
 sub get_subagent_system_prompt {
-    my ($type, $max_turns) = @_;
+    my ($type, $max_turns, $info) = @_;
     $max_turns ||= 50;
-    my $base = get_subagent_base_prompt($type);
+    my $base = build_subagent_prompt($type, $info);
     my $budget_note = "You have a strict maximum budget of $max_turns turns. When finished, provide a clear, concise final summary of your findings or work.\n";
     return get_effective_system_prompt($base . $budget_note, undef, undef, undef, 0);
 }
@@ -359,7 +471,7 @@ sub get_current_datetime_string {
 # and available skills index (when $include_skills is enabled).
 sub get_effective_system_prompt {
     my ($base_prompt, $home_dir, $cwd, $now, $include_skills) = @_;
-    $base_prompt = $SYSTEM_PROMPT unless defined $base_prompt;
+    $base_prompt = build_system_prompt() unless defined $base_prompt;
     $include_skills = 1 unless defined $include_skills;
 
     my $prompt = $base_prompt;
