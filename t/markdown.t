@@ -175,6 +175,18 @@ ok(defined &format_inline_markdown, 'format_inline_markdown subroutine is define
     close $mem_fh;
     is($captured, $input, 'ANSI-aware slow_print outputs exact string including escape sequences');
 
+    # Test default delay (should default to 0 and output directly without sleep)
+    {
+        delete local $ENV{CLAUDE_TYPE_DELAY};
+        my $cap_def = '';
+        open my $dfh, '>', \$cap_def or die "Cannot open scalar fh: $!";
+        my $prev_dfh = select($dfh);
+        slow_print($input);
+        select($prev_dfh);
+        close $dfh;
+        is($cap_def, $input, 'slow_print with default CLAUDE_TYPE_DELAY outputs correctly');
+    }
+
     # Also test undef / empty guard
     my $empty_cap = '';
     open my $efh, '>', \$empty_cap;
