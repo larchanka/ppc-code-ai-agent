@@ -27,6 +27,32 @@ sub build_request {
     return build_request_anthropic($messages, $tools, $system, $max_tokens);
 }
 
+sub _merge_consecutive_anthropic_messages {
+    my ($messages) = @_;
+    my @merged;
+    for my $msg (@$messages) {
+        if (@merged && $merged[-1]->{role} eq $msg->{role}) {
+            my $prev = $merged[-1];
+            if (!ref $prev->{content} && !ref $msg->{content}) {
+                $prev->{content} = $prev->{content} . "\n\n" . $msg->{content};
+            }
+            elsif (ref $prev->{content} eq 'ARRAY' && !ref $msg->{content}) {
+                $prev->{content} = [ @{ $prev->{content} }, { type => 'text', text => $msg->{content} } ];
+            }
+            elsif (!ref $prev->{content} && ref $msg->{content} eq 'ARRAY') {
+                $prev->{content} = [ { type => 'text', text => $prev->{content} }, @{ $msg->{content} } ];
+            }
+            elsif (ref $prev->{content} eq 'ARRAY' && ref $msg->{content} eq 'ARRAY') {
+                $prev->{content} = [ @{ $prev->{content} }, @{ $msg->{content} } ];
+            }
+        }
+        else {
+            push @merged, $msg;
+        }
+    }
+    return \@merged;
+}
+
 sub build_request_anthropic {
     my ($messages, $tools, $system, $max_tokens) = @_;
     $max_tokens = $MAX_TOKENS unless defined $max_tokens;
@@ -49,11 +75,13 @@ sub build_request_anthropic {
         push @sanitized, { %$msg, content => \@filtered_blocks };
     }
 
+    my $merged = _merge_consecutive_anthropic_messages(\@sanitized);
+
     return {
         model      => $MODEL,
         max_tokens => $max_tokens,
         system     => $system,
-        messages   => \@sanitized,
+        messages   => $merged,
         tools      => $tools,
     };
 }
@@ -95,7 +123,15 @@ sub build_request_gemini {
                 }
             }
         }
-        push @contents, { role => $role, parts => \@parts };
+        if (@contents && $contents[-1]->{role} eq $role) {
+            $contents[-1] = {
+                role  => $role,
+                parts => [ @{ $contents[-1]->{parts} }, @parts ],
+            };
+        }
+        else {
+            push @contents, { role => $role, parts => \@parts };
+        }
     }
 
 # Sanitizes OpenAPI/JSON Schema for Google Gemini FunctionDeclaration parameters.

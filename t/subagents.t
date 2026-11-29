@@ -368,10 +368,23 @@ close $tf;
     like($SUBAGENT_BUILD_PROMPT, qr/Tools:.*grep.*glob/s, "SUBAGENT_BUILD_PROMPT includes grep and glob in tools");
     like($SUBAGENT_PLAN_PROMPT, qr/<turn_economy>.*<\/turn_economy>/s, "SUBAGENT_PLAN_PROMPT includes <turn_economy> section");
     like($SUBAGENT_PLAN_PROMPT, qr/<tool_boundaries>.*<\/tool_boundaries>/s, "SUBAGENT_PLAN_PROMPT includes <tool_boundaries> section");
+    like($SUBAGENT_PLAN_PROMPT, qr/<communication>.*<\/communication>/s, "SUBAGENT_PLAN_PROMPT includes <communication> section");
     like($SUBAGENT_PLAN_PROMPT, qr/read_file.*list_dir.*grep.*glob/i, "SUBAGENT_PLAN_PROMPT lists read_file, list_dir, grep, glob");
+    like($SUBAGENT_BUILD_PROMPT, qr/<task_completion>.*<\/task_completion>/s, "SUBAGENT_BUILD_PROMPT includes <task_completion> section");
+    like($SUBAGENT_BUILD_PROMPT, qr/<communication>.*<\/communication>/s, "SUBAGENT_BUILD_PROMPT includes <communication> section");
+    like($SUBAGENT_BUILD_PROMPT, qr/<code_quality>.*<\/code_quality>/s, "SUBAGENT_BUILD_PROMPT includes <code_quality> section");
+    like($SUBAGENT_BUILD_PROMPT, qr/<destructive_actions>.*<\/destructive_actions>/s, "SUBAGENT_BUILD_PROMPT includes <destructive_actions> section");
     like($SYSTEM_PROMPT, qr/<tool_boundaries>.*<\/tool_boundaries>/s, "SYSTEM_PROMPT includes <tool_boundaries> section");
+    like($SYSTEM_PROMPT, qr/<task_completion>.*<\/task_completion>/s, "SYSTEM_PROMPT includes <task_completion> section");
+    like($SYSTEM_PROMPT, qr/<communication>.*<\/communication>/s, "SYSTEM_PROMPT includes <communication> section");
+    like($SYSTEM_PROMPT, qr/<code_quality>.*<\/code_quality>/s, "SYSTEM_PROMPT includes <code_quality> section");
+    like($SYSTEM_PROMPT, qr/<destructive_actions>.*<\/destructive_actions>/s, "SYSTEM_PROMPT includes <destructive_actions> section");
     like($SYSTEM_PROMPT, qr/Tools:.*grep.*glob/s, "SYSTEM_PROMPT includes grep and glob in tools");
     like($TOOL_BOUNDARIES_RULES, qr/Tools are strictly limited to:.*grep.*glob/s, "TOOL_BOUNDARIES_RULES includes grep and glob in tools");
+    unlike($TOOL_BOUNDARIES_RULES, qr/agent-loop/i, "TOOL_BOUNDARIES_RULES has no agent-loop mention");
+    unlike($SYSTEM_PROMPT, qr/agent-loop/i, "SYSTEM_PROMPT has no agent-loop mention");
+    unlike($SUBAGENT_BUILD_PROMPT, qr/agent-loop/i, "SUBAGENT_BUILD_PROMPT has no agent-loop mention");
+    unlike($SUBAGENT_PLAN_PROMPT, qr/agent-loop/i, "SUBAGENT_PLAN_PROMPT has no agent-loop mention");
 }
 
 # ==================================================================
@@ -695,6 +708,100 @@ close $tf;
     is($out, "File written successfully. All steps complete.", "OpenAI truncated summary turns were continued and concatenated");
 
     configure_provider('anthropic');
+}
+
+# ==================================================================
+# 16. Graceful Exit Warning at Turns 47-48
+# ==================================================================
+{
+    # 1. Test get_subagent_graceful_exit_warning function
+    my $warn47 = get_subagent_graceful_exit_warning(47, 50, 3);
+    like($warn47, qr/GRACEFUL EXIT WARNING/, "get_subagent_graceful_exit_warning returns warning header");
+    like($warn47, qr/Turn 47 of 50/, "Warning includes turn count 47 of 50");
+    like($warn47, qr/3 turns? remaining/, "Warning includes turns remaining");
+    like($warn47, qr/Do NOT execute further tool calls/i, "Warning instructs not calling further tools");
+
+    my $warn49 = get_subagent_graceful_exit_warning(49, 50, 1);
+    like($warn49, qr/1 turn remaining/, "Warning handles singular turn remaining");
+
+    # 2. Test request builder merging of consecutive user messages (Anthropic & Gemini)
+    my $consecutive_user_msgs = [
+        {
+            role    => 'user',
+            content => [
+                {
+                    type        => 'tool_result',
+                    tool_use_id => 'toolu_123',
+                    name        => 'read_file',
+                    content     => 'file content',
+                },
+            ],
+        },
+        {
+            role    => 'user',
+            content => $warn47,
+        },
+    ];
+
+    my $anthropic_req = build_request_anthropic($consecutive_user_msgs, [], "system prompt");
+    is(scalar @{ $anthropic_req->{messages} }, 1, "build_request_anthropic merges consecutive user messages into 1 message");
+    is($anthropic_req->{messages}[0]{role}, 'user', "Merged Anthropic message has user role");
+    is(scalar @{ $anthropic_req->{messages}[0]{content} }, 2, "Merged Anthropic message has 2 content blocks (tool_result + text warning)");
+    is($anthropic_req->{messages}[0]{content}[1]{type}, 'text', "Second content block in Anthropic user message is text warning");
+    like($anthropic_req->{messages}[0]{content}[1]{text}, qr/GRACEFUL EXIT WARNING/, "Text block contains Graceful Exit warning");
+
+    my $gemini_req = build_request_gemini($consecutive_user_msgs, [], "system prompt");
+    is(scalar @{ $gemini_req->{contents} }, 1, "build_request_gemini merges consecutive user turns into 1 content entry");
+    is($gemini_req->{contents}[0]{role}, 'user', "Merged Gemini turn has user role");
+    is(scalar @{ $gemini_req->{contents}[0]{parts} }, 2, "Merged Gemini turn has 2 parts (functionResponse + text warning)");
+
+    # 3. Test that run_subagent pushes graceful exit warning into messages at turn 47
+    my $call_count = 0;
+    my $turn48_payload;
+
+    no warnings 'redefine';
+    local *call_api = sub {
+        my ($url, $headers, $payload_json) = @_;
+        $call_count++;
+
+        if ($call_count < 48) {
+            # Turns 1..47: Model performs a quick list_dir tool call
+            return {
+                id      => "msg_turn_$call_count",
+                type    => "message",
+                role    => "assistant",
+                content => [
+                    {
+                        type  => 'tool_use',
+                        id    => "toolu_turn_$call_count",
+                        name  => 'list_dir',
+                        input => { path => '.' },
+                    },
+                ],
+            };
+        }
+        else {
+            # Turn 48: Capture the payload sent to API to verify warning was delivered
+            $turn48_payload = $payload_json;
+            return {
+                id      => "msg_turn_48",
+                type    => "message",
+                role    => "assistant",
+                content => [
+                    {
+                        type => 'text',
+                        text => 'Final summary: task complete before budget exhaustion.',
+                    },
+                ],
+            };
+        }
+    };
+    use warnings 'redefine';
+
+    my $summary = run_subagent("Test graceful exit warning", "plan");
+    is($call_count, 48, "Subagent executed 48 turns through turn 47-48 warning");
+    like($turn48_payload, qr/GRACEFUL EXIT WARNING/, "Turn 48 request payload contained GRACEFUL EXIT WARNING pushed at turn 47");
+    like($summary, qr/Final summary: task complete before budget exhaustion/, "Subagent completed gracefully with summary");
 }
 
 done_testing();
