@@ -2,14 +2,8 @@
 
 <p align="center">
   <pre>
-   _____          _         ___                    _   
-  / ____|        | |       / _ \                  | |  
- | |     ___   __| | ___  / /_\ \ __ _  ___ _ __  | |_ 
- | |    / _ \ / _` |/ _ \ |  _  |/ _` |/ _ \ '_ \ | __|
- | |___| (_) | (_| |  __/ | | | | (_| |  __/ | | || |_ 
-  \_____\___/ \__,_|\___| \_| |_/\__, |\___|_| |_| \__|
-                                  __/ |                
-                                 |___/                 
+█·█·█  CodeAgent
+ ▀ ▀   AI everywhere
   </pre>
   <b>Code AI Agent for Vintage PowerPC Macs (Mac OS X 10.4 Tiger)</b>
   <br>
@@ -25,9 +19,24 @@
   <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="License">
 </p>
 
-<p align="center">
-  <img src="images/terminal-subagent-execution.png" alt="Code Agent running on Mac OS X 10.4 Tiger with Sub-agent Execution" width="640">
-</p>
+```text
+█·█·█  CodeAgent v1.4.4
+ ▀ ▀   AI everywhere
+
+ [gemini / gemini-2.5-flash]  mode: manual
+ Type /help for commands, /models to switch model.
+
+User> Inspect codebase structure and summarize core modules
+Agent> I'll delegate this survey to a read-only plan sub-agent.
+
+  ┌── [Sub-agent: plan] Inspect codebase structure
+  │ [Turn 1/50] list_dir       src
+  │ [Turn 2/50] read_file      src/header.pl   L1-40
+  └── [Sub-agent: plan] Completed in 2 turn(s)
+
+The codebase contains 16 modular Perl 5.8.6 source components in `src/`, compiled
+by `build.pl` into a standalone, zero-dependency distribution agent.
+```
 
 ---
 
@@ -90,24 +99,46 @@ code
 
 While in the agent prompt (`User> `), use these commands at any time:
 
-<p align="center">
-  <img src="images/terminal-help-commands.png" alt="Code Agent Slash Commands on Mac OS X Tiger" width="640">
-</p>
+```text
+User> /help
+
+Available commands:
+  /new      - Start a new conversation (clears chat history)
+  /session  - Switch, delete, or manage sessions (/session <id>, /session delete <id>)
+  /sessions - Browse and resume recent sessions (/sessions, /sessions all)
+  /models   - View and switch available AI models
+  /ctx      - View or set max output tokens per response (e.g. /ctx 64k)
+  /compact  - Compact conversation history to free context and memory
+  /stats    - View current session statistics (duration, tokens, turns, tools)
+  /sysinfo  - View detected hardware & OS environment (alias: /system)
+  /claude   - Switch to Anthropic Claude
+  /gemini   - Switch to Google Gemini
+  /openai   - Switch to OpenAI-compatible endpoint (alias: /local)
+  /auto     - Enable auto mode (run tools without confirmation)
+  /manual   - Enable manual mode (require tool confirmation)
+  /mcp      - Manage remote Model Context Protocol (MCP) servers
+  /help     - Show available commands
+  exit      - Exit the agent (or Ctrl-D)
+```
 
 | Command | Description |
 | :--- | :--- |
 | `/help` | Display interactive command cheatsheet and usage tips. |
 | `/new` | **Start a new conversation**: Clears chat history and resets context window without restarting the agent. |
+| `/session [id]` | **Session management**: Switch to or delete a saved session (`/session <id>`, `/session delete <id>`). |
+| `/sessions [all]` | **Session switcher**: Interactive full-screen menu to browse and resume recent sessions. |
+| `/models` | **Model switcher**: Interactive menu to browse and switch models for active provider. |
+| `/model <name>` | Change the active model directly by name (e.g. `/model claude-3-7-sonnet-20250219`). |
 | `/compact` | **Compact conversation history**: Truncates verbose older tool outputs while keeping recent turns and strict tool IDs intact, reducing context bloat and speeding up serialization on slow CPUs. |
 | `/stats` | **View session statistics**: Inspect live session duration, user/assistant turns, API calls, tokens (input, output, cache), and per-tool usage. |
 | `/ctx [tokens]` | **View or set max output tokens**: Inspect current generation limit (default: 16k / 16,384 tokens) or set a new limit for model responses (e.g. `/ctx 65536`, `/ctx 64k`, `/ctx 128k`). |
+| `/sysinfo` | **System environment**: View detected hardware and OS environment summary table (alias: `/system`). |
 | `/auto` | **Enable Autonomous Mode**: Tools (`write_file`, `edit_file`, `run_shell`) execute without asking for permission. |
 | `/manual` | **Enable Manual Mode**: Requires explicit `[y/N]` user confirmation before modifying files or running shell commands. |
 | `/claude` | Switch active provider to **Anthropic Claude** (Claude Sonnet 4.5 / 3.7). |
 | `/gemini` | Switch active provider to **Google Gemini** (Gemini 2.5 Flash / Flash-Lite). |
 | `/openai`, `/local` | Switch active provider to **Local / OpenAI endpoint** (Ollama / LAN LLM). Interactively prompts for base URL (default `http://localhost:11434/v1`) and normalizes/persists config if unset. |
-| `/model <name>` | Change the active model (e.g. `/model claude-3-7-sonnet-20250219`). |
-| `/models` | List recommended models for the currently selected provider. |
+| `/mcp` | **Model Context Protocol**: Manage, inspect, and connect remote MCP servers and tools. |
 | `/exit`, `/quit` | Exit the agent and return to shell. |
 
 ---
@@ -470,7 +501,7 @@ Test coverage includes 28 automated test suites:
 
 - **`code-agent.pl`**: The standalone, self-contained distribution agent script (JSON engine, API adapters, terminal line editor, tool executor) assembled by `build.pl`.
 - **`build.pl`**: Zero-dependency build script that compiles `src/*.pl` into `code-agent.pl` and verifies syntax.
-- **`src/`**: Modular source files (13 domain-specific components: `header.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
+- **`src/`**: Modular source files (16 functional components: `header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
 - **`scripts/`**: Development, verification, and CI scripts (`scripts/check_minimum_version.pl` for Perl 5.8.6 static compatibility checking).
 - **`Install.command`**: Interactive double-click setup wizard for Mac OS X Tiger / PowerPC (automatically rebuilds from `src/` if present).
 - **`modern-install.command`**: Setup wizard for modern macOS (Intel/Apple Silicon) and Linux environments using system curl.
