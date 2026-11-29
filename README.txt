@@ -132,6 +132,7 @@ Settings and API keys are stored in "$HOME/.code-agent/env" (permissions 0600):
 - OPENAI_API_KEY    : Local endpoint key ("none")
 - CLAUDE_MODEL      : Override model name
 - CLAUDE_AUTO_MODE  : "1" for autonomous mode, "0" for manual confirmations
+- CLAUDE_TYPE_DELAY : Retro typewriter effect delay in seconds per char (default: 0 = instant; e.g. 0.006)
 - CLAUDE_MAX_RETRIES: Max retry attempts on LLM API errors (default: 3)
 - CLAUDE_RETRY_DELAY: Delay in seconds between API retries (default: 5)
 - CLAUDE_AUTO_COMPACT: Enable automatic tool result compaction (default: 1)
