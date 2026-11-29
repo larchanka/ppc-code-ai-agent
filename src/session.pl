@@ -178,6 +178,7 @@ sub show_help {
     print $out_fh "  /ctx      - View or set max output tokens per response (e.g. /ctx 64k)\n";
     print $out_fh "  /compact  - Compact conversation history to free context and memory\n";
     print $out_fh "  /stats    - View current session statistics (duration, tokens, turns, tools)\n";
+    print $out_fh "  /sysinfo  - View detected hardware & OS environment (alias: /system)\n";
     print $out_fh "  /claude   - Switch to Anthropic Claude\n";
     print $out_fh "  /gemini   - Switch to Google Gemini\n";
     print $out_fh "  /openai   - Switch to OpenAI-compatible endpoint (alias: /local)\n";
@@ -496,6 +497,16 @@ sub handle_stats_command {
     my $report = format_session_stats($session);
     print $out_fh $report;
     return 1;
+}
+
+sub handle_sysinfo_command {
+    my ($out_fh, $force_reload) = @_;
+    $out_fh ||= \*STDOUT;
+
+    my $info = get_system_info($force_reload);
+    my $table = format_system_info_table($info);
+    print $out_fh $table;
+    return $info;
 }
 
 # ------------------------------------------------------------------

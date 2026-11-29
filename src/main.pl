@@ -262,6 +262,11 @@ while (1) {
         next;
     }
 
+    if ($input eq '/sysinfo' || $input eq '/system' || $input =~ m{^/(?:sysinfo|system)(?:\s+.*)?$}i) {
+        handle_sysinfo_command();
+        next;
+    }
+
     if ($input =~ m{^/mcp(?:\s+(.*))?$}) {
         handle_mcp_command($1);
         next;

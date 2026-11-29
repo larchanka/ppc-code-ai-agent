@@ -17,6 +17,21 @@ my $syntax_code = $? >> 8;
 is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     or diag("Syntax check failed:\n$syntax_output");
 
+# Test 1b: Verify @MODULES in build.pl has 16 modules and expected manifest order
+{
+    open my $bfh, '<', $build_script or die "Cannot read $build_script: $!";
+    my $bcontent = do { local $/; <$bfh> };
+    close $bfh;
+
+    my ($modules_block) = ($bcontent =~ /my\s+\@MODULES\s*=\s*\((.*?)\);/s);
+    ok(defined $modules_block, "Found \@MODULES definition in build.pl");
+    my @mods = ($modules_block =~ /'([^']+)'/g);
+    is(scalar(@mods), 16, "build.pl defines exactly 16 modules");
+    is($mods[0], 'src/header.pl', "Module 1 is src/header.pl");
+    is($mods[1], 'src/system_info.pl', "Module 2 is src/system_info.pl");
+    is($mods[2], 'src/prompts.pl', "Module 3 is src/prompts.pl");
+}
+
 # Test 2: Execution without existing src/ fails with non-zero exit code
 {
     my $tmp_empty = tempdir(CLEANUP => 1);
@@ -35,6 +50,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
 
     my @manifest = (
         'header.pl',
+        'system_info.pl',
         'prompts.pl',
         'json.pl',
         'transport.pl',
@@ -121,7 +137,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     mkdir $mock_src or die "Cannot mkdir $mock_src: $!";
 
     my @manifest = (
-        'header.pl', 'prompts.pl', 'json.pl', 'transport.pl', 'providers.pl', 'models_menu.pl',
+        'header.pl', 'system_info.pl', 'prompts.pl', 'json.pl', 'transport.pl', 'providers.pl', 'models_menu.pl',
         'session_store.pl', 'session.pl', 'sessions_menu.pl', 'tools.pl', 'mcp.pl', 'terminal.pl', 'markdown.pl', 'ui.pl', 'main.pl',
     );
 

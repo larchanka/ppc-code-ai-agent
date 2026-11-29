@@ -13,8 +13,11 @@ This document inventories internal module relationships, system toolchains, bund
   - [`modern-install.command`](../modern-install.command): Provisions `code-agent.pl` and `cacert.pem` into `$HOME/.code-agent/build` using host curl and perl on modern macOS and Linux.
 - **Generated Wrapper**:
   - `$HOME/bin/code` and `$HOME/bin/code-agent`: Sourced shell wrappers pointing to `$HOME/.code-agent/env`, curl, and `$HOME/.code-agent/build/code-agent.pl`.
+- **System Detection Utility**:
+  - [`scripts/detect_system_info.pl`](../scripts/detect_system_info.pl): Standalone pure-Perl hardware and software detection script called during installation or via CLI to generate `system.info`.
 - **Environment, Session & MCP Configuration**:
   - `$HOME/.code-agent/env`: Persistent credentials and preferences file (`0600` permissions). Sourced by wrapper scripts and parsed by `src/header.pl`. Legacy files are migrated on installation.
+  - `$HOME/.code-agent/system.info`: Persistent system environment profile (`0644` permissions). Created during installation or on demand; read by `src/system_info.pl` to build dynamic system prompts (overridable via `CLAUDE_SYSTEM_INFO_FILE`).
   - `$HOME/.code-agent/mcp.json` / `mcp_servers.json`: Persistent MCP server configuration file discovered by `src/mcp.pl` (or configured via `CLAUDE_MCP_CONFIG` / `CLAUDE_MCP_SERVERS`).
   - `$HOME/.code-agent/sessions/`: Persistent session storage directory containing `<id>.json` files (`0600` permissions, schema version 1) and cached `index.json`.
 

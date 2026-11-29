@@ -97,6 +97,15 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `auto_compact_session_if_needed($session, %opts)`: Automatically executes compaction if session size exceeds configured character or turn limits.
 - `handle_compact_command($out_fh, $session, %opts)`: Command handler for `/compact` slash command; compacts older tool outputs and prints summary of saved bytes.
 
+#### System Information & Environment Detection (`src/system_info.pl`)
+- `detect_system_info()`: Discovers OS version, Darwin build/release, host name, machine architecture, CPU brand/type, core count, physical RAM, Bash version, Perl version, and installed Python runtimes.
+- `load_system_info([$path])`: Parses key-value pairs from `~/.code-agent/system.info` (or path override) into a hash reference.
+- `save_system_info($info, [$path])`: Atomically saves structured system info profile with `0644` permissions.
+- `get_system_info([$path])`: Returns cached system info hash reference, loading from file if present, or lazily detecting on first invocation.
+- `format_system_info_table($info)`: Renders an 80-column ASCII box table displaying detected OS, Host, CPU, RAM, Bash, Perl, and Python configurations.
+- `format_system_environment_rules([$info])`: Generates tailored XML `<system_environment>` guidelines describing OS platform, host shell characteristics (Bash version constraints), compiler/runtime versions, and TLS curl invocations.
+- `handle_sysinfo_command($out_fh, [$path])`: Interactive slash command handler for `/sysinfo` (alias `/system`), loading info and printing the formatted ASCII table.
+
 #### Context & Instruction Management
 - `read_agents_file($path)`: Reads an `AGENTS.md` file safely, decoding UTF-8 and returning empty string on missing, unreadable, or non-regular files.
 - `get_agents_context([$home_dir, $cwd])`: Discovers global (`~/.agents/AGENTS.md`) and local (`./AGENTS.md`) instructions, deduplicating identical files via device/inode check, and formats them into labeled markdown sections.
@@ -201,7 +210,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 ## 2. Module: `build.pl`
 
 ### Overview
-A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN dependencies. It concatenates the 15 domain modules from `src/` into the standalone `code-agent.pl` distribution artifact, applies `chmod 0755`, and validates syntax via `perl -c`.
+A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN dependencies. It concatenates the 16 domain modules from `src/` into the standalone `code-agent.pl` distribution artifact, applies `chmod 0755`, and validates syntax via `perl -c`.
 
 ### Command Line Interface
 - `perl build.pl`: Concatenates `src/*.pl` in manifest order, writes `code-agent.pl`, and verifies syntax.
@@ -211,24 +220,38 @@ A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN depe
 
 ### Ordered Assembly Manifest
 1. `src/header.pl`: Pragmas, UTF-8 binmode, constants, colors, cursor helpers, env helpers, globals, `configure_provider`.
-2. `src/prompts.pl`: System prompts (`$SYSTEM_PROMPT`), sub-agent instructions (`$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`), AGENTS.md discovery and prompt composition helpers.
-3. `src/json.pl`: Pure-Perl JSON parser and encoder (`MiniJSON`).
-4. `src/transport.pl`: Curl invocation (`call_api`) and shell quotation (`quote`).
-5. `src/providers.pl`: Provider-specific header/request builders, response parsers, model discovery.
-6. `src/models_menu.pl`: Interactive curses-like terminal model selector.
-7. `src/session_store.pl`: Session persistence (schema v1), atomic JSON file writes (`0600`), rebuildable index (`index.json`), retention pruning, and exact/prefix ID resolution.
-8. `src/session.pl`: Session management, state accessors, slash command handlers.
-9. `src/sessions_menu.pl`: Interactive curses-like terminal session switcher (`/sessions`, `/sessions all`), non-TTY fallback, and recent session query helpers.
-10. `src/tools.pl`: Tool definitions (`@TOOLS`), confirmation helpers, Gemini setup helpers, `run_tool` dispatcher.
-11. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
-12. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
-13. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
-14. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
-15. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+2. `src/system_info.pl`: Hardware and environment detection, `system.info` persistence, ASCII table formatter, and dynamic environment prompt generator.
+3. `src/prompts.pl`: System prompts (`$SYSTEM_PROMPT`), sub-agent instructions (`$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`), dynamic environment prompt assembly, AGENTS.md discovery and prompt composition helpers.
+4. `src/json.pl`: Pure-Perl JSON parser and encoder (`MiniJSON`).
+5. `src/transport.pl`: Curl invocation (`call_api`) and shell quotation (`quote`).
+6. `src/providers.pl`: Provider-specific header/request builders, response parsers, model discovery.
+7. `src/models_menu.pl`: Interactive curses-like terminal model selector.
+8. `src/session_store.pl`: Session persistence (schema v1), atomic JSON file writes (`0600`), rebuildable index (`index.json`), retention pruning, and exact/prefix ID resolution.
+9. `src/session.pl`: Session management, state accessors, slash command handlers.
+10. `src/sessions_menu.pl`: Interactive curses-like terminal session switcher (`/sessions`, `/sessions all`), non-TTY fallback, and recent session query helpers.
+11. `src/tools.pl`: Tool definitions (`@TOOLS`), confirmation helpers, Gemini setup helpers, `run_tool` dispatcher.
+12. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
+13. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
+14. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
+15. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
+16. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
 
 ---
 
-## 3. Module: `Install.command`
+## 3. Module: `scripts/detect_system_info.pl`
+
+### Overview
+A standalone command-line hardware and software environment detection utility in pure Perl 5.8.6. It detects host properties, optionally serializes them to disk, and displays an 80-column ASCII table.
+
+### Command Line Interface
+- `perl scripts/detect_system_info.pl`: Detects host environment and prints formatted ASCII table to standard output.
+- `perl scripts/detect_system_info.pl --write <path>`: Detects host environment, saves key-value profile to `<path>`, and prints formatted ASCII table.
+- `perl scripts/detect_system_info.pl --json`: Outputs detected environment as JSON.
+- `perl scripts/detect_system_info.pl --help`: Displays usage guide.
+
+---
+
+## 4. Module: `Install.command`
 
 ### Overview
 A standalone Bash script providing one-click installation on Mac OS X 10.4 Tiger.
@@ -236,16 +259,17 @@ A standalone Bash script providing one-click installation on Mac OS X 10.4 Tiger
 ### Key Operations
 1. **Toolchain Installation**: Copies `curl` to `$HOME/.code-agent/toolchain/bin/curl` and sets executable permissions. Cleans up old standalone directories (`code-toolchain`, `code-build`) if present.
 2. **Build from Source**: Automatically executes `perl build.pl` if `build.pl` and `src/` are present before copying to the build directory.
-3. **Runtime Deployment**: Copies `code-agent.pl` and `cacert.pem` to `$HOME/.code-agent/build/`.
-4. **Curl Verification**: Executes `curl --version` to verify PowerPC CPU and kernel compatibility.
-5. **Interactive Provider Selection**: Guides user to choose Anthropic or Gemini, prompts for API key without echo, migrates legacy configuration if present, and writes `~/.code-agent/env` with permissions `0600`.
-6. **Launcher Wrapper**: Generates `$HOME/bin/code`, which sources `~/.code-agent/env` and launches `$HOME/.code-agent/build/code-agent.pl`.
-7. **Path Configuration**: Updates `$HOME/.bash_profile` with `$HOME/bin` if not already present.
-8. **End-to-End Connectivity Verification**: Makes a test HTTP request to verify API keys and network connectivity before concluding setup.
+3. **Environment Detection**: Executes `perl scripts/detect_system_info.pl --write "$HOME/.code-agent/system.info"` and outputs a formatted 80-column ASCII table to terminal.
+4. **Runtime Deployment**: Copies `code-agent.pl` and `cacert.pem` to `$HOME/.code-agent/build/`.
+5. **Curl Verification**: Executes `curl --version` to verify PowerPC CPU and kernel compatibility.
+6. **Interactive Provider Selection**: Guides user to choose Anthropic or Gemini, prompts for API key without echo, migrates legacy configuration if present, and writes `~/.code-agent/env` with permissions `0600`.
+7. **Launcher Wrapper**: Generates `$HOME/bin/code`, which sources `~/.code-agent/env` and launches `$HOME/.code-agent/build/code-agent.pl`.
+8. **Path Configuration**: Updates `$HOME/.bash_profile` with `$HOME/bin` if not already present.
+9. **End-to-End Connectivity Verification**: Makes a test HTTP request to verify API keys and network connectivity before concluding setup.
 
 ---
 
-## 4. Module: `modern-install.command`
+## 5. Module: `modern-install.command`
 
 ### Overview
 A Bash installation script tailored for modern macOS (Intel and Apple Silicon) and Linux environments.
@@ -253,15 +277,16 @@ A Bash installation script tailored for modern macOS (Intel and Apple Silicon) a
 ### Key Operations
 1. **Host Environment Checks**: Verifies availability of system `perl` and TLS-capable `curl`.
 2. **Build from Source**: Executes `perl build.pl` if `build.pl` and `src/` are present.
-3. **Runtime Deployment**: Copies `code-agent.pl` and `cacert.pem` to `$HOME/.code-agent/build/`. Cleans up old standalone directories (`code-toolchain`, `code-build`) if present.
-4. **Interactive Provider Selection**: Configures Anthropic or Gemini keys securely in `~/.code-agent/env` (`0600` permissions), migrating legacy files if present.
-5. **Launcher Wrappers**: Generates `$HOME/bin/code-agent` (pointing to `$HOME/.code-agent/build/code-agent.pl`) and symlinks `$HOME/bin/code` (checking for conflicts with VS Code).
-6. **Shell Profile Configuration**: Updates `~/.zshrc`, `~/.bashrc`, and/or `~/.bash_profile` based on active shell and OS platform.
-7. **End-to-End Connectivity Verification**: Verifies API keys against Anthropic or Google Gemini endpoints.
+3. **Environment Detection**: Executes `perl scripts/detect_system_info.pl --write "$HOME/.code-agent/system.info"` and prints the detected ASCII table.
+4. **Runtime Deployment**: Copies `code-agent.pl` and `cacert.pem` to `$HOME/.code-agent/build/`. Cleans up old standalone directories (`code-toolchain`, `code-build`) if present.
+5. **Interactive Provider Selection**: Configures Anthropic or Gemini keys securely in `~/.code-agent/env` (`0600` permissions), migrating legacy files if present.
+6. **Launcher Wrappers**: Generates `$HOME/bin/code-agent` (pointing to `$HOME/.code-agent/build/code-agent.pl`) and symlinks `$HOME/bin/code` (checking for conflicts with VS Code).
+7. **Shell Profile Configuration**: Updates `~/.zshrc`, `~/.bashrc`, and/or `~/.bash_profile` based on active shell and OS platform.
+8. **End-to-End Connectivity Verification**: Verifies API keys against Anthropic or Google Gemini endpoints.
 
 ---
 
-## 5. Supplementary Assets
+## 6. Supplementary Assets
 
 | File | Purpose |
 | :--- | :--- |

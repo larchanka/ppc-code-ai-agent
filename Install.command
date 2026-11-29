@@ -43,6 +43,17 @@ echo "Installing the agent and CA certificate bundle..."
 cp -f code-agent.pl "$BUILD_DIR/code-agent.pl"
 cp -f cacert.pem "$BUILD_DIR/src/cacert.pem"
 
+# ------------------------------------------------------------------
+# Hardware & software environment detection
+# ------------------------------------------------------------------
+echo ""
+echo "Detecting hardware & software environment..."
+if [ -f "scripts/detect_system_info.pl" ]; then
+  perl scripts/detect_system_info.pl --write "$AGENT_DIR/system.info" || {
+    echo "Warning: System environment detection encountered an error; proceeding with defaults."
+  }
+fi
+
 echo ""
 echo "Checking that curl actually works on this Mac..."
 if ! "$TOOLCHAIN_DIR/bin/curl" --version > /dev/null 2>&1; then
