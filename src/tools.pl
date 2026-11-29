@@ -918,7 +918,8 @@ sub _can_continue_subagent {
 
 sub _inject_subagent_turn_warning {
     my ($sub_session, $turn, $max_turns, $turns_left) = @_;
-    return unless $turn >= 47 && $turn < $max_turns;
+    my $threshold = (defined $max_turns && $max_turns > 3) ? ($max_turns - 3) : 1;
+    return unless $turn >= $threshold && $turn < $max_turns;
     my $warning = get_subagent_graceful_exit_warning($turn, $max_turns, $turns_left);
     push @{ $sub_session->{messages} }, { role => 'user', content => $warning };
 }

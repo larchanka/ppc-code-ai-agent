@@ -750,10 +750,31 @@ close $tf;
     is($anthropic_req->{messages}[0]{content}[1]{type}, 'text', "Second content block in Anthropic user message is text warning");
     like($anthropic_req->{messages}[0]{content}[1]{text}, qr/GRACEFUL EXIT WARNING/, "Text block contains Graceful Exit warning");
 
+    # Regression test: verify build_request_anthropic does not mutate caller's input hashes in-place
+    my $anthropic_req2 = build_request_anthropic($consecutive_user_msgs, [], "system prompt");
+    is(scalar @{ $consecutive_user_msgs }, 2, "Caller's messages array length remains unchanged (2)");
+    is(ref $consecutive_user_msgs->[1]{content}, '', "Caller's scalar warning content remains a string scalar, not mutated in-place");
+    is($consecutive_user_msgs->[1]{content}, $warn47, "Caller's warning content unchanged across repeated builds");
+
     my $gemini_req = build_request_gemini($consecutive_user_msgs, [], "system prompt");
     is(scalar @{ $gemini_req->{contents} }, 1, "build_request_gemini merges consecutive user turns into 1 content entry");
     is($gemini_req->{contents}[0]{role}, 'user', "Merged Gemini turn has user role");
     is(scalar @{ $gemini_req->{contents}[0]{parts} }, 2, "Merged Gemini turn has 2 parts (functionResponse + text warning)");
+
+    my $openai_req = build_request_openai($consecutive_user_msgs, [], "system prompt");
+    # OpenAI: system + role=tool + role=user = 3 messages in $openai_req->{messages}
+    my $openai_msgs = $openai_req->{messages};
+    is(scalar @$openai_msgs, 3, "build_request_openai formats 3 messages (system, tool, user)");
+    is($openai_msgs->[1]{role}, 'tool', "OpenAI second message is role=tool");
+    is($openai_msgs->[2]{role}, 'user', "OpenAI third message is role=user with graceful exit warning");
+    like($openai_msgs->[2]{content}, qr/GRACEFUL EXIT WARNING/, "OpenAI user message content contains warning text");
+
+    # Test dynamic threshold in _inject_subagent_turn_warning
+    my $test_sub_sess = { messages => [] };
+    _inject_subagent_turn_warning($test_sub_sess, 16, 20, 4);
+    is(scalar @{ $test_sub_sess->{messages} }, 0, "No warning injected at turn 16 of 20 (threshold is 17)");
+    _inject_subagent_turn_warning($test_sub_sess, 17, 20, 3);
+    is(scalar @{ $test_sub_sess->{messages} }, 1, "Warning injected at turn 17 of 20 (max_turns - 3)");
 
     # 3. Test that run_subagent pushes graceful exit warning into messages at turn 47
     my $call_count = 0;

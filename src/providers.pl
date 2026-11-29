@@ -32,7 +32,8 @@ sub _merge_consecutive_anthropic_messages {
     my @merged;
     for my $msg (@$messages) {
         if (@merged && $merged[-1]->{role} eq $msg->{role}) {
-            my $prev = $merged[-1];
+            my $prev = { %{ $merged[-1] } };
+            $merged[-1] = $prev;
             if (!ref $prev->{content} && !ref $msg->{content}) {
                 $prev->{content} = $prev->{content} . "\n\n" . $msg->{content};
             }
@@ -47,7 +48,7 @@ sub _merge_consecutive_anthropic_messages {
             }
         }
         else {
-            push @merged, $msg;
+            push @merged, { %$msg };
         }
     }
     return \@merged;
@@ -60,7 +61,7 @@ sub build_request_anthropic {
     my @sanitized;
     for my $msg (@$messages) {
         if (!ref $msg->{content}) {
-            push @sanitized, $msg;
+            push @sanitized, { %$msg };
             next;
         }
         my @filtered_blocks;
