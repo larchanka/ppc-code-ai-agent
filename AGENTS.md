@@ -67,7 +67,7 @@ Credentials and runtime settings are placed in `~/.code-agent/env` (`chmod 0600`
 - `load_env_file()` in `src/header.pl` automatically parses `export KEY=VALUE` or `KEY=VALUE`.
 - Precedence: Active environment variables in `%ENV` override file entries.
 - Migration: Install scripts (`Install.command`, `modern-install.command`) migrate legacy `~/.code-agent-env` and `~/.claude-agent-env` into `~/.code-agent/env`.
-- Key variables: `CLAUDE_PROVIDER`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_AUTO_MODE`, `CLAUDE_AUTO_COMPACT`, `CLAUDE_COMPACT_THRESHOLD_CHARS`, `CLAUDE_COMPACT_THRESHOLD_TURNS`, `CLAUDE_SESSIONS_DIR`, `CLAUDE_MAX_SESSIONS`, `CLAUDE_SESSION_AUTO_TITLE`, `CLAUDE_CURL`, `CLAUDE_CACERT`, `CLAUDE_MCP_CONFIG`, `CLAUDE_MCP_SERVERS`.
+- Key variables: `CLAUDE_PROVIDER`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_AUTO_MODE`, `CLAUDE_TYPE_DELAY`, `CLAUDE_AUTO_COMPACT`, `CLAUDE_COMPACT_THRESHOLD_CHARS`, `CLAUDE_COMPACT_THRESHOLD_TURNS`, `CLAUDE_SESSIONS_DIR`, `CLAUDE_MAX_SESSIONS`, `CLAUDE_SESSION_AUTO_TITLE`, `CLAUDE_CURL`, `CLAUDE_CACERT`, `CLAUDE_MCP_CONFIG`, `CLAUDE_MCP_SERVERS`.
 - Interactive `/openai` (and `/local`) switching automatically normalizes base URLs (via `normalize_openai_endpoint()`) and can persist them to `~/.code-agent/env` via `save_env_vars()`.
 - Remote MCP server configuration is discovered from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables.
 
