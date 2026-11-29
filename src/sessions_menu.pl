@@ -47,7 +47,8 @@ sub _format_session_menu_row {
 
     my $cur_mark = $is_current ? '*' : ' ';
     my $title = (defined $entry->{title} && length($entry->{title})) ? $entry->{title} : '(untitled)';
-    $title = substr($title, 0, 25);
+    my $title_len = $is_all ? 15 : 25;
+    $title = substr($title, 0, $title_len);
 
     my $id = defined $entry->{id} ? $entry->{id} : 'unknown';
     my $updated = (defined $entry->{updated_at} && $entry->{updated_at} > 0)
@@ -59,12 +60,15 @@ sub _format_session_menu_row {
     my $mc = $entry->{message_count} || 0;
     my $msg_label = ($mc == 1 ? "1 msg" : "$mc msgs");
 
-    my $row = sprintf("%s %-25s [%s] %s (%s)", $cur_mark, $title, $id, $date_str, $msg_label);
+    my $row = sprintf("%s %-*s [%s] %s (%s)", $cur_mark, $title_len, $title, $id, $date_str, $msg_label);
     if ($is_all) {
         my $dir_name = (defined $entry->{cwd} && length($entry->{cwd}))
             ? File::Basename::basename($entry->{cwd})
             : 'unknown';
         $dir_name = '/' if $dir_name eq '';
+        if (length($dir_name) > 10) {
+            $dir_name = substr($dir_name, 0, 7) . '...';
+        }
         $row .= " [$dir_name]";
     }
     return $row;
@@ -124,16 +128,40 @@ sub _render_session_menu_lines {
     my $window_end = $window_start + $page_size - 1;
     $window_end = $total - 1 if $window_end >= $total;
 
+    my $max_line_len = 78;
+    if (defined &main::_term_size) {
+        my (undef, $t_cols) = _term_size();
+        $max_line_len = $t_cols - 2 if defined $t_cols && $t_cols >= 40 && $t_cols - 2 < 78;
+    }
+
     my @lines;
     my $header;
     my $dname = (defined $cwd_name && length($cwd_name)) ? $cwd_name : File::Basename::basename(eval { cwd() } || '.');
     if ($is_all) {
-        $header = sprintf("All recent sessions [showing %d-%d of %d] (Up/Down or j/k, Enter: select, Esc/q: cancel):",
-            $window_start + 1, $window_end + 1, $total);
+        if ($total > $page_size) {
+            $header = sprintf("All recent sessions [%d-%d of %d] (Up/Down, Enter, Esc: cancel):",
+                $window_start + 1, $window_end + 1, $total);
+        }
+        else {
+            $header = sprintf("All recent sessions [1-%d] (Up/Down, Enter: select, Esc: cancel):", $total);
+        }
     }
     else {
-        $header = sprintf("Recent sessions (%s) [showing %d-%d of %d] (Up/Down or j/k, Enter: select, Esc/q: cancel):",
-            $dname, $window_start + 1, $window_end + 1, $total);
+        my $max_dname = 14;
+        if (length($dname) > $max_dname) {
+            $dname = substr($dname, 0, $max_dname - 3) . '...';
+        }
+        if ($total > $page_size) {
+            $header = sprintf("Recent sessions (%s) [%d-%d of %d] (Up/Down, Enter, Esc: cancel):",
+                $dname, $window_start + 1, $window_end + 1, $total);
+        }
+        else {
+            $header = sprintf("Recent sessions (%s) [1-%d] (Up/Down, Enter: select, Esc: cancel):",
+                $dname, $total);
+        }
+    }
+    if (length($header) > $max_line_len) {
+        $header = substr($header, 0, $max_line_len - 3) . '...';
     }
     push @lines, $header;
 
@@ -143,6 +171,9 @@ sub _render_session_menu_lines {
         my $prefix = ($i == $cursor) ? "> " : "  ";
         my $row = _format_session_menu_row($s, $is_current, $is_all);
         my $line = sprintf("%s%2d) %s", $prefix, $i + 1, $row);
+        if (length($line) > $max_line_len) {
+            $line = substr($line, 0, $max_line_len - 3) . '...';
+        }
         if ($i == $cursor && defined $COLOR_RESET && $COLOR_RESET ne '') {
             $line = "\x1b[1;7m" . $line . $COLOR_RESET;
         }
@@ -150,7 +181,11 @@ sub _render_session_menu_lines {
     }
 
     if (defined $num_buf && $num_buf ne '') {
-        push @lines, "Jump to: $num_buf" . "_";
+        my $jline = "Jump to: $num_buf" . "_";
+        if (length($jline) > $max_line_len) {
+            $jline = substr($jline, 0, $max_line_len - 3) . '...';
+        }
+        push @lines, $jline;
     }
 
     return @lines;

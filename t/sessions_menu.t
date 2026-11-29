@@ -301,4 +301,52 @@ subtest "handle_sessions_command switching" => sub {
     }
 };
 
+# ==================================================================
+# 6. Terminal 80-column line width safety (_render_session_menu_lines)
+# ==================================================================
+subtest "Terminal line width safety (no wrapping on 80 cols)" => sub {
+    my $mock_sessions = [
+        {
+            id            => '1129-6424',
+            title         => 'How to implement a game engine in C',
+            cwd           => '/Users/user/very/long/nested/path/to/project/game',
+            created_at    => 1732893000,
+            updated_at    => 1732893000,
+            message_count => 8,
+        },
+        {
+            id            => '1129-bfd9',
+            title         => 'System info detection test with very long title',
+            cwd           => '/Users/user/very/long/nested/path/to/project/game',
+            created_at    => 1732892940,
+            updated_at    => 1732892940,
+            message_count => 2,
+        },
+    ];
+
+    # Scenario matching user screenshot: cwd "game", 2 sessions
+    my @lines = _render_session_menu_lines($mock_sessions, 0, 0, 15, undef, 0, 'game', '');
+    for my $l (@lines) {
+        # Strip ANSI escape codes to measure visible text width
+        (my $plain = $l) =~ s/\x1b\[[0-9;]*m//g;
+        cmp_ok(length($plain), '<=', 78, "line length <= 78 for 80-col terminal: $plain");
+    }
+
+    # Header specifically fits within 78 columns
+    (my $header_plain = $lines[0]) =~ s/\x1b\[[0-9;]*m//g;
+    cmp_ok(length($header_plain), '<=', 78, "header fits in 78 columns: $header_plain");
+
+    # All-sessions mode with long directory names
+    my @all_lines = _render_session_menu_lines($mock_sessions, 1, 0, 15, undef, 1, undef, '12');
+    for my $l (@all_lines) {
+        (my $plain = $l) =~ s/\x1b\[[0-9;]*m//g;
+        cmp_ok(length($plain), '<=', 78, "all-mode line length <= 78: $plain");
+    }
+
+    # Extremely long directory name is truncated safely
+    my @long_dir_lines = _render_session_menu_lines($mock_sessions, 0, 0, 15, undef, 0, 'extremely-long-directory-name-that-would-wrap', '');
+    (my $long_hdr = $long_dir_lines[0]) =~ s/\x1b\[[0-9;]*m//g;
+    cmp_ok(length($long_hdr), '<=', 78, "long dir header fits in 78 columns: $long_hdr");
+};
+
 done_testing();
