@@ -8,7 +8,7 @@ use File::Spec;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
-plan tests => 10;
+plan tests => 22;
 
 my $root_dir = dirname(dirname(abs_path($0)));
 my $install_cmd = File::Spec->catfile($root_dir, 'Install.command');
@@ -62,3 +62,19 @@ echo "INSTALLER_CONTINUED"
 my $fail_out = `bash -c '$fail_test_script' 2>&1`;
 like($fail_out, qr/Warning: System environment detection encountered an error/, "Fallback warning emitted on failure");
 like($fail_out, qr/INSTALLER_CONTINUED/, "Installer continues even if detection script fails under set -e");
+
+# 6. Check modernization of environment variables (CODE_* with CLAUDE_* fallback) in Install.command
+like($inst_content, qr/export CODE_PROVIDER=anthropic/, "Install.command exports CODE_PROVIDER for anthropic");
+like($inst_content, qr/export CODE_PROVIDER=gemini/, "Install.command exports CODE_PROVIDER for gemini");
+like($inst_content, qr/export CODE_CURL="\$CURL_BIN"/, "Install.command exports CODE_CURL");
+like($inst_content, qr/export CODE_CACERT="\$CACERT"/, "Install.command exports CODE_CACERT");
+like($inst_content, qr/CODE_PROVIDER="\$\{CODE_PROVIDER:-\$\{CLAUDE_PROVIDER:-anthropic\}\}"/, "Install.command checks CODE_PROVIDER with CLAUDE_PROVIDER fallback");
+like($inst_content, qr/MODEL="\$\{CODE_MODEL:-\$\{CLAUDE_MODEL:-gemini-3\.5-flash-lite\}\}"/, "Install.command checks CODE_MODEL with CLAUDE_MODEL fallback");
+
+# 7. Check modernization of environment variables in modern-install.command
+like($mod_content, qr/export CODE_PROVIDER=anthropic/, "modern-install.command exports CODE_PROVIDER for anthropic");
+like($mod_content, qr/export CODE_PROVIDER=gemini/, "modern-install.command exports CODE_PROVIDER for gemini");
+like($mod_content, qr/export CODE_CURL="\$CURL_BIN"/, "modern-install.command exports CODE_CURL");
+like($mod_content, qr/export CODE_CACERT="\$CACERT"/, "modern-install.command exports CODE_CACERT");
+like($mod_content, qr/CODE_PROVIDER="\$\{CODE_PROVIDER:-\$\{CLAUDE_PROVIDER:-anthropic\}\}"/, "modern-install.command checks CODE_PROVIDER with CLAUDE_PROVIDER fallback");
+like($mod_content, qr/MODEL="\$\{CODE_MODEL:-\$\{CLAUDE_MODEL:-gemini-3\.5-flash-lite\}\}"/, "modern-install.command checks CODE_MODEL with CLAUDE_MODEL fallback");

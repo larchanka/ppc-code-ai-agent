@@ -200,11 +200,13 @@ case "$overwrite" in
       fi
 
       {
+        printf 'export CODE_PROVIDER=anthropic\n'
         printf 'export CLAUDE_PROVIDER=anthropic\n'
         printf 'export ANTHROPIC_API_KEY=%s\n' "$API_KEY"
       } > "$ENV_FILE"
     else
       {
+        printf 'export CODE_PROVIDER=gemini\n'
         printf 'export CLAUDE_PROVIDER=gemini\n'
         printf 'export GEMINI_API_KEY=%s\n' "$API_KEY"
       } > "$ENV_FILE"
@@ -227,6 +229,8 @@ cat > "$BIN_DIR/code-agent" << WRAPEOF
 if [ -f "\$HOME/.code-agent/env" ]; then
   source "\$HOME/.code-agent/env"
 fi
+export CODE_CURL="$CURL_BIN"
+export CODE_CACERT="$CACERT"
 export CLAUDE_CURL="$CURL_BIN"
 export CLAUDE_CACERT="$CACERT"
 exec perl "$AGENT_SCRIPT" "\$@"
@@ -292,11 +296,11 @@ echo ""
 # ------------------------------------------------------------------
 echo "Checking API connectivity..."
 source "$ENV_FILE"
-CLAUDE_PROVIDER="${CLAUDE_PROVIDER:-anthropic}"
-RESPONSE_FILE="/tmp/claude-install-check-$$.json"
+CODE_PROVIDER="${CODE_PROVIDER:-${CLAUDE_PROVIDER:-anthropic}}"
+RESPONSE_FILE="/tmp/code-install-check-$$.json"
 
-if [ "$CLAUDE_PROVIDER" = "gemini" ]; then
-  MODEL="${CLAUDE_MODEL:-gemini-3.5-flash-lite}"
+if [ "$CODE_PROVIDER" = "gemini" ]; then
+  MODEL="${CODE_MODEL:-${CLAUDE_MODEL:-gemini-3.5-flash-lite}}"
   # If thinkingConfig is omitted, Gemini 3.x defaults to "HIGH" (deep thinking)
   # which can delay even a basic connectivity check by dozens of seconds, so explicitly set LOW.
   HTTP_CODE=$("$CURL_BIN" -s --cacert "$CACERT" \
@@ -330,7 +334,7 @@ if [ "$HTTP_CODE" = "200" ]; then
   fi
 else
   echo "API error (HTTP $HTTP_CODE)."
-  if [ "$CLAUDE_PROVIDER" = "gemini" ]; then
+  if [ "$CODE_PROVIDER" = "gemini" ]; then
     echo "Check that your Gemini API key is correct."
   else
     echo "Check that your key is correct and that you have credit charged in the Console."
