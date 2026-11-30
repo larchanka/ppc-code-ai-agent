@@ -375,9 +375,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_find_recent_session_exchanges` | `_find_recent_session_exchanges()` | L8861 | 2 |
 | `format_session_resume_summary` | `format_session_resume_summary()` | L8904 | 4 |
 | `handle_openai_switch` | `handle_openai_switch()` | L8959 | 2 |
-| `parse_cli_args` | `parse_cli_args()` | L9042 | 2 |
-| `init_startup_session` | `init_startup_session()` | L9066 | 2 |
-| `init_application` | `init_application()` | L9100 | 0 |
+| `parse_cli_args` | `parse_cli_args()` | L9045 | 2 |
+| `init_startup_session` | `init_startup_session()` | L9069 | 2 |
+| `init_application` | `init_application()` | L9103 | 0 |
 
 ## [`scripts/check_minimum_version.pl`](../scripts/check_minimum_version.pl)
 
@@ -444,9 +444,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `handle_openai_switch` | `handle_openai_switch()` | L3 | 2 |
-| `parse_cli_args` | `parse_cli_args()` | L86 | 2 |
-| `init_startup_session` | `init_startup_session()` | L110 | 2 |
-| `init_application` | `init_application()` | L144 | 0 |
+| `parse_cli_args` | `parse_cli_args()` | L89 | 2 |
+| `init_startup_session` | `init_startup_session()` | L113 | 2 |
+| `init_application` | `init_application()` | L147 | 0 |
 
 ## [`src/markdown.pl`](../src/markdown.pl)
 

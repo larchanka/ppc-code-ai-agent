@@ -77,7 +77,7 @@ our $MAX_TOKENS = 16384;
 
 sub init_max_tokens {
     my $raw_env;
-    for my $k (qw(CODE_MAX_TOKENS CLAUDE_MAX_TOKENS CODE_CONTEXT CLAUDE_CONTEXT)) {
+    for my $k (qw(CODE_MAX_TOKENS CODE_CONTEXT CLAUDE_MAX_TOKENS CLAUDE_CONTEXT)) {
         if (defined $ENV{$k} && length $ENV{$k}) {
             $raw_env = $ENV{$k};
             last;
@@ -265,9 +265,9 @@ END {
     cursor_show();
 }
 
-# Provider switching. CLAUDE_PROVIDER=gemini uses the Gemini API free tier with no
-# credit card required (default is Anthropic). Can also be switched during conversation
-# via /claude or /gemini (see configure_provider below).
+# Provider switching. CODE_PROVIDER=gemini (or legacy CLAUDE_PROVIDER=gemini) uses the
+# Gemini API free tier with no credit card required (default is Anthropic). Can also be
+# switched during conversation via /anthropic or /gemini (see configure_provider below).
 my ($PROVIDER, $API_KEY, $MODEL, $API_URL, $ANTHROPIC_VERSION);
 
 # Application version.

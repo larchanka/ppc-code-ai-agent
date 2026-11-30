@@ -394,13 +394,13 @@ local $ENV{CLAUDE_RETRY_DELAY} = 0;
     my $readme_md  = read_file_content("$root_dir/README.md");
     my $readme_txt = read_file_content("$root_dir/README.txt");
 
-    like($readme_md, qr/(?:CODE|CLAUDE)_MAX_RETRIES/, "README.md documents MAX_RETRIES");
-    like($readme_md, qr/(?:CODE|CLAUDE)_RETRY_DELAY/, "README.md documents RETRY_DELAY");
+    like($readme_md, qr/CODE_MAX_RETRIES/, "README.md documents CODE_MAX_RETRIES");
+    like($readme_md, qr/CODE_RETRY_DELAY/, "README.md documents CODE_RETRY_DELAY");
     like($readme_md, qr/3 retries/i, "README.md documents default 3 retries");
     like($readme_md, qr/t\/retry\.t/, "README.md lists t/retry.t in test suites");
 
-    like($readme_txt, qr/(?:CODE|CLAUDE)_MAX_RETRIES/, "README.txt documents MAX_RETRIES");
-    like($readme_txt, qr/(?:CODE|CLAUDE)_RETRY_DELAY/, "README.txt documents RETRY_DELAY");
+    like($readme_txt, qr/CODE_MAX_RETRIES/, "README.txt documents CODE_MAX_RETRIES");
+    like($readme_txt, qr/CODE_RETRY_DELAY/, "README.txt documents CODE_RETRY_DELAY");
 }
 
 reset_mock();

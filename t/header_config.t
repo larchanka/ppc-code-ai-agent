@@ -73,6 +73,9 @@ sub run_header_snippet {
 
     my $out7 = run_header_snippet('print $MAX_TOKENS;', CODE_MAX_TOKENS => '64k', CODE_CONTEXT => '16k');
     is($out7, '65536', 'init_max_tokens prefers CODE_MAX_TOKENS over CODE_CONTEXT');
+
+    my $out8 = run_header_snippet('print $MAX_TOKENS;', CODE_CONTEXT => '16k', CLAUDE_MAX_TOKENS => '32k');
+    is($out8, '16384', 'init_max_tokens prefers modern CODE_CONTEXT over legacy CLAUDE_MAX_TOKENS');
 }
 
 # ==================================================================

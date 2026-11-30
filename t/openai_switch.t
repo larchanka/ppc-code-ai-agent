@@ -126,7 +126,8 @@ our ($PROVIDER, $MODEL, $API_KEY, $API_URL, $CURRENT_SESSION);
     close $efh;
 
     like($saved_content, qr/export OPENAI_BASE_URL=http:\/\/192\.168\.1\.100:8080\/v1/, "OPENAI_BASE_URL saved");
-    like($saved_content, qr/export (?:CODE|CLAUDE)_MODEL=my-qwen-model/, "CODE_MODEL saved");
+    like($saved_content, qr/export CODE_MODEL=my-qwen-model/, "CODE_MODEL saved");
+    like($saved_content, qr/export CLAUDE_MODEL=my-qwen-model/, "CLAUDE_MODEL saved for backward compatibility");
     like($saved_content, qr/export OPENAI_API_KEY=secret-key/, "OPENAI_API_KEY saved");
 }
 

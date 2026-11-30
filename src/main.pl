@@ -69,7 +69,10 @@ sub handle_openai_switch {
         my $target_file = get_env_file_path();
         if (confirm("Save this configuration to $target_file so you don't need to enter it again?")) {
             my %to_save = ( OPENAI_BASE_URL => $base_url );
-            $to_save{CODE_MODEL}     = $custom_model if defined $custom_model && $custom_model ne '';
+            if (defined $custom_model && $custom_model ne '') {
+                $to_save{CODE_MODEL}   = $custom_model;
+                $to_save{CLAUDE_MODEL} = $custom_model;
+            }
             $to_save{OPENAI_API_KEY} = $custom_key   if defined $custom_key && $custom_key ne '' && $custom_key ne 'not-needed';
             if (save_env_vars(\%to_save, $target_file)) {
                 print "Saved.\n";
