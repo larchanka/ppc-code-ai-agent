@@ -220,11 +220,17 @@ sub _clean_gemini_schema {
 # In Gemini 3.x, omitting thinkingLevel defaults to "HIGH" (think as deeply as possible),
 # which can take dozens of seconds before the first character appears even for simple questions
 # (verified on hardware). For interactive use on this low-powered iBook, we default to LOW
-# for speed, and allow CLAUDE_GEMINI_THINKING=high to restore original behavior.
+# for speed, and allow GEMINI_THINKING=high (or CODE_GEMINI_THINKING / CLAUDE_GEMINI_THINKING)
+# to restore original behavior.
 # Gemini 2.5 uses thinkingBudget (0..24576, -1 for dynamic) rather than thinkingLevel,
 # so we branch on the model name.
 sub _gemini_thinking_config {
-    my $want_high = lc($ENV{CLAUDE_GEMINI_THINKING} || 'low') eq 'high';
+    my $thinking_val = defined $ENV{GEMINI_THINKING} && length $ENV{GEMINI_THINKING}
+                     ? $ENV{GEMINI_THINKING}
+                     : defined $ENV{CODE_GEMINI_THINKING} && length $ENV{CODE_GEMINI_THINKING}
+                     ? $ENV{CODE_GEMINI_THINKING}
+                     : $ENV{CLAUDE_GEMINI_THINKING};
+    my $want_high = lc($thinking_val || 'low') eq 'high';
     if (defined $MODEL && $MODEL =~ /^gemini-3/) {
         return { thinkingLevel => $want_high ? 'HIGH' : 'LOW' };
     }

@@ -8,12 +8,15 @@ our $MCP_REQ_ID = 1;
 
 # Resolves MCP configuration file path.
 # Precedence:
-# 1. $ENV{CLAUDE_MCP_CONFIG}
+# 1. $ENV{CODE_MCP_CONFIG} / $ENV{CLAUDE_MCP_CONFIG}
 # 2. Local mcp_servers.json in current directory
 # 3. User config: ~/.code-agent/mcp.json
 sub get_mcp_config_path {
-    if (defined $ENV{CLAUDE_MCP_CONFIG} && length $ENV{CLAUDE_MCP_CONFIG}) {
-        my $path = $ENV{CLAUDE_MCP_CONFIG};
+    my $env_path = defined $ENV{CODE_MCP_CONFIG} && length $ENV{CODE_MCP_CONFIG}
+                 ? $ENV{CODE_MCP_CONFIG}
+                 : $ENV{CLAUDE_MCP_CONFIG};
+    if (defined $env_path && length $env_path) {
+        my $path = $env_path;
         my $home = $ENV{HOME} || '.';
         $path =~ s/^~(?:\/|$)/$home\//;
         return $path;
@@ -115,7 +118,7 @@ sub mcp_read_file {
 # Accepts an optional source: file path, JSON string, or hashref.
 # In discovery mode (no argument passed):
 # - Loads file from get_mcp_config_path() if found.
-# - Merges servers from $ENV{CLAUDE_MCP_SERVERS} if set.
+# - Merges servers from $ENV{CODE_MCP_SERVERS} (or $ENV{CLAUDE_MCP_SERVERS}) if set.
 # Stores discovered servers in %MCP_SERVERS and returns them.
 sub load_mcp_config {
     my ($source) = @_;
@@ -147,9 +150,11 @@ sub load_mcp_config {
         }
     }
 
-    # 2. Merge from CLAUDE_MCP_SERVERS environment variable
-    if (defined $ENV{CLAUDE_MCP_SERVERS} && length $ENV{CLAUDE_MCP_SERVERS}) {
-        my $env_val = $ENV{CLAUDE_MCP_SERVERS};
+    # 2. Merge from CODE_MCP_SERVERS or CLAUDE_MCP_SERVERS environment variable
+    my $env_val = defined $ENV{CODE_MCP_SERVERS} && length $ENV{CODE_MCP_SERVERS}
+                ? $ENV{CODE_MCP_SERVERS}
+                : $ENV{CLAUDE_MCP_SERVERS};
+    if (defined $env_val && length $env_val) {
         my $parsed;
         if ($env_val =~ /^\s*\{/) {
             $parsed = parse_mcp_config($env_val);
@@ -395,6 +400,7 @@ sub mcp_normalize_tool {
 our $MCP_TMP_COUNTER = 0;
 
 sub _mcp_get_curl {
+    return $ENV{CODE_CURL} if defined $ENV{CODE_CURL} && length $ENV{CODE_CURL};
     return $ENV{CLAUDE_CURL} if defined $ENV{CLAUDE_CURL} && length $ENV{CLAUDE_CURL};
     return $CURL if defined $CURL && length $CURL;
     my $home_dir = $ENV{HOME} || '.';
@@ -403,6 +409,7 @@ sub _mcp_get_curl {
 }
 
 sub _mcp_get_cacert {
+    return $ENV{CODE_CACERT} if defined $ENV{CODE_CACERT} && length $ENV{CODE_CACERT};
     return $ENV{CLAUDE_CACERT} if defined $ENV{CLAUDE_CACERT} && length $ENV{CLAUDE_CACERT};
     return $CACERT if defined $CACERT && length $CACERT;
     my $home_dir = $ENV{HOME} || '.';

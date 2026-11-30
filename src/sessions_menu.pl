@@ -199,7 +199,8 @@ sub select_session_interactive {
     return undef unless defined $sessions && ref($sessions) eq 'ARRAY' && @$sessions;
 
     my $is_tty = -t $in_fh;
-    if (!$is_tty && !$FORCE_RAW && !$ENV{CLAUDE_TEST_RAW}) {
+    my $test_raw = defined $ENV{CODE_TEST_RAW} ? $ENV{CODE_TEST_RAW} : $ENV{CLAUDE_TEST_RAW};
+    if (!$is_tty && !$FORCE_RAW && !$test_raw) {
         return select_session_nontty($sessions, $current_id, $is_all, $in_fh, $out_fh, $cwd_name);
     }
 

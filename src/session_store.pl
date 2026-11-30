@@ -11,6 +11,9 @@ use File::Path qw(mkpath);
 # --- Configuration & Validation ---
 
 sub get_sessions_dir {
+    if (defined $ENV{CODE_SESSIONS_DIR} && length $ENV{CODE_SESSIONS_DIR}) {
+        return $ENV{CODE_SESSIONS_DIR};
+    }
     if (defined $ENV{CLAUDE_SESSIONS_DIR} && length $ENV{CLAUDE_SESSIONS_DIR}) {
         return $ENV{CLAUDE_SESSIONS_DIR};
     }
@@ -20,6 +23,9 @@ sub get_sessions_dir {
 }
 
 sub get_max_saved_sessions {
+    if (defined $ENV{CODE_MAX_SESSIONS} && $ENV{CODE_MAX_SESSIONS} =~ /^\d+$/ && $ENV{CODE_MAX_SESSIONS} > 0) {
+        return int($ENV{CODE_MAX_SESSIONS});
+    }
     if (defined $ENV{CLAUDE_MAX_SESSIONS} && $ENV{CLAUDE_MAX_SESSIONS} =~ /^\d+$/ && $ENV{CLAUDE_MAX_SESSIONS} > 0) {
         return int($ENV{CLAUDE_MAX_SESSIONS});
     }

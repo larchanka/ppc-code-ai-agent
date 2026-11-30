@@ -29,7 +29,9 @@ sub handle_openai_switch {
     my $custom_key;
 
     if ($is_interactive) {
-        my $default_model = $ENV{CLAUDE_MODEL} || 'local-model';
+        my $default_model = (defined $ENV{CODE_MODEL} && length $ENV{CODE_MODEL})
+            ? $ENV{CODE_MODEL}
+            : ($ENV{CLAUDE_MODEL} || 'local-model');
         print "Enter model name [default: $default_model] (Esc or Ctrl+C to cancel):\n";
         my $m_input = read_line_or_cancel("> ");
         if (!defined $m_input) {
@@ -50,6 +52,7 @@ sub handle_openai_switch {
         $custom_key = length($k_input) ? $k_input : $default_key;
 
         $ENV{OPENAI_BASE_URL} = $base_url;
+        $ENV{CODE_MODEL}      = $custom_model;
         $ENV{CLAUDE_MODEL}    = $custom_model;
         $ENV{OPENAI_API_KEY}  = $custom_key;
     }
@@ -66,7 +69,7 @@ sub handle_openai_switch {
         my $target_file = get_env_file_path();
         if (confirm("Save this configuration to $target_file so you don't need to enter it again?")) {
             my %to_save = ( OPENAI_BASE_URL => $base_url );
-            $to_save{CLAUDE_MODEL}   = $custom_model if defined $custom_model && $custom_model ne '';
+            $to_save{CODE_MODEL}     = $custom_model if defined $custom_model && $custom_model ne '';
             $to_save{OPENAI_API_KEY} = $custom_key   if defined $custom_key && $custom_key ne '' && $custom_key ne 'not-needed';
             if (save_env_vars(\%to_save, $target_file)) {
                 print "Saved.\n";
@@ -155,7 +158,9 @@ sub init_application {
 
     # Determine provider: if not explicitly specified, use Anthropic if key exists,
     # otherwise Gemini (free tier; new users are guided here).
-    my $_want_provider = $ENV{CLAUDE_PROVIDER};
+    my $_want_provider = defined $ENV{CODE_PROVIDER} && length $ENV{CODE_PROVIDER}
+        ? $ENV{CODE_PROVIDER}
+        : $ENV{CLAUDE_PROVIDER};
     if (!defined $_want_provider || $_want_provider eq '') {
         $_want_provider = $ENV{ANTHROPIC_API_KEY} ? 'anthropic' : 'gemini';
     }

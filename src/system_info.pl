@@ -13,6 +13,9 @@ use Config;
 our $CACHED_SYSTEM_INFO = undef;
 
 sub get_system_info_file {
+    if (defined $ENV{CODE_SYSTEM_INFO_FILE} && length $ENV{CODE_SYSTEM_INFO_FILE}) {
+        return $ENV{CODE_SYSTEM_INFO_FILE};
+    }
     if (defined $ENV{CLAUDE_SYSTEM_INFO_FILE} && length $ENV{CLAUDE_SYSTEM_INFO_FILE}) {
         return $ENV{CLAUDE_SYSTEM_INFO_FILE};
     }
@@ -576,7 +579,7 @@ sub _format_env_https {
     }
 
     if ($is_legacy_ppc) {
-        return '- HTTPS: Stock curl fails TLS; always use `"$CLAUDE_CURL" --cacert "$CLAUDE_CACERT" ...`.';
+        return '- HTTPS: Stock curl fails TLS; always use `"$CODE_CURL" --cacert "$CODE_CACERT" ...`.';
     } else {
         return '- HTTPS: System curl supports TLS; standard curl commands work directly.';
     }

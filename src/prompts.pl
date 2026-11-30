@@ -64,7 +64,7 @@ EOS
 my $TIGER_ENV_RULES = <<'EOS';
 <tiger_env>
 - Shell: Bash 2.05b (no `declare -A` or `|&`), BSD userland (`sed -i ''`, `find .`, no `grep -P`).
-- HTTPS: Stock curl fails TLS; always use `"$CLAUDE_CURL" --cacert "$CLAUDE_CACERT" ...`.
+- HTTPS: Stock curl fails TLS; always use `"$CODE_CURL" --cacert "$CODE_CACERT" ...`.
 - Toolchain: Perl 5.8.6 (core modules only), Python 2.3 (use `except X, e:` and `urllib2`, no f-strings), GCC 4.0 (C89/C99, ObjC 1.0).
 </tiger_env>
 EOS
