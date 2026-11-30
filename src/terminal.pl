@@ -14,13 +14,16 @@
         return $_has_time_hires ? Time::HiRes::time() : time();
     }
 
-    # For debugging: setting $ENV{CLAUDE_DEBUG_INPUT} to a file path logs raw bytes
+    # For debugging: setting $ENV{CODE_DEBUG_INPUT} (or $ENV{CLAUDE_DEBUG_INPUT}) to a file path logs raw bytes
     # received by read_line_interactive line by line. Temporary mechanism to inspect
     # what arrives during IME input on physical hardware.
     my $_dbg_last_t;
     sub _debug_log {
-        return unless $ENV{CLAUDE_DEBUG_INPUT};
-        open(my $fh, '>>', $ENV{CLAUDE_DEBUG_INPUT}) or return;
+        my $dbg_file = (defined $ENV{CODE_DEBUG_INPUT} && length $ENV{CODE_DEBUG_INPUT})
+            ? $ENV{CODE_DEBUG_INPUT}
+            : $ENV{CLAUDE_DEBUG_INPUT};
+        return unless $dbg_file;
+        open(my $fh, '>>', $dbg_file) or return;
         # Prefix each line with seconds elapsed since previous log. Helps isolate whether
         # Enter is sent immediately upon IME confirmation or after a delay (different input path).
         # Time::HiRes is in Perl 5.8 core, so no extra dependency.
@@ -375,7 +378,7 @@
             my $end_row = (_walk_position($full_text, $term_cols))[0];
 
             # Debug logging: records escape sequences sent and underlying calculations.
-            # Only active when CLAUDE_DEBUG_INPUT is set. Comparing sent commands with screen
+            # Only active when CODE_DEBUG_INPUT or CLAUDE_DEBUG_INPUT is set. Comparing sent commands with screen
             # output helps determine whether an issue is calculation logic or terminal emulation.
             _debug_log(sprintf(
                 "[redraw] term_cols=%d pos=%d buf_hex=%s rows_used_before=%d full_width=%d cursor_width=%d end_row=%d\n",
