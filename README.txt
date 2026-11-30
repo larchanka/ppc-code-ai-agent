@@ -125,27 +125,33 @@ WHAT'S INSIDE
 CONFIGURATION & ENVIRONMENT
 -------------------------
 Settings and API keys are stored in "$HOME/.code-agent/env" (permissions 0600):
-- CLAUDE_PROVIDER   : Default provider ("gemini", "anthropic", or "openai")
+- CODE_PROVIDER     : Default provider ("gemini", "anthropic", or "openai") (legacy: CLAUDE_PROVIDER)
 - GEMINI_API_KEY    : Google Gemini API key
+- GEMINI_THINKING   : Enable or disable Gemini extended thinking (1 or 0)
 - ANTHROPIC_API_KEY : Anthropic Claude API key
 - OPENAI_BASE_URL   : Local LAN endpoint (e.g. http://192.168.1.100:11434/v1)
 - OPENAI_API_KEY    : Local endpoint key ("none")
-- CLAUDE_MODEL      : Override model name
-- CLAUDE_AUTO_MODE  : "1" for autonomous mode, "0" for manual confirmations
-- CLAUDE_TYPE_DELAY : Retro typewriter effect delay in seconds per char (default: 0 = instant; e.g. 0.006)
-- CLAUDE_MAX_RETRIES: Max retry attempts on LLM API errors (default: 3)
-- CLAUDE_RETRY_DELAY: Delay in seconds between API retries (default: 5)
-- CLAUDE_AUTO_COMPACT: Enable automatic tool result compaction (default: 1)
-- CLAUDE_COMPACT_THRESHOLD_CHARS: Chars threshold before auto-compaction (100000)
-- CLAUDE_COMPACT_THRESHOLD_TURNS: User turns threshold before auto-compaction (10)
-- CLAUDE_SHELL_TIMEOUT: Shell execution timeout in seconds before killing process group (default: 30)
-- CLAUDE_SHELL_MAX_OUTPUT: Shell stdout/stderr output cap in bytes before truncation (default: 8192)
-- CLAUDE_FETCH_MAX_OUTPUT: Max HTTP response body size in bytes for fetch_url (default: 32768)
-- CLAUDE_SESSIONS_DIR: Custom path for saved sessions directory (~/.code-agent/sessions)
-- CLAUDE_MAX_SESSIONS: Max saved sessions before auto-pruning oldest (default: 100)
-- CLAUDE_SESSION_AUTO_TITLE: Auto-generate session title via LLM (1 = enabled, 0 = disabled)
-- CLAUDE_MCP_CONFIG : Path to MCP configuration JSON file
-- CLAUDE_MCP_SERVERS: Inline JSON string of MCP server configurations
+- CODE_MODEL        : Override model name (legacy: CLAUDE_MODEL)
+- CODE_AUTO_MODE    : "1" for autonomous mode, "0" for manual confirmations (legacy: CLAUDE_AUTO_MODE)
+- CODE_TYPE_DELAY   : Retro typewriter effect delay in seconds per char (default: 0 = instant; e.g. 0.006) (legacy: CLAUDE_TYPE_DELAY)
+- CODE_MAX_RETRIES  : Max retry attempts on LLM API errors (default: 3) (legacy: CLAUDE_MAX_RETRIES)
+- CODE_RETRY_DELAY  : Delay in seconds between API retries (default: 5) (legacy: CLAUDE_RETRY_DELAY)
+- CODE_AUTO_COMPACT : Enable automatic tool result compaction (default: 1) (legacy: CLAUDE_AUTO_COMPACT)
+- CODE_COMPACT_THRESHOLD_CHARS: Chars threshold before auto-compaction (100000) (legacy: CLAUDE_COMPACT_THRESHOLD_CHARS)
+- CODE_COMPACT_THRESHOLD_TURNS: User turns threshold before auto-compaction (10) (legacy: CLAUDE_COMPACT_THRESHOLD_TURNS)
+- CODE_SHELL_TIMEOUT: Shell execution timeout in seconds before killing process group (default: 30) (legacy: CLAUDE_SHELL_TIMEOUT)
+- CODE_SHELL_MAX_OUTPUT: Shell stdout/stderr output cap in bytes before truncation (default: 8192) (legacy: CLAUDE_SHELL_MAX_OUTPUT)
+- CODE_FETCH_MAX_OUTPUT: Max HTTP response body size in bytes for fetch_url (default: 32768) (legacy: CLAUDE_FETCH_MAX_OUTPUT)
+- CODE_CURL         : Custom path to a TLS 1.2+ capable curl binary (legacy: CLAUDE_CURL)
+- CODE_CACERT       : Custom path to Mozilla root CA certificate bundle (legacy: CLAUDE_CACERT)
+- CODE_SESSIONS_DIR : Custom path for saved sessions directory (~/.code-agent/sessions) (legacy: CLAUDE_SESSIONS_DIR)
+- CODE_MAX_SESSIONS : Max saved sessions before auto-pruning oldest (default: 100) (legacy: CLAUDE_MAX_SESSIONS)
+- CODE_SESSION_AUTO_TITLE: Auto-generate session title via LLM (1 = enabled, 0 = disabled) (legacy: CLAUDE_SESSION_AUTO_TITLE)
+- CODE_MCP_CONFIG   : Path to MCP configuration JSON file (legacy: CLAUDE_MCP_CONFIG)
+- CODE_MCP_SERVERS  : Inline JSON string of MCP server configurations (legacy: CLAUDE_MCP_SERVERS)
+- CODE_SYSTEM_INFO_FILE: Custom path to detected hardware/software environment profile (legacy: CLAUDE_SYSTEM_INFO_FILE)
+
+All CODE_* settings automatically fall back to legacy CLAUDE_* variables if defined.
 
 To view or edit: nano ~/.code-agent/env
 To change keys: rm ~/.code-agent/env and run Install.command again.

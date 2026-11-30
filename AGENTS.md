@@ -38,17 +38,17 @@ perl -c code-agent.pl
 ```bash
 # Direct execution (with Anthropic API)
 export ANTHROPIC_API_KEY="sk-ant-..."
-export CLAUDE_PROVIDER="anthropic"
+export CODE_PROVIDER="anthropic"
 perl code-agent.pl
 
 # Direct execution (with Gemini API)
 export GEMINI_API_KEY="AIzaSy..."
-export CLAUDE_PROVIDER="gemini"
+export CODE_PROVIDER="gemini"
 perl code-agent.pl
 
 # Execution with custom toolchain curl & cacert
-export CLAUDE_CURL="./curl"
-export CLAUDE_CACERT="./cacert.pem"
+export CODE_CURL="./curl"
+export CODE_CACERT="./cacert.pem"
 perl code-agent.pl
 
 # Execution using saved configuration file (~/.code-agent/env)
@@ -66,8 +66,14 @@ code --session 1128-a1b2
 Credentials and runtime settings are placed in `~/.code-agent/env` (`chmod 0600`):
 - `load_env_file()` in `src/header.pl` automatically parses `export KEY=VALUE` or `KEY=VALUE`.
 - Precedence: Active environment variables in `%ENV` override file entries.
+- Backward Compatibility: Modern `CODE_*` variables take precedence; legacy `CLAUDE_*` variables are fully supported as automatic fallbacks.
 - Migration: Install scripts (`Install.command`, `modern-install.command`) migrate legacy `~/.code-agent-env` and `~/.claude-agent-env` into `~/.code-agent/env`.
-- Key variables: `CLAUDE_PROVIDER`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `CLAUDE_MODEL`, `CLAUDE_AUTO_MODE`, `CLAUDE_TYPE_DELAY`, `CLAUDE_AUTO_COMPACT`, `CLAUDE_COMPACT_THRESHOLD_CHARS`, `CLAUDE_COMPACT_THRESHOLD_TURNS`, `CLAUDE_SESSIONS_DIR`, `CLAUDE_MAX_SESSIONS`, `CLAUDE_SESSION_AUTO_TITLE`, `CLAUDE_SYSTEM_INFO_FILE`, `CLAUDE_CURL`, `CLAUDE_CACERT`, `CLAUDE_MCP_CONFIG`, `CLAUDE_MCP_SERVERS`.
+- Key variables:
+  - Runtime & Providers: `CODE_PROVIDER` (legacy `CLAUDE_PROVIDER`), `CODE_MODEL` (legacy `CLAUDE_MODEL`), `GEMINI_API_KEY`, `GEMINI_THINKING` (legacy `CLAUDE_GEMINI_THINKING`), `ANTHROPIC_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`.
+  - Tool execution & safety: `CODE_AUTO_MODE` (legacy `CLAUDE_AUTO_MODE`), `CODE_SHELL_TIMEOUT` (legacy `CLAUDE_SHELL_TIMEOUT`), `CODE_SHELL_MAX_OUTPUT` (legacy `CLAUDE_SHELL_MAX_OUTPUT`), `CODE_FETCH_MAX_OUTPUT` (legacy `CLAUDE_FETCH_MAX_OUTPUT`).
+  - Terminal & Retries: `CODE_TYPE_DELAY` (legacy `CLAUDE_TYPE_DELAY`), `CODE_MAX_RETRIES` (legacy `CLAUDE_MAX_RETRIES`), `CODE_RETRY_DELAY` (legacy `CLAUDE_RETRY_DELAY`).
+  - Compaction & Sessions: `CODE_AUTO_COMPACT` (legacy `CLAUDE_AUTO_COMPACT`), `CODE_COMPACT_THRESHOLD_CHARS` (legacy `CLAUDE_COMPACT_THRESHOLD_CHARS`), `CODE_COMPACT_THRESHOLD_TURNS` (legacy `CLAUDE_COMPACT_THRESHOLD_TURNS`), `CODE_SESSIONS_DIR` (legacy `CLAUDE_SESSIONS_DIR`), `CODE_MAX_SESSIONS` (legacy `CLAUDE_MAX_SESSIONS`), `CODE_SESSION_AUTO_TITLE` (legacy `CLAUDE_SESSION_AUTO_TITLE`).
+  - Environment & Toolchain: `CODE_SYSTEM_INFO_FILE` (legacy `CLAUDE_SYSTEM_INFO_FILE`), `CODE_CURL` (legacy `CLAUDE_CURL`), `CODE_CACERT` (legacy `CLAUDE_CACERT`), `CODE_MCP_CONFIG` (legacy `CLAUDE_MCP_CONFIG`), `CODE_MCP_SERVERS` (legacy `CLAUDE_MCP_SERVERS`).
 - Interactive `/openai` (and `/local`) switching automatically normalizes base URLs (via `normalize_openai_endpoint()`) and can persist them to `~/.code-agent/env` via `save_env_vars()`.
 - Remote MCP server configuration is discovered from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables.
 
@@ -82,9 +88,9 @@ Credentials and runtime settings are placed in `~/.code-agent/env` (`chmod 0600`
   - `/sysinfo` (or `/system`): Display detected hardware and software environment info in formatted ASCII table.
 - CLI startup flag: `--session <id>` (or `--session=<id>`) resumes target session immediately at startup.
 - Configuration:
-  - `CLAUDE_SESSIONS_DIR`: Custom directory for session storage (default: `~/.code-agent/sessions`).
-  - `CLAUDE_MAX_SESSIONS`: Retention limit for saved sessions (default: `100`; oldest pruned by `updated_at`).
-  - `CLAUDE_SESSION_AUTO_TITLE`: Enable/disable background LLM auto-titling (default: `1`).
+  - `CODE_SESSIONS_DIR` (legacy `CLAUDE_SESSIONS_DIR`): Custom directory for session storage (default: `~/.code-agent/sessions`).
+  - `CODE_MAX_SESSIONS` (legacy `CLAUDE_MAX_SESSIONS`): Retention limit for saved sessions (default: `100`; oldest pruned by `updated_at`).
+  - `CODE_SESSION_AUTO_TITLE` (legacy `CLAUDE_SESSION_AUTO_TITLE`): Enable/disable background LLM auto-titling (default: `1`).
 
 ### Verification & Testing
 ```bash
@@ -163,7 +169,7 @@ Follow these rules on every task:
 2. **Mac OS X 10.4 Tiger Compatibility**: Do not use Perl features newer than 5.8.6 (avoid `state` variables, `say`, defined-or `//`, named regex captures, modern unicode properties). Compatibility is mechanically enforced in CI and verified via `scripts/check_minimum_version.pl`.
 3. **Surgical Changes & Source Editing**: Touch only lines necessary for requested features or fixes. Do not reformat unrelated subroutines or comments. When modifying functionality, edit the appropriate source file in `src/*.pl` and run `perl build.pl` to regenerate `code-agent.pl`.
 4. **Preserve Raw STDIN / UTF-8 Separation**: Keep STDIN as raw bytes to prevent multibyte boundary corruption in Perl 5.8.6 PerlIO. Decode explicitly at line or buffer boundaries.
-5. **Preserve User Confirmations on Side Effects**: All filesystem modifications (`write_file`, `edit_file`), command executions (`run_shell`), and remote MCP tool calls (`mcp__<server>__<tool>`) MUST check user permissions via `confirm_tool()`, which respects `$AUTO_MODE` (controlled by `/auto` and `/manual` slash commands or `$ENV{CLAUDE_AUTO_MODE}`) and delegates to interactive `confirm()` when in manual mode. Outputs from remote MCP tools and file/shell executions must remain protected via untrusted output spotlighting (`<untrusted_tool_output>`). Direct user prompts (e.g. saving API keys) must continue using `confirm()`.
+5. **Preserve User Confirmations on Side Effects**: All filesystem modifications (`write_file`, `edit_file`), command executions (`run_shell`), and remote MCP tool calls (`mcp__<server>__<tool>`) MUST check user permissions via `confirm_tool()`, which respects `$AUTO_MODE` (controlled by `/auto` and `/manual` slash commands or `$ENV{CODE_AUTO_MODE}` with fallback to `$ENV{CLAUDE_AUTO_MODE}`) and delegates to interactive `confirm()` when in manual mode. Outputs from remote MCP tools and file/shell executions must remain protected via untrusted output spotlighting (`<untrusted_tool_output>`). Direct user prompts (e.g. saving API keys) must continue using `confirm()`.
 6. **Preserve Strict Tool Pairing During Compaction**: When managing session context and compaction (`compact_session_history`), every `tool_result` block MUST remain paired with its corresponding `tool_use_id` and retain its role in the message sequence. Never produce orphaned tool uses or results.
 
 ---

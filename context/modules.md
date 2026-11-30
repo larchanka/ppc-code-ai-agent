@@ -40,7 +40,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `get_current_model()`: Returns active `$MODEL`.
 - `get_current_provider()`: Returns active `$PROVIDER`.
 - `get_current_api_url()`: Returns active `$API_URL`.
-- `init_retry_config()`: Initializes `$MAX_RETRIES` (default `3`) and `$RETRY_DELAY` (default `5`) from `CLAUDE_MAX_RETRIES` and `CLAUDE_RETRY_DELAY`.
+- `init_retry_config()`: Initializes `$MAX_RETRIES` (default `3`) and `$RETRY_DELAY` (default `5`) from `CODE_MAX_RETRIES` / `CODE_RETRY_DELAY` (with fallback to `CLAUDE_MAX_RETRIES` and `CLAUDE_RETRY_DELAY`).
 - `get_max_retries()`: Returns effective maximum retry count (`>= 0`).
 - `get_retry_delay()`: Returns effective retry delay in seconds (`>= 0`).
 
@@ -67,8 +67,8 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `get_current_session()`: Returns active `$CURRENT_SESSION`, lazily calling `init_session()` if undefined.
 - `archive_session($session)`: Calls `save_session($session)` to persist active session to disk before resetting context.
 - `handle_new_command($out_fh, $session)`: Command handler for `/new` slash command; archives existing session, initializes a fresh session, and prints confirmation.
-- `get_sessions_dir()`: Resolves session storage directory (`~/.code-agent/sessions` or `CLAUDE_SESSIONS_DIR`).
-- `get_max_saved_sessions()`: Returns retention limit for saved sessions (default `100` or `CLAUDE_MAX_SESSIONS`).
+- `get_sessions_dir()`: Resolves session storage directory (`~/.code-agent/sessions`, `CODE_SESSIONS_DIR`, or `CLAUDE_SESSIONS_DIR`).
+- `get_max_saved_sessions()`: Returns retention limit for saved sessions (default `100`, `CODE_MAX_SESSIONS`, or `CLAUDE_MAX_SESSIONS`).
 - `is_valid_session_id($id)`: Validates session identifier against `^[A-Za-z0-9_-]+$` preventing path traversal and reserved names (`index`).
 - `atomic_write_file($path, $content, [$mode])`: Writes file atomically using process/random temporary file and rename with mode `0600`.
 - `save_session($session, [$dir])`: Persists session as schema version 1 JSON, updates `index.json`, and prunes sessions exceeding retention limit.
@@ -171,9 +171,9 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `run_subagent($task, $subagent_type)`: Executes synchronous turn-based sub-agent loop up to 50 turns with isolated conversation session, turn countdown context injection, auto-continuation on truncated or thinking-only turns, and visual tree formatting.
 
 #### Remote Model Context Protocol (MCP) Client (`src/mcp.pl`)
-- `get_mcp_config_path()`: Discovers configuration file path checking `CLAUDE_MCP_CONFIG`, `./mcp_servers.json`, and `~/.code-agent/mcp.json`.
+- `get_mcp_config_path()`: Discovers configuration file path checking `CODE_MCP_CONFIG` / `CLAUDE_MCP_CONFIG`, `./mcp_servers.json`, and `~/.code-agent/mcp.json`.
 - `parse_mcp_config($json_text)`: Parses JSON string containing server definitions in `{ "mcpServers": { ... } }` or flat `{ "server": { ... } }` format into normalized server descriptors.
-- `load_mcp_config([$file])`: Reads and parses server definitions from discovered or explicit config path, merging with inline servers from `CLAUDE_MCP_SERVERS`.
+- `load_mcp_config([$file])`: Reads and parses server definitions from discovered or explicit config path, merging with inline servers from `CODE_MCP_SERVERS` / `CLAUDE_MCP_SERVERS`.
 - `save_mcp_config([$file])`: Serializes current `%MCP_SERVERS` definitions into `{"mcpServers": {...}}` JSON and writes to `~/.code-agent/mcp.json` (or explicit path) with `0600` permissions.
 - `mcp_build_request($method, $params, $id)`: Constructs standard JSON-RPC 2.0 request payload.
 - `mcp_build_notification($method, $params)`: Constructs standard JSON-RPC 2.0 notification payload (omitting `id`).

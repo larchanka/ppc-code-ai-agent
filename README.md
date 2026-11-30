@@ -56,7 +56,7 @@ Vintage Macs are wonderful pieces of industrial design and distraction-free comp
 - **Agentic Tool Execution**: Autonomously inspects directories, reads files, writes code, and executes shell commands directly on your Mac.
 - **Custom Instructions & Skills Discovery**: Automatically loads global (`~/.agents/AGENTS.md`) and project (`./AGENTS.md`) instructions, plus indexes global (`~/.agents/skills/<name>/SKILL.md`) and project (`./.agents/skills/<name>/SKILL.md`) skills via bounded 4 KB frontmatter scanning for lazy on-demand loading via `read_file`.
 - **Autonomous Sub-Agents**: Delegates complex tasks to specialized sub-agents with isolated conversation contexts (`plan` for read-only exploration and `build` for implementation), preserving context tokens and displaying progress in an indented tree view.
-- **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CLAUDE_MAX_RETRIES` and `CLAUDE_RETRY_DELAY`).
+- **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY`, with backward-compatible fallback to `CLAUDE_*`).
 - **Safety Modes**: Switch between **Manual Mode** (`/manual`, requiring user confirmation for disk writes and commands) and **Autonomous Mode** (`/auto`, executing tools automatically).
 - **Session Management**: Start a fresh conversation at any time with `/new` to reset context history without restarting the agent or re-authenticating.
 - **Retro Vintage Terminal UX**: Built-in VT100 line editor with history navigation, arrow keys, and a nostalgic typewriter typing effect (`slow_print`).
@@ -153,8 +153,8 @@ Code Agent is equipped with native tools that allow it to act as an autonomous c
 - **`list_dir`**: Browse directories and examine repository structures.
 - **`grep`**: Search file contents using pure-Perl regular expressions with 1-based line numbers (`path:line:content`), optional glob/extension filtering (`glob`), case sensitivity toggle (`case_sensitive`), and configurable match limits (`max_matches`, default 50). Runs in-process with `File::Find`—zero shell fork overhead; available in both main agent and read-only `plan` subagents.
 - **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
-- **`run_shell`**: Execute Unix commands in the Tiger shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on vintage Macs.
-- **`fetch_url`**: Fetch web pages and API responses directly using the bundled modern TLS 1.2/1.3 `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CLAUDE_FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
+- **`run_shell`**: Execute Unix commands in the Tiger shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on vintage Macs.
+- **`fetch_url`**: Fetch web pages and API responses directly using the bundled modern TLS 1.2/1.3 `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, or `FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
 - **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget and conversation history.
 
 ### Sub-Agent Delegation & Context Isolation
@@ -236,7 +236,7 @@ On vintage PowerPC processors (G3/G4/G5), pure-Perl JSON re-serialization of lar
 - **Automatic Compaction**: Before dispatching requests to LLM providers, `auto_compact_session_if_needed()` evaluates conversation volume against configured thresholds (defaults: 100,000 characters or 10 user turns). When exceeded, older tool results are truncated, preserving the initial lines and concluding summary while omitting intermediate lines.
 - **Manual Compaction**: Run `/compact` at the prompt anytime to immediately compress older tool results.
 - **Schema & ID Integrity**: Unlike naive truncation, the compaction algorithm strictly preserves `tool_use_id` / `tool_result` pairing required by Anthropic Claude and Gemini function calling schemas, preventing API errors caused by mismatched or orphan tool blocks.
-- **Configuration**: Fine-tune compaction via `CLAUDE_AUTO_COMPACT` (`1` or `0`), `CLAUDE_COMPACT_THRESHOLD_CHARS` (default: `100000`), and `CLAUDE_COMPACT_THRESHOLD_TURNS` (default: `10`).
+- **Configuration**: Fine-tune compaction via `CODE_AUTO_COMPACT` (`1` or `0`), `CODE_COMPACT_THRESHOLD_CHARS` (default: `100000`), and `CODE_COMPACT_THRESHOLD_TURNS` (default: `10`), with automatic fallback to legacy `CLAUDE_*` equivalents.
 
 ### Session Statistics & Token Metrics (`/stats`)
 
@@ -333,8 +333,8 @@ If you prefer to run private models without internet access, you can run [Ollama
    ```bash
    export OPENAI_BASE_URL="http://192.168.1.100:11434/v1"
    export OPENAI_API_KEY="none"
-   export CLAUDE_PROVIDER="openai"
-   export CLAUDE_MODEL="llama3.2:1b"
+   export CODE_PROVIDER="openai"
+   export CODE_MODEL="llama3.2:1b"
    code
    ```
 3. Your vintage Mac will now communicate with your local neural network with sub-second response times!
@@ -355,8 +355,9 @@ If you prefer to run private models without internet access, you can run [Ollama
 * **Security**: The installer sets directory permissions to `0700` and file permissions to `0600`, ensuring only your user account can read or write API keys and configuration.
 * **Precedence**: Environment variables already defined in your current shell session take precedence over values in `~/.code-agent/env`. You can temporarily override any setting on the command line:
   ```bash
-  CLAUDE_PROVIDER=anthropic code
+  CODE_PROVIDER=anthropic code
   ```
+* **Backward Compatibility**: All generic runtime settings support modern `CODE_*` variables and automatically fall back to legacy `CLAUDE_*` variables if the modern name is not defined. Provider-specific credentials retain vendor-specific prefixes (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_*`), and Gemini thinking configuration is normalized to `GEMINI_THINKING`.
 * **Migration**: During installation, any legacy `~/.code-agent-env` or `~/.claude-agent-env` file is automatically migrated into `~/.code-agent/env`.
 
 ### Example File
@@ -367,7 +368,7 @@ Lines can use standard shell assignment (`export KEY="VALUE"` or `KEY=VALUE`). B
 # ~/.code-agent/env - Code Agent Configuration
 
 # Default provider: "gemini", "anthropic", or "openai"
-export CLAUDE_PROVIDER="gemini"
+export CODE_PROVIDER="gemini"
 
 # Google Gemini API key (free tier at https://aistudio.google.com/apikey)
 export GEMINI_API_KEY="AIzaSy..."
@@ -380,54 +381,61 @@ export GEMINI_API_KEY="AIzaSy..."
 # export OPENAI_API_KEY="none"
 
 # Model override (optional; defaults to provider recommendation)
-# export CLAUDE_MODEL="gemini-3.5-flash-lite"
+# export CODE_MODEL="gemini-3.5-flash-lite"
 
 # Autonomous mode: "1" to enable without confirmation, "0" for manual confirmations
-# export CLAUDE_AUTO_MODE="0"
+# export CODE_AUTO_MODE="0"
 
 # Typewriter print delay (seconds per char; set to "0" to disable typing effect)
-# export CLAUDE_TYPE_DELAY="0.005"
+# export CODE_TYPE_DELAY="0.005"
 
 # Automatic API retry settings (max retries on error and delay in seconds between retries)
-# export CLAUDE_MAX_RETRIES="3"
-# export CLAUDE_RETRY_DELAY="5"
+# export CODE_MAX_RETRIES="3"
+# export CODE_RETRY_DELAY="5"
 
 # Context & token budgeting settings (automatic tool result compaction for slow CPUs)
-# export CLAUDE_AUTO_COMPACT="1"
-# export CLAUDE_COMPACT_THRESHOLD_CHARS="100000"
-# export CLAUDE_COMPACT_THRESHOLD_TURNS="10"
+# export CODE_AUTO_COMPACT="1"
+# export CODE_COMPACT_THRESHOLD_CHARS="100000"
+# export CODE_COMPACT_THRESHOLD_TURNS="10"
 
 # Shell execution hardening (timeout in seconds, max output buffer in bytes)
-# export CLAUDE_SHELL_TIMEOUT="30"
-# export CLAUDE_SHELL_MAX_OUTPUT="8192"
+# export CODE_SHELL_TIMEOUT="30"
+# export CODE_SHELL_MAX_OUTPUT="8192"
 
 # Web fetch limits (max response body size in bytes)
-# export CLAUDE_FETCH_MAX_OUTPUT="32768"
+# export CODE_FETCH_MAX_OUTPUT="32768"
 ```
 
 ### Supported Environment Variables
 
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `CLAUDE_PROVIDER` | Active AI backend: `gemini`, `anthropic`, or `openai` | `anthropic` (or selected in installer) |
-| `GEMINI_API_KEY` | API key for Google Gemini models | None |
-| `ANTHROPIC_API_KEY` | API key for Anthropic Claude models | None |
-| `OPENAI_BASE_URL` | Base URL for OpenAI-compatible API (e.g. `http://localhost:11434/v1`) | None |
-| `OPENAI_API_KEY` | API key for OpenAI-compatible endpoint | `none` |
-| `CLAUDE_MODEL` | Specific model identifier to use with the active provider | `gemini-3.5-flash-lite` / `claude-sonnet-4-5-20250929` |
-| `CLAUDE_AUTO_MODE` | Default tool permission mode: `1` (autonomous) or `0` (manual) | `0` |
-| `CLAUDE_MAX_RETRIES` | Maximum number of automatic retry attempts when an LLM API call returns an error | `3` |
-| `CLAUDE_RETRY_DELAY` | Wait interval in seconds between LLM API call retry attempts | `5` |
-| `CLAUDE_AUTO_COMPACT` | Enable automatic background tool output compaction | `1` |
-| `CLAUDE_COMPACT_THRESHOLD_CHARS` | Character threshold in conversation history before triggering compaction | `100000` |
-| `CLAUDE_COMPACT_THRESHOLD_TURNS` | User turn count in conversation history before triggering compaction | `10` |
-| `CLAUDE_SHELL_TIMEOUT` | Shell command execution timeout in seconds before killing process group | `30` |
-| `CLAUDE_SHELL_MAX_OUTPUT` | Maximum shell stdout/stderr capture buffer in bytes before truncation | `8192` (8 KB) |
-| `CLAUDE_FETCH_MAX_OUTPUT` | Maximum HTTP response body size in bytes for `fetch_url` before truncation | `32768` (32 KB) |
-| `CLAUDE_CURL` | Custom path to a TLS 1.2+ capable `curl` binary | Auto-detected / bundled toolchain |
-| `CLAUDE_CACERT` | Custom path to Mozilla root CA certificate bundle (`cacert.pem`) | Auto-detected / `$BUILD_DIR/src/cacert.pem` |
-| `CLAUDE_TYPE_DELAY` | Simulated typing speed in seconds per character (`0` to disable) | `0.005` (PowerPC) / `0.003` (modern) |
-| `NO_COLOR` | Disable ANSI color codes when set to `1` | None |
+| Variable | Description | Default | Legacy Fallback |
+| :--- | :--- | :--- | :--- |
+| `CODE_PROVIDER` | Active AI backend: `gemini`, `anthropic`, or `openai` | `anthropic` (or selected in installer) | `CLAUDE_PROVIDER` |
+| `GEMINI_API_KEY` | API key for Google Gemini models | None | — |
+| `GEMINI_THINKING` | Enable or disable Gemini extended thinking (`1` or `0`) | Enabled by default | `CODE_GEMINI_THINKING`, `CLAUDE_GEMINI_THINKING` |
+| `ANTHROPIC_API_KEY` | API key for Anthropic Claude models | None | — |
+| `OPENAI_BASE_URL` | Base URL for OpenAI-compatible API (e.g. `http://localhost:11434/v1`) | None | — |
+| `OPENAI_API_KEY` | API key for OpenAI-compatible endpoint | `none` | — |
+| `CODE_MODEL` | Specific model identifier to use with the active provider | `gemini-3.5-flash-lite` / `claude-sonnet-4-5-20250929` | `CLAUDE_MODEL` |
+| `CODE_AUTO_MODE` | Default tool permission mode: `1` (autonomous) or `0` (manual) | `0` | `CLAUDE_AUTO_MODE` |
+| `CODE_MAX_RETRIES` | Maximum number of automatic retry attempts when an LLM API call returns an error | `3` | `CLAUDE_MAX_RETRIES` |
+| `CODE_RETRY_DELAY` | Wait interval in seconds between LLM API call retry attempts | `5` | `CLAUDE_RETRY_DELAY` |
+| `CODE_AUTO_COMPACT` | Enable automatic background tool output compaction | `1` | `CLAUDE_AUTO_COMPACT` |
+| `CODE_COMPACT_THRESHOLD_CHARS` | Character threshold in conversation history before triggering compaction | `100000` | `CLAUDE_COMPACT_THRESHOLD_CHARS` |
+| `CODE_COMPACT_THRESHOLD_TURNS` | User turn count in conversation history before triggering compaction | `10` | `CLAUDE_COMPACT_THRESHOLD_TURNS` |
+| `CODE_SHELL_TIMEOUT` | Shell command execution timeout in seconds before killing process group | `30` | `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT` |
+| `CODE_SHELL_MAX_OUTPUT` | Maximum shell stdout/stderr capture buffer in bytes before truncation | `8192` (8 KB) | `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT` |
+| `CODE_FETCH_MAX_OUTPUT` | Maximum HTTP response body size in bytes for `fetch_url` before truncation | `32768` (32 KB) | `CLAUDE_FETCH_MAX_OUTPUT`, `FETCH_MAX_OUTPUT` |
+| `CODE_CURL` | Custom path to a TLS 1.2+ capable `curl` binary | Auto-detected / bundled toolchain | `CLAUDE_CURL` |
+| `CODE_CACERT` | Custom path to Mozilla root CA certificate bundle (`cacert.pem`) | Auto-detected / `$BUILD_DIR/src/cacert.pem` | `CLAUDE_CACERT` |
+| `CODE_TYPE_DELAY` | Simulated typing speed in seconds per character (`0` to disable) | `0.005` (PowerPC) / `0.003` (modern) | `CLAUDE_TYPE_DELAY` |
+| `CODE_SESSIONS_DIR` | Custom directory path for saved conversation sessions | `~/.code-agent/sessions` | `CLAUDE_SESSIONS_DIR` |
+| `CODE_MAX_SESSIONS` | Maximum saved sessions before auto-pruning oldest by `updated_at` | `100` | `CLAUDE_MAX_SESSIONS` |
+| `CODE_SESSION_AUTO_TITLE` | Automatic background LLM session titling (`1` = enabled, `0` = disabled) | `1` | `CLAUDE_SESSION_AUTO_TITLE` |
+| `CODE_MCP_CONFIG` | Custom path to MCP server configuration JSON file | Discovered automatically | `CLAUDE_MCP_CONFIG` |
+| `CODE_MCP_SERVERS` | Inline JSON string containing MCP server definitions | None | `CLAUDE_MCP_SERVERS` |
+| `CODE_SYSTEM_INFO_FILE` | Custom path to detected hardware/software environment profile | `~/.code-agent/system.info` | `CLAUDE_SYSTEM_INFO_FILE` |
+| `NO_COLOR` | Disable ANSI color codes when set to `1` | None | — |
 
 ### Managing Your Credentials
 
