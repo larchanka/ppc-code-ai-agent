@@ -8,12 +8,16 @@ use File::Spec;
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CODE_RETRY_DELAY} = 0;
 $ENV{CLAUDE_RETRY_DELAY} = 0;
 
 my $tmp_test_dir = tempdir(CLEANUP => 1);
 
+$ENV{CODE_SESSIONS_DIR} = $tmp_test_dir;
 $ENV{CLAUDE_SESSIONS_DIR} = $tmp_test_dir;
 $ENV{MOCK_CURL_LOG} = File::Spec->catfile($tmp_test_dir, 'mock_curl.log');
 $ENV{MOCK_CURL_REQ_CHECK} = File::Spec->catfile($tmp_test_dir, 'mock_curl_req.log');
@@ -173,9 +177,10 @@ our ($LAST_API_ELAPSED, $CURRENT_SESSION);
     mkdir $repl_dir or die "Cannot create $repl_dir: $!";
 
     my $cmd = qq{printf "Hello bot\\nexit\\n" | } .
-              qq{CLAUDE_SESSIONS_DIR="$repl_dir" } .
-              qq{CLAUDE_SESSION_AUTO_TITLE=0 } .
-              qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
+              qq{CODE_SESSIONS_DIR="$repl_dir" CLAUDE_SESSIONS_DIR="$repl_dir" } .
+              qq{CODE_SESSION_AUTO_TITLE=0 CLAUDE_SESSION_AUTO_TITLE=0 } .
+              qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+              qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
               qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
               qq{$perl $script 2>&1};
     my $out = `$cmd`;
@@ -199,9 +204,10 @@ our ($LAST_API_ELAPSED, $CURRENT_SESSION);
     mkdir $empty_repl_dir or die "Cannot create $empty_repl_dir: $!";
 
     my $cmd_empty = qq{printf "/exit\\n" | } .
-                    qq{CLAUDE_SESSIONS_DIR="$empty_repl_dir" } .
-                    qq{CLAUDE_SESSION_AUTO_TITLE=0 } .
-                    qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
+                    qq{CODE_SESSIONS_DIR="$empty_repl_dir" CLAUDE_SESSIONS_DIR="$empty_repl_dir" } .
+                    qq{CODE_SESSION_AUTO_TITLE=0 CLAUDE_SESSION_AUTO_TITLE=0 } .
+                    qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                    qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
                     qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                     qq{$perl $script 2>&1};
     my $out_empty = `$cmd_empty`;

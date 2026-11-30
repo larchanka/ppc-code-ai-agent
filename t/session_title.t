@@ -9,13 +9,18 @@ use File::Spec;
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CODE_RETRY_DELAY} = 0;
 $ENV{CLAUDE_RETRY_DELAY} = 0;
 $ENV{ANTHROPIC_API_KEY} = "test-ant-key";
+$ENV{CODE_PROVIDER} = "anthropic";
 $ENV{CLAUDE_PROVIDER} = "anthropic";
 
 my $tmp_test_dir = tempdir(CLEANUP => 1);
+$ENV{CODE_SESSIONS_DIR} = $tmp_test_dir;
 $ENV{CLAUDE_SESSIONS_DIR} = $tmp_test_dir;
 
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
@@ -338,8 +343,8 @@ RECORDER
     {
         unlink $log_file if -f $log_file;
         my $cmd = qq{printf "Plan a birthday party\\nexit\\n" | } .
-                  qq{HOME="$e2e_tmp" CLAUDE_SESSIONS_DIR="$sessions_dir" ANTHROPIC_API_KEY="test-ant-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
+                  qq{HOME="$e2e_tmp" CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_CURL="$recorder_script" CODE_CACERT="$ENV{CODE_CACERT}" CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                   qq{RECORDER_LOG="$log_file" } .
                   qq{$perl $script 2>&1};
         my $output = `$cmd`;
@@ -377,9 +382,9 @@ RECORDER
         my $log_file2 = File::Spec->catfile($e2e_tmp2, 'recorder2.log');
 
         my $cmd = qq{printf "Configure database cluster\\nexit\\n" | } .
-                  qq{HOME="$e2e_tmp2" CLAUDE_SESSIONS_DIR="$sessions_dir2" ANTHROPIC_API_KEY="test-ant-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSION_AUTO_TITLE="0" } .
-                  qq{CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
+                  qq{HOME="$e2e_tmp2" CODE_SESSIONS_DIR="$sessions_dir2" CLAUDE_SESSIONS_DIR="$sessions_dir2" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSION_AUTO_TITLE="0" CLAUDE_SESSION_AUTO_TITLE="0" } .
+                  qq{CODE_CURL="$recorder_script" CODE_CACERT="$ENV{CODE_CACERT}" CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                   qq{RECORDER_LOG="$log_file2" } .
                   qq{$perl $script 2>&1};
         my $output = `$cmd`;

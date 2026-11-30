@@ -6,8 +6,11 @@ use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CODE_RETRY_DELAY} = 0;
 $ENV{CLAUDE_RETRY_DELAY} = 0;
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
 $ENV{MOCK_CURL_REQ_CHECK} = "$root_dir/t/test_mock_curl_req.log";
@@ -184,12 +187,18 @@ sub read_file_content {
     like($@, qr/API error \(HTTP 000\): \(connection failed/, "Empty response body formats as connection failure");
 
     # Exponential backoff calculation
+    local $ENV{CODE_RETRY_DELAY} = undef;
     local $ENV{CLAUDE_RETRY_DELAY} = 2;
     is(get_retry_delay(), 2, "Base retry delay is 2s");
     is(get_retry_delay(1), 2, "Attempt 1 retry delay is 2s (2 * 1)");
     is(get_retry_delay(2), 4, "Attempt 2 retry delay is 4s (2 * 2)");
     is(get_retry_delay(3), 8, "Attempt 3 retry delay is 8s (2 * 4)");
     is(get_retry_delay(10), 60, "Exponential backoff caps at 60s");
+
+    # Modern CODE_RETRY_DELAY precedence
+    local $ENV{CODE_RETRY_DELAY} = 3;
+    local $ENV{CLAUDE_RETRY_DELAY} = 1;
+    is(get_retry_delay(), 3, "CODE_RETRY_DELAY overrides CLAUDE_RETRY_DELAY");
 }
 
 # Cleanup test logs

@@ -8,9 +8,12 @@ use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
+delete $ENV{CODE_AUTO_MODE};
 delete $ENV{CLAUDE_AUTO_MODE};
 
 system($^X, "$root_dir/build.pl") == 0 or die "build.pl failed";

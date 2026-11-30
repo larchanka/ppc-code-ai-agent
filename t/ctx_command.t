@@ -6,13 +6,19 @@ use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
 
 # Ensure context env vars are unset before initial require
+delete $ENV{CODE_MAX_TOKENS};
+delete $ENV{CODE_CONTEXT};
 delete $ENV{CLAUDE_MAX_TOKENS};
 delete $ENV{CLAUDE_CONTEXT};
+delete $ENV{CODE_MAX_TOKENS};
+delete $ENV{CODE_CONTEXT};
 
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
 require "$root_dir/code-agent.pl";
@@ -147,11 +153,11 @@ set_max_tokens(4096);
 # 6. Startup environment variable overrides
 # ==================================================================
 {
-    my $cmd1 = qq{CLAUDE_MAX_TOKENS=64k CLAUDE_CONTEXT= $^X -e 'require "$root_dir/code-agent.pl"; print get_max_tokens();'};
+    my $cmd1 = qq{CODE_MAX_TOKENS= CODE_CONTEXT= CLAUDE_MAX_TOKENS=64k CLAUDE_CONTEXT= $^X -e 'require "$root_dir/code-agent.pl"; print get_max_tokens();'};
     my $out1 = `$cmd1`;
     is($out1, '65536', 'Startup: CLAUDE_MAX_TOKENS=64k sets max tokens to 65536');
 
-    my $cmd2 = qq{CLAUDE_MAX_TOKENS= CLAUDE_CONTEXT=16k $^X -e 'require "$root_dir/code-agent.pl"; print get_max_tokens();'};
+    my $cmd2 = qq{CODE_MAX_TOKENS= CODE_CONTEXT= CLAUDE_MAX_TOKENS= CLAUDE_CONTEXT=16k $^X -e 'require "$root_dir/code-agent.pl"; print get_max_tokens();'};
     my $out2 = `$cmd2`;
     is($out2, '16384', 'Startup: CLAUDE_CONTEXT=16k sets max tokens to 16384');
 }
@@ -168,6 +174,8 @@ set_max_tokens(4096);
     set_max_tokens(8192);
     delete $ENV{CLAUDE_MAX_TOKENS};
     delete $ENV{CLAUDE_CONTEXT};
+    delete $ENV{CODE_MAX_TOKENS};
+    delete $ENV{CODE_CONTEXT};
     load_env_file($tmp_env);
     is(get_max_tokens(), 32768, 'load_env_file re-evaluates $MAX_TOKENS from env file');
     unlink $tmp_env;

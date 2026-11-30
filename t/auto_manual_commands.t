@@ -6,11 +6,14 @@ use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
 
-# Ensure CLAUDE_AUTO_MODE is clean for default test
+# Ensure CODE_AUTO_MODE and CLAUDE_AUTO_MODE are clean for default test
+delete $ENV{CODE_AUTO_MODE};
 delete $ENV{CLAUDE_AUTO_MODE};
 
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
@@ -83,13 +86,21 @@ is(get_auto_mode(), 0, "get_auto_mode() returns 0");
 
 # 6. Environment variable initialization
 {
-    my $cmd = qq{$^X -e 'delete \$ENV{CLAUDE_AUTO_MODE}; require "$root_dir/code-agent.pl"; exit(get_auto_mode() == 0 ? 0 : 1);'};
+    my $cmd = qq{$^X -e 'delete \$ENV{CODE_AUTO_MODE}; delete \$ENV{CLAUDE_AUTO_MODE}; require "$root_dir/code-agent.pl"; exit(get_auto_mode() == 0 ? 0 : 1);'};
     my $status_default = system($cmd);
     is($status_default >> 8, 0, "Default initialization without env var is 0");
 
-    my $cmd_env = qq{$^X -e '\$ENV{CLAUDE_AUTO_MODE} = "1"; require "$root_dir/code-agent.pl"; exit(get_auto_mode() == 1 ? 0 : 1);'};
+    my $cmd_env = qq{$^X -e 'delete \$ENV{CODE_AUTO_MODE}; \$ENV{CLAUDE_AUTO_MODE} = "1"; require "$root_dir/code-agent.pl"; exit(get_auto_mode() == 1 ? 0 : 1);'};
     my $status_env = system($cmd_env);
     is($status_env >> 8, 0, "CLAUDE_AUTO_MODE=1 initializes auto mode to 1");
+
+    my $cmd_code = qq{$^X -e '\$ENV{CODE_AUTO_MODE} = "1"; delete \$ENV{CLAUDE_AUTO_MODE}; require "$root_dir/code-agent.pl"; exit(get_auto_mode() == 1 ? 0 : 1);'};
+    my $status_code = system($cmd_code);
+    is($status_code >> 8, 0, "CODE_AUTO_MODE=1 initializes auto mode to 1");
+
+    my $cmd_prec = qq{$^X -e '\$ENV{CODE_AUTO_MODE} = "0"; \$ENV{CLAUDE_AUTO_MODE} = "1"; require "$root_dir/code-agent.pl"; exit(get_auto_mode() == 0 ? 0 : 1);'};
+    my $status_prec = system($cmd_prec);
+    is($status_prec >> 8, 0, "CODE_AUTO_MODE=0 overrides CLAUDE_AUTO_MODE=1");
 }
 
 # ==================================================================
@@ -244,7 +255,8 @@ unlink $test_file if -e $test_file;
     my $script = "$root_dir/code-agent.pl";
 
     my $cmd = qq{printf "/auto\\n/manual\\nexit\\n" | } .
-              qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CLAUDE_PROVIDER="anthropic" } .
+              qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+              qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
               qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
               qq{$perl $script 2>&1};
     my $output = `$cmd`;

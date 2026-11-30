@@ -8,12 +8,16 @@ use Cwd qw(abs_path);
 use Time::HiRes qw(time);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL}        = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT}      = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL}      = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT}    = "$root_dir/cacert.pem";
 $ENV{MOCK_CURL_LOG}    = "$root_dir/t/test_retry_curl.log";
 $ENV{MOCK_CURL_REQ_CHECK} = "$root_dir/t/test_retry_curl_req.log";
 $ENV{MOCK_CURL_COUNT_FILE} = "$root_dir/t/test_retry_curl_count.log";
 
+delete $ENV{CODE_MAX_RETRIES};
+delete $ENV{CODE_RETRY_DELAY};
 delete $ENV{CLAUDE_MAX_RETRIES};
 delete $ENV{CLAUDE_RETRY_DELAY};
 
@@ -52,8 +56,12 @@ sub reset_mock {
 # 1. Default Configuration & Environment Variable Overrides
 # ==================================================================
 {
+    local $ENV{CODE_MAX_RETRIES} = undef;
+    local $ENV{CODE_RETRY_DELAY} = undef;
     local $ENV{CLAUDE_MAX_RETRIES} = undef;
     local $ENV{CLAUDE_RETRY_DELAY} = undef;
+    delete $ENV{CODE_MAX_RETRIES};
+    delete $ENV{CODE_RETRY_DELAY};
     delete $ENV{CLAUDE_MAX_RETRIES};
     delete $ENV{CLAUDE_RETRY_DELAY};
 
@@ -62,38 +70,57 @@ sub reset_mock {
     is(get_max_retries(), 3, "get_max_retries() defaults to 3");
     is(get_retry_delay(), 5, "get_retry_delay() defaults to 5");
 
-    # Custom overrides via environment variables
+    # Fallback to legacy CLAUDE_* environment variables
     local $ENV{CLAUDE_MAX_RETRIES} = '4';
     local $ENV{CLAUDE_RETRY_DELAY} = '2.5';
     is(get_max_retries(), 4, "get_max_retries() respects CLAUDE_MAX_RETRIES=4");
     is(get_retry_delay(), 2.5, "get_retry_delay() respects CLAUDE_RETRY_DELAY=2.5");
 
+    # Modern CODE_* overrides
+    local $ENV{CODE_MAX_RETRIES} = '6';
+    local $ENV{CODE_RETRY_DELAY} = '1.2';
+    is(get_max_retries(), 6, "get_max_retries() respects CODE_MAX_RETRIES=6");
+    is(get_retry_delay(), 1.2, "get_retry_delay() respects CODE_RETRY_DELAY=1.2");
+
+    # Precedence: CODE_* overrides CLAUDE_*
+    $ENV{CODE_MAX_RETRIES}   = '8';
+    $ENV{CLAUDE_MAX_RETRIES} = '4';
+    $ENV{CODE_RETRY_DELAY}   = '0.5';
+    $ENV{CLAUDE_RETRY_DELAY} = '2.5';
+    is(get_max_retries(), 8, "CODE_MAX_RETRIES overrides CLAUDE_MAX_RETRIES");
+    is(get_retry_delay(), 0.5, "CODE_RETRY_DELAY overrides CLAUDE_RETRY_DELAY");
+
+    delete $ENV{CLAUDE_MAX_RETRIES};
+    delete $ENV{CLAUDE_RETRY_DELAY};
+
     # Zero overrides
-    $ENV{CLAUDE_MAX_RETRIES} = '0';
-    $ENV{CLAUDE_RETRY_DELAY} = '0';
+    $ENV{CODE_MAX_RETRIES} = '0';
+    $ENV{CODE_RETRY_DELAY} = '0';
     is(get_max_retries(), 0, "get_max_retries() allows 0");
     is(get_retry_delay(), 0, "get_retry_delay() allows 0");
 
     # Negative values clamped to 0
-    $ENV{CLAUDE_MAX_RETRIES} = '-2';
-    $ENV{CLAUDE_RETRY_DELAY} = '-5';
-    is(get_max_retries(), 0, "Negative CLAUDE_MAX_RETRIES clamped to 0");
-    is(get_retry_delay(), 0, "Negative CLAUDE_RETRY_DELAY clamped to 0");
+    $ENV{CODE_MAX_RETRIES} = '-2';
+    $ENV{CODE_RETRY_DELAY} = '-5';
+    is(get_max_retries(), 0, "Negative CODE_MAX_RETRIES clamped to 0");
+    is(get_retry_delay(), 0, "Negative CODE_RETRY_DELAY clamped to 0");
 
     # Invalid values fall back to globals
-    $ENV{CLAUDE_MAX_RETRIES} = 'abc';
-    $ENV{CLAUDE_RETRY_DELAY} = 'xyz';
-    is(get_max_retries(), 3, "Invalid CLAUDE_MAX_RETRIES falls back to \$MAX_RETRIES");
-    is(get_retry_delay(), 5, "Invalid CLAUDE_RETRY_DELAY falls back to \$RETRY_DELAY");
+    $ENV{CODE_MAX_RETRIES} = 'abc';
+    $ENV{CODE_RETRY_DELAY} = 'xyz';
+    is(get_max_retries(), 3, "Invalid CODE_MAX_RETRIES falls back to \$MAX_RETRIES");
+    is(get_retry_delay(), 5, "Invalid CODE_RETRY_DELAY falls back to \$RETRY_DELAY");
 
-    # load_env_file integration
+    # load_env_file integration with modern CODE_*
     my $tmp_dir = tempdir(CLEANUP => 1);
     my $env_file = "$tmp_dir/.code-agent-env";
     open my $ef, '>', $env_file or die $!;
-    print $ef "export CLAUDE_MAX_RETRIES=2\n";
-    print $ef "export CLAUDE_RETRY_DELAY=7\n";
+    print $ef "export CODE_MAX_RETRIES=2\n";
+    print $ef "export CODE_RETRY_DELAY=7\n";
     close $ef;
 
+    delete $ENV{CODE_MAX_RETRIES};
+    delete $ENV{CODE_RETRY_DELAY};
     delete $ENV{CLAUDE_MAX_RETRIES};
     delete $ENV{CLAUDE_RETRY_DELAY};
     load_env_file($env_file);
@@ -101,6 +128,8 @@ sub reset_mock {
     is($RETRY_DELAY, 7, "load_env_file updates \$RETRY_DELAY");
 
     # Restore defaults
+    delete $ENV{CODE_MAX_RETRIES};
+    delete $ENV{CODE_RETRY_DELAY};
     delete $ENV{CLAUDE_MAX_RETRIES};
     delete $ENV{CLAUDE_RETRY_DELAY};
     $MAX_RETRIES = 3;
@@ -219,10 +248,11 @@ local $ENV{CLAUDE_RETRY_DELAY} = 0;
 }
 
 # ==================================================================
-# 6. Respecting Custom CLAUDE_MAX_RETRIES (0 and 1)
+# 6. Respecting Custom CODE_MAX_RETRIES and CLAUDE_MAX_RETRIES (0 and 1)
 # ==================================================================
 {
     reset_mock();
+    local $ENV{CODE_MAX_RETRIES} = undef;
     local $ENV{CLAUDE_MAX_RETRIES} = 0;
     $ENV{MOCK_CURL_HTTP_CODE} = '500';
     $ENV{MOCK_CURL_RESPONSE}  = '{"error":"No retries allowed"}';
@@ -232,13 +262,24 @@ local $ENV{CLAUDE_RETRY_DELAY} = 0;
     is(get_attempt_count(), 1, "Only 1 attempt made when CLAUDE_MAX_RETRIES=0");
 
     reset_mock();
-    local $ENV{CLAUDE_MAX_RETRIES} = 1;
+    local $ENV{CODE_MAX_RETRIES} = 0;
+    local $ENV{CLAUDE_MAX_RETRIES} = 2;
+    $ENV{MOCK_CURL_HTTP_CODE} = '500';
+    $ENV{MOCK_CURL_RESPONSE}  = '{"error":"No retries allowed code"}';
+
+    eval { call_api("http://localhost:8080/v1/messages", [], '{"prompt":"no_retry_code"}') };
+    like($@, qr/API error \(HTTP 500\)/, "Dies immediately when CODE_MAX_RETRIES=0 overrides CLAUDE_MAX_RETRIES=2");
+    is(get_attempt_count(), 1, "Only 1 attempt made when CODE_MAX_RETRIES=0 overrides CLAUDE_MAX_RETRIES=2");
+
+    reset_mock();
+    local $ENV{CODE_MAX_RETRIES} = 1;
+    local $ENV{CLAUDE_MAX_RETRIES} = undef;
     $ENV{MOCK_CURL_HTTP_CODE} = '503';
     $ENV{MOCK_CURL_RESPONSE}  = '{"error":"One retry allowed"}';
 
     eval { call_api("http://localhost:8080/v1/messages", [], '{"prompt":"one_retry"}') };
-    like($@, qr/API error \(HTTP 503\)/, "Dies after 1 retry when CLAUDE_MAX_RETRIES=1");
-    is(get_attempt_count(), 2, "Exactly 2 attempts made when CLAUDE_MAX_RETRIES=1");
+    like($@, qr/API error \(HTTP 503\)/, "Dies after 1 retry when CODE_MAX_RETRIES=1");
+    is(get_attempt_count(), 2, "Exactly 2 attempts made when CODE_MAX_RETRIES=1");
 }
 
 # ==================================================================
@@ -353,13 +394,13 @@ local $ENV{CLAUDE_RETRY_DELAY} = 0;
     my $readme_md  = read_file_content("$root_dir/README.md");
     my $readme_txt = read_file_content("$root_dir/README.txt");
 
-    like($readme_md, qr/CLAUDE_MAX_RETRIES/, "README.md documents CLAUDE_MAX_RETRIES");
-    like($readme_md, qr/CLAUDE_RETRY_DELAY/, "README.md documents CLAUDE_RETRY_DELAY");
+    like($readme_md, qr/(?:CODE|CLAUDE)_MAX_RETRIES/, "README.md documents MAX_RETRIES");
+    like($readme_md, qr/(?:CODE|CLAUDE)_RETRY_DELAY/, "README.md documents RETRY_DELAY");
     like($readme_md, qr/3 retries/i, "README.md documents default 3 retries");
     like($readme_md, qr/t\/retry\.t/, "README.md lists t/retry.t in test suites");
 
-    like($readme_txt, qr/CLAUDE_MAX_RETRIES/, "README.txt documents CLAUDE_MAX_RETRIES");
-    like($readme_txt, qr/CLAUDE_RETRY_DELAY/, "README.txt documents CLAUDE_RETRY_DELAY");
+    like($readme_txt, qr/(?:CODE|CLAUDE)_MAX_RETRIES/, "README.txt documents MAX_RETRIES");
+    like($readme_txt, qr/(?:CODE|CLAUDE)_RETRY_DELAY/, "README.txt documents RETRY_DELAY");
 }
 
 reset_mock();

@@ -7,6 +7,8 @@ use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
@@ -220,14 +222,30 @@ is(substr($out_alias3, 0, 250), "d" x 250, "limit_bytes alias truncates at 250 b
 like($out_alias3, qr/\[Output truncated: exceeded 250 bytes limit\./, "Notice reflects limit_bytes 250 limit");
 
 # ==================================================================
-# 10. CLAUDE_SHELL_MAX_OUTPUT Environment Variable Override
+# 10. CODE_SHELL_MAX_OUTPUT & CLAUDE_SHELL_MAX_OUTPUT Overrides
 # ==================================================================
 
 {
+    # Fallback to CLAUDE_SHELL_MAX_OUTPUT
+    local $ENV{CODE_SHELL_MAX_OUTPUT} = undef;
     local $ENV{CLAUDE_SHELL_MAX_OUTPUT} = 600;
     my $out_env = run_tool('run_shell', { command => "perl -e 'print \"e\" x 2000'" });
     is(substr($out_env, 0, 600), "e" x 600, "CLAUDE_SHELL_MAX_OUTPUT env var truncates at 600 bytes");
     like($out_env, qr/\[Output truncated: exceeded 600 bytes limit\./, "Notice reflects CLAUDE_SHELL_MAX_OUTPUT limit");
+
+    # Modern CODE_SHELL_MAX_OUTPUT
+    local $ENV{CODE_SHELL_MAX_OUTPUT} = 450;
+    local $ENV{CLAUDE_SHELL_MAX_OUTPUT} = undef;
+    my $out_code = run_tool('run_shell', { command => "perl -e 'print \"e\" x 2000'" });
+    is(substr($out_code, 0, 450), "e" x 450, "CODE_SHELL_MAX_OUTPUT env var truncates at 450 bytes");
+    like($out_code, qr/\[Output truncated: exceeded 450 bytes limit\./, "Notice reflects CODE_SHELL_MAX_OUTPUT limit");
+
+    # Precedence: CODE_SHELL_MAX_OUTPUT overrides CLAUDE_SHELL_MAX_OUTPUT
+    local $ENV{CODE_SHELL_MAX_OUTPUT} = 550;
+    local $ENV{CLAUDE_SHELL_MAX_OUTPUT} = 600;
+    my $out_prec = run_tool('run_shell', { command => "perl -e 'print \"e\" x 2000'" });
+    is(substr($out_prec, 0, 550), "e" x 550, "CODE_SHELL_MAX_OUTPUT overrides CLAUDE_SHELL_MAX_OUTPUT");
+    like($out_prec, qr/\[Output truncated: exceeded 550 bytes limit\./, "Notice reflects CODE_SHELL_MAX_OUTPUT precedence");
 }
 
 # ==================================================================

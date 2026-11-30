@@ -8,8 +8,11 @@ use File::Temp qw(tempdir);
 use File::Spec;
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CODE_SESSION_AUTO_TITLE} = "0";
 $ENV{CLAUDE_SESSION_AUTO_TITLE} = "0";
 
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
@@ -20,6 +23,7 @@ our $PROVIDER;
 our $MODEL;
 
 my $sessions_dir = tempdir(CLEANUP => 1);
+$ENV{CODE_SESSIONS_DIR} = $sessions_dir;
 $ENV{CLAUDE_SESSIONS_DIR} = $sessions_dir;
 
 # Helper to capture output
@@ -197,8 +201,8 @@ subtest 'Subprocess execution with --session' => sub {
     # 3.1 Valid exact ID resumes session and prints resume summary banner
     {
         my $cmd = qq{printf "exit\\n" | } .
-                  qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSIONS_DIR="$sessions_dir" } .
+                  qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" } .
                   qq{$perl "$script" --session 1128-aaaa 2>&1};
         my $output = `$cmd`;
         my $exit_code = $? >> 8;
@@ -210,8 +214,8 @@ subtest 'Subprocess execution with --session' => sub {
     # 3.2 Valid --session=<id> with prefix
     {
         my $cmd = qq{printf "exit\\n" | } .
-                  qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSIONS_DIR="$sessions_dir" } .
+                  qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" } .
                   qq{$perl "$script" --session=1128-a 2>&1};
         my $output = `$cmd`;
         my $exit_code = $? >> 8;
@@ -221,8 +225,8 @@ subtest 'Subprocess execution with --session' => sub {
 
     # 3.3 Non-existent session exits with status 1 and error message on STDERR
     {
-        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSIONS_DIR="$sessions_dir" } .
+        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" } .
                   qq{$perl "$script" --session 9999-dead 2>&1};
         my $output = `$cmd`;
         my $exit_code = $? >> 8;
@@ -232,8 +236,8 @@ subtest 'Subprocess execution with --session' => sub {
 
     # 3.4 Missing session argument exits with status 1
     {
-        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSIONS_DIR="$sessions_dir" } .
+        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" } .
                   qq{$perl "$script" --session 2>&1};
         my $output = `$cmd`;
         my $exit_code = $? >> 8;
@@ -243,8 +247,8 @@ subtest 'Subprocess execution with --session' => sub {
 
     # 3.5 Path traversal attempt exits with status 1
     {
-        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSIONS_DIR="$sessions_dir" } .
+        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" } .
                   qq{$perl "$script" --session ../../etc 2>&1};
         my $output = `$cmd`;
         my $exit_code = $? >> 8;
@@ -254,8 +258,8 @@ subtest 'Subprocess execution with --session' => sub {
 
     # 3.6 Ambiguous prefix exits with status 1
     {
-        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CLAUDE_SESSIONS_DIR="$sessions_dir" } .
+        my $cmd = qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" } .
                   qq{$perl "$script" --session 1128-b 2>&1};
         my $output = `$cmd`;
         my $exit_code = $? >> 8;
