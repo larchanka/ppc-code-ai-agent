@@ -1,318 +1,344 @@
-# Implementation Plan: System Info Detection & Dynamic System Prompts
+# Implementation Plan: Generic Environment Variable Migration (CLAUDE_* to CODE_*)
 
 ## Overview
-Currently, system and environment information (e.g. Mac OS X 10.4 Tiger, PowerPC G4, Bash 2.05b, Perl 5.8.6, Python 2.3) is hardcoded directly into the agent's system prompts in `src/prompts.pl`. However, users run this agent across different hardware and OS versions—such as Mac OS X 10.5.8 Leopard on an iBook G4 with Bash 3.2, Perl 5.8.8, and Python 2.5/2.7/3.10 (as evidenced by the user's terminal screenshot), as well as PowerPC G5s, Tiger G3s, modern Intel/Apple Silicon Macs, and Linux systems.
+The codebase currently uses legacy `CLAUDE_*` environment variable prefixes (e.g. `CLAUDE_MODEL`, `CLAUDE_PROVIDER`, `CLAUDE_CURL`, `CLAUDE_CACERT`, `CLAUDE_AUTO_MODE`, etc.) dating back to when the project was named `claude-agent`. Since the agent was generalized to `code-agent` supporting Anthropic, Gemini, and OpenAI-compatible local endpoints, generic environment variables must use the `CODE_*` prefix instead of `CLAUDE_*`. At the same time, vendor-specific variables must retain vendor names (`ANTHROPIC_API_KEY`, `ANTHROPIC_VERSION`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`), and provider-specific variables like Gemini's thinking configuration must be normalized to vendor-aligned naming (`GEMINI_THINKING`).
 
-This plan implements dynamic hardware and software environment detection during installation, stores the detected profile in `~/.code-agent/system.info` as structured key-value data, displays a clean 80-column ASCII summary table, and builds customized system prompts at runtime. The implementation maintains 100% pure Perl 5.8.6 standard library compatibility (zero CPAN modules), preserves full backward compatibility with existing tests and defaults when `system.info` is absent, and integrates seamlessly into both vintage (`Install.command`) and modern (`modern-install.command`) installation workflows.
+To prevent breaking existing user setups, automated tests, and deployment scripts, all code changes will support a graceful fallback mechanism: prioritize `CODE_*` (and `GEMINI_THINKING`), falling back to `CLAUDE_*` if the modern variable is not set.
 
 ---
 
 ## Architecture Decisions
 
-### 1. Data Model & File Specification (`~/.code-agent/system.info`)
-The file will be stored at `$HOME/.code-agent/system.info` (with runtime override support via `$ENV{CLAUDE_SYSTEM_INFO_FILE}`).
-The format is a clean, human-editable key-value text format (`Key: Value`) matching the 7 items displayed in the user's uploaded terminal capture:
+### 1. Scope & Categorization of Variables
 
-```ini
-OS: Mac OS X 10.5.8 Leopard (Build 9L31a) - Darwin 9.8.0
-Host: ibook-g4-van-ibook.local, Power Macintosh
-CPU: ppc7450 (PowerPC G4), 1 core
-RAM: 768 MB (805306368 bytes)
-Bash: 3.2.17(1)-release (powerpc-apple-darwin9)
-Perl: v5.8.8 (darwin-thread-multi-2level)
-Python: 2.5.1 (default python), 2.7.18, 3.10.20
-```
+#### A. Generic Environment Variables (`CLAUDE_*` -> `CODE_*`)
+All runtime configuration and testing variables that apply across providers or to the agent runtime itself will be renamed to `CODE_*`:
+- **Core Runtime & Network**:
+  - `CLAUDE_PROVIDER` -> `CODE_PROVIDER` (default: anthropic/gemini)
+  - `CLAUDE_MODEL` -> `CODE_MODEL`
+  - `CLAUDE_CURL` -> `CODE_CURL`
+  - `CLAUDE_CACERT` -> `CODE_CACERT`
+  - `CLAUDE_TMPDIR` -> `CODE_TMPDIR`
+- **Execution & Safety Modes**:
+  - `CLAUDE_AUTO_MODE` -> `CODE_AUTO_MODE`
+  - `CLAUDE_SHELL_TIMEOUT` -> `CODE_SHELL_TIMEOUT`
+  - `CLAUDE_SHELL_MAX_OUTPUT` -> `CODE_SHELL_MAX_OUTPUT`
+  - `CLAUDE_FETCH_MAX_OUTPUT` -> `CODE_FETCH_MAX_OUTPUT`
+- **API Tuning & Limits**:
+  - `CLAUDE_MAX_TOKENS` -> `CODE_MAX_TOKENS`
+  - `CLAUDE_CONTEXT` -> `CODE_CONTEXT`
+  - `CLAUDE_MAX_RETRIES` -> `CODE_MAX_RETRIES`
+  - `CLAUDE_RETRY_DELAY` -> `CODE_RETRY_DELAY`
+- **Session Lifecycle & Compaction**:
+  - `CLAUDE_SESSIONS_DIR` -> `CODE_SESSIONS_DIR`
+  - `CLAUDE_MAX_SESSIONS` -> `CODE_MAX_SESSIONS`
+  - `CLAUDE_SESSION_AUTO_TITLE` -> `CODE_SESSION_AUTO_TITLE`
+  - `CLAUDE_AUTO_COMPACT` -> `CODE_AUTO_COMPACT`
+  - `CLAUDE_COMPACT_THRESHOLD_CHARS` -> `CODE_COMPACT_THRESHOLD_CHARS`
+  - `CLAUDE_COMPACT_THRESHOLD_TURNS` -> `CODE_COMPACT_THRESHOLD_TURNS`
+  - `CLAUDE_COMPACT_KEEP_TURNS` -> `CODE_COMPACT_KEEP_TURNS`
+  - `CLAUDE_COMPACT_MAX_LINES` -> `CODE_COMPACT_MAX_LINES`
+  - `CLAUDE_COMPACT_MAX_BYTES` -> `CODE_COMPACT_MAX_BYTES`
+- **Environment & UI**:
+  - `CLAUDE_SYSTEM_INFO_FILE` -> `CODE_SYSTEM_INFO_FILE`
+  - `CLAUDE_TYPE_DELAY` -> `CODE_TYPE_DELAY`
+- **MCP Integration**:
+  - `CLAUDE_MCP_CONFIG` -> `CODE_MCP_CONFIG`
+  - `CLAUDE_MCP_SERVERS` -> `CODE_MCP_SERVERS`
+- **Test & Debug Harness**:
+  - `CLAUDE_TEST_TTY` -> `CODE_TEST_TTY`
+  - `CLAUDE_TEST_RAW` -> `CODE_TEST_RAW`
+  - `CLAUDE_TEST_FORK_FAIL` -> `CODE_TEST_FORK_FAIL`
+  - `CLAUDE_DEBUG_INPUT` -> `CODE_DEBUG_INPUT`
 
-- **Parsing**: Standard Perl 5.8.6 regex line parsing (`/^\s*([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$/`). Comments (`#`) and blank lines are ignored.
-- **Serialization**: Writes standard key-value lines with atomic write/rename pattern and `chmod 0644`.
+#### B. Vendor-Specific Environment Variables (Retained with Vendor Name)
+These variables are specific to an individual AI provider and must remain vendor-branded:
+- Anthropic: `ANTHROPIC_API_KEY`, `ANTHROPIC_VERSION`
+- Google Gemini: `GEMINI_API_KEY`
+- OpenAI / Local: `OPENAI_API_KEY`, `OPENAI_BASE_URL`
+- Vendor Tuning: `CLAUDE_GEMINI_THINKING` will be modernized to `GEMINI_THINKING` (with fallback to `CODE_GEMINI_THINKING` and `CLAUDE_GEMINI_THINKING`).
 
-### 2. Modular Source Architecture & Build Integration
-- Create new source module: `src/system_info.pl`.
-- Placed in `build.pl` `@MODULES` between `src/header.pl` and `src/prompts.pl`:
-  ```perl
-  my @MODULES = (
-      'src/header.pl',
-      'src/system_info.pl',
-      'src/prompts.pl',
-      ...
-  );
-  ```
-- This allows `src/prompts.pl` to use `system_info` functions during prompt composition without circular dependencies.
-- Update `build.pl`, `t/build.t`, and `AGENTS.md` (increments module count from 15 to 16).
+### 2. Backward Compatibility & Resolution Strategy
+In all Perl modules (`src/*.pl`):
+- Read operations will check `CODE_<VAR>` first; if undefined or empty, check legacy `CLAUDE_<VAR>`.
+- In cases where a generic fallback exists (e.g. `SHELL_TIMEOUT`, `SHELL_MAX_OUTPUT`, `FETCH_MAX_OUTPUT`), the resolution order will be:
+  1. `CODE_<NAME>`
+  2. `CLAUDE_<NAME>`
+  3. `<NAME>`
+  4. Default constant
+- Dynamic runtime setting and persistence (e.g., in `src/session.pl`, `src/main.pl`, and installer scripts):
+  - Set both `$ENV{CODE_<VAR>}` and `$ENV{CLAUDE_<VAR>}` during runtime so child processes/subshells and legacy callers retain visibility.
+  - Persist modern `export CODE_<VAR>=...` into `~/.code-agent/env`.
 
-### 3. Multi-Platform Detection Engine (`detect_system_info`)
-Designed to run robustly on Darwin (Tiger 10.4, Leopard 10.5, Snow Leopard 10.6, modern macOS) and Linux without CPAN dependencies:
-- **OS**:
-  - Darwin: Parse `sw_vers` (product name, version, build) + OS codename lookup (Tiger, Leopard, Snow Leopard, etc.) + `uname -s -r` (e.g. `Darwin 9.8.0`).
-  - Linux: Parse `/etc/os-release` (`PRETTY_NAME`) + `uname -s -r`.
-- **Host**:
-  - `uname -n` (hostname) + `, ` + `uname -m` (e.g. `Power Macintosh`, `arm64`, `x86_64`).
-- **CPU**:
-  - Darwin: `sysctl -n hw.machine` (e.g. `ppc7450`, `ppc970`, `arm64`, `x86_64`) mapped to marketing family (`PowerPC G4`, `PowerPC G5`, `PowerPC G3`, Apple Silicon) or `machdep.cpu.brand_string` + `sysctl -n hw.ncpu` (core count).
-  - Linux: `/proc/cpuinfo` model + core count via `nproc` or `/proc/cpuinfo`.
-- **RAM**:
-  - Darwin: Query `sysctl -n hw.memsize` (with fallback to `sysctl -n hw.physmem` on Mac OS X 10.4 Tiger), format as `X MB (Y bytes)` or `X GB (Y bytes)`.
-  - Linux: Parse `/proc/meminfo` `MemTotal`.
-- **Bash**:
-  - Execute `bash --version 2>/dev/null` and extract the version string.
-- **Perl**:
-  - Running Perl version string (`$^V` / `$]`) + `$Config{archname}`.
-- **Python**:
-  - Detect default `python` version (`python -V`), then scan PATH for additional binaries (`python2`, `python3`, `python2.7`, `python3.10`, etc.). Deduplicate and format: `2.5.1 (default python), 2.7.18, 3.10.20`.
-- **Safety**:
-  - All shell executions use redirection (`2>/dev/null`) and fallback to safe defaults if commands fail or aren't present.
-
-### 4. ASCII Table Formatter (`format_system_info_table`)
-Generates an 80-column terminal-friendly box-drawing ASCII table that exactly mirrors the user's screenshot:
-```
-+-------------------------------------------------------------------------------------+
-| Item   | Value                                                                      |
-+--------+----------------------------------------------------------------------------+
-| OS     | Mac OS X 10.5.8 Leopard (Build 9L31a) - Darwin 9.8.0                       |
-| Host   | ibook-g4-van-ibook.local, Power Macintosh                                  |
-| CPU    | ppc7450 (PowerPC G4), 1 core                                               |
-| RAM    | 768 MB (805306368 bytes)                                                   |
-| Bash   | 3.2.17(1)-release (powerpc-apple-darwin9)                                  |
-| Perl   | v5.8.8 (darwin-thread-multi-2level)                                        |
-| Python | 2.5.1 (default python), 2.7.18, 3.10.20                                     |
-+-------------------------------------------------------------------------------------+
-```
-
-### 5. Dynamic Prompt Builder (`src/prompts.pl`)
-- **System Environment Block (`<system_environment>`)**:
-  Replaces static `<tiger_env>` when `system.info` is loaded:
-  - Dynamic OS, Host, Hardware (CPU, RAM).
-  - Dynamic Shell guidance: adapts based on Bash version (e.g. notes `Bash 3.2` vs `Bash 2.05b`, warns about `|&` and `declare -A` only if Bash < 4.0; detects BSD vs GNU userland).
-  - Dynamic Toolchain guidance: lists detected Perl and Python versions (informs model which `python` binary to invoke).
-  - HTTPS / TLS guidance: adapts curl notes (`$CLAUDE_CURL --cacert $CLAUDE_CACERT` on PowerPC vs system curl on modern OS).
-- **Persona Opening**:
-  - Adapts `You are a concise coding agent on <OS> (<CPU>).`
-  - Subagents:
-    - Plan: `You are a read-only 'plan' sub-agent on <OS> (<CPU>).`
-    - Build: `You are a 'build' implementation sub-agent on <OS> (<CPU>).`
-- **Fallback Guarantee**:
-  - If `system.info` is not found, defaults to standard Tiger 10.4 PowerPC settings. Static package globals `$SYSTEM_PROMPT`, `$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT` remain defined with `<tiger_env>` to ensure zero breakage for existing test suites.
-
-### 6. Installer & CLI Integration
-- `scripts/detect_system_info.pl`:
-  - Standalone script with CLI flags (`--write PATH`, `--json`, `--help`).
-  - Can be invoked directly or used as a library.
-- `Install.command` & `modern-install.command`:
-  - Execute `perl scripts/detect_system_info.pl --write "$AGENT_DIR/system.info"` during install.
-  - Print the table in terminal so the user immediately sees what hardware and software was detected.
-- Interactive REPL `/sysinfo` command (alias `/system`):
-  - Added to `src/main.pl` and `src/session.pl`.
-  - Prints the formatted system info table in the interactive REPL.
+### 3. Tiger System Prompt & Scripting Directives
+In `src/prompts.pl` and `src/system_info.pl`:
+- Update the system instructions regarding vintage Tiger TLS curl:
+  `always use \`"$CODE_CURL" --cacert "$CODE_CACERT" ...\``
+  (replacing `"$CLAUDE_CURL" --cacert "$CLAUDE_CACERT"`).
 
 ---
 
-## Dependency Graph
+## Task Details & Breakdown
 
-```
-           ┌──────────────────────────────────────────────┐
-           │ Phase 1: Detection Engine & Table Formatter  │
-           │ (src/system_info.pl, scripts/detect_*.pl)   │
-           └──────────────────────┬───────────────────────┘
-                                  │
-                                  ▼
-           ┌──────────────────────────────────────────────┐
-           │ Phase 2: Dynamic System Prompt Builder       │
-           │ (src/prompts.pl integration & fallbacks)     │
-           └──────────────────────┬───────────────────────┘
-                                  │
-                                  ▼
-           ┌──────────────────────────────────────────────┐
-           │ Phase 3: Installer & /sysinfo REPL Command   │
-           │ (Install.command, modern-install, REPL)      │
-           └──────────────────────┬───────────────────────┘
-                                  │
-                                  ▼
-           ┌──────────────────────────────────────────────┐
-           │ Phase 4: Build, Testing & Context Sync       │
-           │ (build.pl, check_minimum_version, AST sync)  │
-           └──────────────────────────────────────────────┘
-```
+### Phase 1: Foundation & Core Configuration Modules
 
----
+#### Task 1: Update Core Configuration & Helpers in `src/header.pl`
+**Description:** Update `src/header.pl` to prioritize `CODE_*` environment variables for curl, cacert, max tokens, retries, auto mode, shell timeout, output limits, and provider configuration while gracefully falling back to legacy `CLAUDE_*` variables.
 
-## Task List
-
-### Phase 1: Detection Engine & Table Formatter
-
-#### Task 1: Core Detection & Persistence Engine (`src/system_info.pl`)
-**Description:** Implement `src/system_info.pl` with `detect_system_info()`, `load_system_info()`, `save_system_info()`, and `get_system_info()`. Support Darwin (PowerPC Tiger/Leopard, Intel, Apple Silicon) and Linux with zero CPAN dependencies.
 **Acceptance criteria:**
-- [ ] `detect_system_info()` successfully discovers OS, Host, CPU, RAM, Bash, Perl, and Python on current system.
-- [ ] `load_system_info($path)` parses key-value pairs accurately and trims whitespace.
-- [ ] `save_system_info($info, $path)` writes key-value format matching specification with secure permissions.
-- [ ] `get_system_info()` loads cached info, falls back to disk file, and falls back to detection or Tiger defaults if missing.
+- [ ] `$CURL` and `$CACERT` resolve from `CODE_CURL` / `CODE_CACERT`, then `CLAUDE_CURL` / `CLAUDE_CACERT`.
+- [ ] `init_max_tokens()` checks `CODE_MAX_TOKENS`, `CLAUDE_MAX_TOKENS`, `CODE_CONTEXT`, `CLAUDE_CONTEXT`.
+- [ ] `get_max_retries()` and `get_retry_delay()` check `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY` with `CLAUDE_*` fallback.
+- [ ] `$AUTO_MODE`, `$SHELL_TIMEOUT`, `$SHELL_MAX_OUTPUT`, `$FETCH_MAX_OUTPUT` check `CODE_*`, then `CLAUDE_*`, then standard fallbacks.
+- [ ] `configure_provider()` resolves `$MODEL` from `CODE_MODEL` with fallback to `CLAUDE_MODEL`.
+- [ ] `cursor_hide()` and `cursor_show()` check `CODE_TEST_TTY` with fallback to `CLAUDE_TEST_TTY`.
+
 **Verification:**
-- [ ] Tests pass: `prove -I. t/system_info.t`
-- [ ] Syntax check: `perl -c src/system_info.pl`
+- [ ] Syntax check: `perl -c src/header.pl`
+- [ ] Compatibility check: `perl scripts/check_minimum_version.pl --perl 5.008006 src/header.pl`
+
 **Dependencies:** None
-**Files likely touched:**
-- `src/system_info.pl`
-- `t/system_info.t`
-**Estimated scope:** Medium (2 files)
 
-#### Task 2: ASCII Table Formatter & Standalone CLI Script (`scripts/detect_system_info.pl`)
-**Description:** Implement `format_system_info_table($info)` in `src/system_info.pl` to render the exact 80-column ASCII box table from the user's screenshot. Create executable `scripts/detect_system_info.pl` for CLI usage.
+**Files likely touched:**
+- `src/header.pl`
+
+**Estimated scope:** Small (1 file)
+
+---
+
+#### Task 2: Update Low-Level Runtime Modules (`src/transport.pl`, `src/terminal.pl`, `src/ui.pl`)
+**Description:** Update transport curl execution, terminal input debugging, and UI typewriter delay / TTY checks to use `CODE_*` variables with `CLAUDE_*` fallbacks.
+
 **Acceptance criteria:**
-- [ ] `format_system_info_table()` generates formatted table with headers `Item` and `Value`.
-- [ ] Output table fits within 80-85 columns and aligns values cleanly.
-- [ ] `scripts/detect_system_info.pl` runs standalone, supports `--write <path>` and prints table.
+- [ ] `src/transport.pl` checks `CODE_TEST_TTY`, `CODE_TMPDIR`, and `CODE_TEST_FORK_FAIL` with `CLAUDE_*` fallback.
+- [ ] `src/terminal.pl` checks `CODE_DEBUG_INPUT` with `CLAUDE_DEBUG_INPUT` fallback.
+- [ ] `src/ui.pl` checks `CODE_TEST_TTY` and `CODE_TYPE_DELAY` with `CLAUDE_*` fallback.
+
 **Verification:**
-- [ ] CLI check: `perl scripts/detect_system_info.pl`
-- [ ] Tests pass: `prove -I. t/system_info.t`
+- [ ] Syntax check: `perl -c src/transport.pl`, `perl -c src/terminal.pl`, `perl -c src/ui.pl`
+- [ ] Compatibility check: `perl scripts/check_minimum_version.pl --perl 5.008006 src/transport.pl src/terminal.pl src/ui.pl`
+
 **Dependencies:** Task 1
+
 **Files likely touched:**
-- `src/system_info.pl`
-- `scripts/detect_system_info.pl`
-- `t/system_info.t`
-**Estimated scope:** Small (2 files)
+- `src/transport.pl`
+- `src/terminal.pl`
+- `src/ui.pl`
 
----
-
-### Checkpoint: Foundation (Phase 1)
-- [ ] `src/system_info.pl` compiles cleanly under Perl 5.8.6.
-- [ ] Detection, file persistence, and ASCII table formatting are covered by unit tests in `t/system_info.t`.
-
----
-
-### Phase 2: Dynamic System Prompt Builder
-
-#### Task 3: Environment Rules Formatter (`format_system_environment_rules`)
-**Description:** In `src/system_info.pl`, implement `format_system_environment_rules($info)` to produce an XML `<system_environment>` block derived from detected or loaded system information.
-**Acceptance criteria:**
-- [ ] Generates `<system_environment>` with OS, Host, Hardware, Shell, HTTPS, and Toolchain entries.
-- [ ] Tailors shell advice (BSD vs GNU userland; Bash version capabilities).
-- [ ] Informs model of all available Python versions and default Python binary.
-- [ ] Fallback to Tiger rules if info is empty or missing.
-**Verification:**
-- [ ] Tests pass: `prove -I. t/system_info_prompts.t`
-**Dependencies:** Task 1
-**Files likely touched:**
-- `src/system_info.pl`
-- `t/system_info_prompts.t`
-**Estimated scope:** Small (2 files)
-
-#### Task 4: Dynamic Prompt Integration (`src/prompts.pl`)
-**Description:** Update `src/prompts.pl` so `get_effective_system_prompt()` and `get_subagent_system_prompt()` utilize dynamic system environment info and persona headers while keeping static global prompt variables intact for backward compatibility.
-**Acceptance criteria:**
-- [ ] `get_effective_system_prompt()` incorporates dynamic system info when `$base_prompt` is undef.
-- [ ] Subagents ('plan' and 'build') receive dynamic target descriptions and `<system_environment>` blocks.
-- [ ] Static `$SYSTEM_PROMPT`, `$SUBAGENT_PLAN_PROMPT`, and `$SUBAGENT_BUILD_PROMPT` maintain `<tiger_env>` defaults when inspected in test harnesses.
-- [ ] Existing prompt tests in `t/tool_read_edit_file.t`, `t/subagents.t`, and `t/agents_context.t` pass without modification.
-**Verification:**
-- [ ] Tests pass: `prove -I. t/tool_read_edit_file.t t/subagents.t t/agents_context.t t/system_info_prompts.t`
-**Dependencies:** Task 3
-**Files likely touched:**
-- `src/prompts.pl`
-- `t/system_info_prompts.t`
-**Estimated scope:** Medium (2 files)
-
----
-
-### Checkpoint: Core Prompts (Phase 2)
-- [ ] Both main agent and subagent prompts dynamically adapt to host system info.
-- [ ] All existing regression tests continue to pass with 0 failures.
-
----
-
-### Phase 3: Installer & REPL Slash Command Integration
-
-#### Task 5: Installer Detection & Display (`Install.command`, `modern-install.command`)
-**Description:** Update `Install.command` and `modern-install.command` to invoke `scripts/detect_system_info.pl --write "$AGENT_DIR/system.info"` and print the ASCII table during installation.
-**Acceptance criteria:**
-- [ ] `Install.command` detects system info, writes `$AGENT_DIR/system.info`, and displays table.
-- [ ] `modern-install.command` detects system info, writes `$AGENT_DIR/system.info`, and displays table.
-- [ ] Installers handle failure gracefully (installer continues if detection emits a warning).
-**Verification:**
-- [ ] Syntax check: `bash -n Install.command modern-install.command`
-- [ ] Simulated test run of installer detection step.
-**Dependencies:** Task 2
-**Files likely touched:**
-- `Install.command`
-- `modern-install.command`
-**Estimated scope:** Small (2 files)
-
-#### Task 6: Interactive `/sysinfo` Command & Help Integration
-**Description:** Add `/sysinfo` (and alias `/system`) slash command in `src/main.pl` and `src/session.pl` to display the formatted system info table in the interactive REPL. Update `/help` command text.
-**Acceptance criteria:**
-- [ ] `/sysinfo` and `/system` load `system.info` and print formatted table.
-- [ ] Included in `handle_help()` in `src/session.pl`.
-**Verification:**
-- [ ] Tests pass: `prove -I. t/sysinfo_command.t`
-**Dependencies:** Task 2
-**Files likely touched:**
-- `src/main.pl`
-- `src/session.pl`
-- `t/sysinfo_command.t`
-**Estimated scope:** Small (3 files)
-
----
-
-### Checkpoint: Installer & UI (Phase 3)
-- [ ] Installers and interactive CLI provide first-class visibility of detected system info.
-
----
-
-### Phase 4: Build System, Compatibility & Context Synchronization
-
-#### Task 7: Build System Manifest & Code Generation (`build.pl`, `t/build.t`)
-**Description:** Add `src/system_info.pl` to `@MODULES` in `build.pl`. Update mock manifest in `t/build.t`. Run `perl build.pl` to compile standalone `code-agent.pl`.
-**Acceptance criteria:**
-- [ ] `build.pl` includes `src/system_info.pl` in correct order.
-- [ ] `perl build.pl` compiles cleanly without warnings.
-- [ ] `perl build.pl --check` confirms synchronization between `src/` and `code-agent.pl`.
-- [ ] `t/build.t` passes.
-**Verification:**
-- [ ] Build execution: `perl build.pl`
-- [ ] Sync check: `perl build.pl --check`
-- [ ] Tests pass: `prove -I. t/build.t`
-**Dependencies:** Tasks 1-6
-**Files likely touched:**
-- `build.pl`
-- `t/build.t`
-- `code-agent.pl`
-**Estimated scope:** Small (3 files)
-
-#### Task 8: Compatibility Verification & Context/Symbol Graph Maintenance
-**Description:** Run strict Perl 5.8.6 compatibility check, execute entire test suite, update `AGENTS.md`, and refresh AST/symbol graphs.
-**Acceptance criteria:**
-- [ ] `scripts/check_minimum_version.pl --perl 5.008006` passes on all scripts.
-- [ ] All test files pass: `prove -I. t/*.t`.
-- [ ] `AGENTS.md` updated with the 16-module architecture.
-- [ ] AST and symbol graphs synchronized and verified with `verify_context.py`.
-**Verification:**
-- [ ] Strict Perl version check: `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl scripts/detect_system_info.pl src/*.pl`
-- [ ] Full test suite: `prove -I. t/*.t`
-- [ ] Context verification: `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
-**Dependencies:** Task 7
-**Files likely touched:**
-- `AGENTS.md`
-- `context/signatures.md`
-- `context/modules.md`
 **Estimated scope:** Medium (3 files)
 
 ---
 
+### Checkpoint: Foundation
+- [ ] All updated foundation source files pass syntax check (`perl -c`).
+- [ ] Zero Perl 5.8.6 compatibility violations.
+
+---
+
+### Phase 2: Domain Modules & Subsystems
+
+#### Task 3: Update Tools, System Info, and Dynamic Prompts (`src/tools.pl`, `src/system_info.pl`, `src/prompts.pl`)
+**Description:** Update tool execution parameters, custom system info file overrides, and curl TLS directives in system prompt rules to use `CODE_*` variables and instructions.
+
+**Acceptance criteria:**
+- [x] `src/tools.pl` checks `CODE_SHELL_TIMEOUT`, `CODE_SHELL_MAX_OUTPUT`, `CODE_FETCH_MAX_OUTPUT`, `CODE_CURL`, `CODE_CACERT` with `CLAUDE_*` fallback.
+- [x] `src/system_info.pl` checks `CODE_SYSTEM_INFO_FILE` with fallback to `CLAUDE_SYSTEM_INFO_FILE`.
+- [x] TLS prompt instruction in `src/system_info.pl` and `src/prompts.pl` outputs `"$CODE_CURL" --cacert "$CODE_CACERT"`.
+
+**Verification:**
+- [x] Syntax check: `perl -c src/tools.pl`, `perl -c src/system_info.pl`, `perl -c src/prompts.pl`
+- [x] Existing prompt tests pass: `prove -I. t/system_info_prompts.t`
+
+**Dependencies:** Task 1, Task 2
+
+**Files likely touched:**
+- `src/tools.pl`
+- `src/system_info.pl`
+- `src/prompts.pl`
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+#### Task 4: Modernize Providers and MCP Client (`src/providers.pl`, `src/mcp.pl`)
+**Description:** Modernize Gemini thinking variable to vendor-branded `GEMINI_THINKING` (with fallbacks) and update MCP server discovery and transport configuration to `CODE_*` variables.
+
+**Acceptance criteria:**
+- [x] `src/providers.pl` checks `GEMINI_THINKING`, then `CODE_GEMINI_THINKING`, then `CLAUDE_GEMINI_THINKING`.
+- [x] `src/mcp.pl` checks `CODE_MCP_CONFIG` and `CODE_MCP_SERVERS` with `CLAUDE_*` fallback.
+- [x] `src/mcp.pl` checks `CODE_CURL` and `CODE_CACERT` with `CLAUDE_*` fallback.
+
+**Verification:**
+- [x] Syntax check: `perl -c src/providers.pl`, `perl -c src/mcp.pl`
+- [x] MCP and provider tests pass: `prove -I. t/mcp.t t/thinking_visuals.t`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `src/providers.pl`
+- `src/mcp.pl`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+#### Task 5: Modernize Session Management, Menus, and REPL Entrypoint
+**Description:** Update session storage parameters, auto-compaction triggers, interactive raw menus, and the main REPL entrypoint to use `CODE_*` variables, while setting both modern and legacy variables upon model/session updates.
+
+**Acceptance criteria:**
+- [x] `src/session_store.pl` checks `CODE_SESSIONS_DIR` and `CODE_MAX_SESSIONS` with `CLAUDE_*` fallback.
+- [x] `src/session.pl` checks `CODE_COMPACT_MAX_LINES`, `CODE_COMPACT_MAX_BYTES`, `CODE_COMPACT_KEEP_TURNS`, `CODE_AUTO_COMPACT`, `CODE_COMPACT_THRESHOLD_CHARS`, `CODE_COMPACT_THRESHOLD_TURNS`, `CODE_SESSION_AUTO_TITLE` with `CLAUDE_*` fallback.
+- [x] When updating max tokens or model in `src/session.pl`, sets both `CODE_*` and `CLAUDE_*` in `%ENV`.
+- [x] `src/sessions_menu.pl` and `src/models_menu.pl` check `CODE_TEST_RAW` with `CLAUDE_TEST_RAW` fallback.
+- [x] `src/main.pl` checks `CODE_PROVIDER` and `CODE_MODEL` with fallback to `CLAUDE_*`, and sets `to_save{CODE_MODEL}`.
+
+**Verification:**
+- [x] Assemble artifact: `perl build.pl`
+- [x] Syntax check: `perl -c code-agent.pl`
+- [x] Session tests pass: `prove -I. t/session_*.t t/models_command.t`
+
+**Dependencies:** Tasks 1-4
+
+**Files likely touched:**
+- `src/session_store.pl`
+- `src/session.pl`
+- `src/sessions_menu.pl`
+- `src/models_menu.pl`
+- `src/main.pl`
+
+**Estimated scope:** Medium (5 files)
+
+---
+
+### Checkpoint: Domain Modules
+- [x] `perl build.pl` regenerates `code-agent.pl` without errors.
+- [x] `perl -c code-agent.pl` passes.
+
+---
+
+### Phase 3: Installers & Installation Scripts
+
+#### Task 6: Modernize Installation Scripts (`Install.command`, `modern-install.command`)
+**Description:** Update both installer scripts to write `export CODE_PROVIDER=...`, `export CODE_CURL=...`, and `export CODE_CACERT=...` into `~/.code-agent/env`, and resolve runtime provider/model defaults using `CODE_*` with fallback to `CLAUDE_*`.
+
+**Acceptance criteria:**
+- [x] `Install.command` exports `CODE_PROVIDER`, `CODE_CURL`, `CODE_CACERT`.
+- [x] `Install.command` checks `CODE_PROVIDER` / `CODE_MODEL` with `CLAUDE_*` fallback during installation verification.
+- [x] `modern-install.command` exports `CODE_PROVIDER`, `CODE_CURL`, `CODE_CACERT`.
+- [x] `modern-install.command` checks `CODE_PROVIDER` / `CODE_MODEL` with `CLAUDE_*` fallback.
+
+**Verification:**
+- [x] Shell script syntax validation: `bash -n Install.command && bash -n modern-install.command`
+- [x] Installer tests pass: `prove -I. t/installer_sysinfo.t t/env_config.t`
+
+**Dependencies:** Task 5
+
+**Files likely touched:**
+- `Install.command`
+- `modern-install.command`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+### Phase 4: Test Suite & Backward-Compatibility Verification
+
+#### Task 7: Update Test Suite & Add Dedicated Fallback Tests
+**Description:** Update test files to use and verify `CODE_*` variables, while adding explicit test assertions in `t/env_config.t` or dedicated test verifying that legacy `CLAUDE_*` variables continue to function as fallbacks.
+
+**Acceptance criteria:**
+- [x] Test harness mock setups use `CODE_CURL` and `CODE_CACERT`.
+- [x] Specific tests for `CODE_SHELL_MAX_OUTPUT`, `CODE_FETCH_MAX_OUTPUT`, `CODE_AUTO_MODE`, `CODE_MAX_RETRIES`, `CODE_RETRY_DELAY`, `CODE_AUTO_COMPACT`, `CODE_SESSIONS_DIR` updated and passing.
+- [x] Explicit fallback tests verify that if only `CLAUDE_<VAR>` is defined, the agent correctly reads and respects it.
+- [x] Explicit test verifies that `CODE_<VAR>` takes precedence when both `CODE_<VAR>` and `CLAUDE_<VAR>` are defined.
+- [x] All 44 test files pass.
+
+**Verification:**
+- [x] Run full test suite: `prove -I. t/*.t`
+
+**Dependencies:** Tasks 1-6
+
+**Files likely touched:**
+- `t/env_config.t`
+- `t/retry.t`
+- `t/auto_manual_commands.t`
+- `t/shell_timeout_truncation.t`
+- `t/tool_fetch_url.t`
+- `t/system_info_prompts.t`
+- Other `t/*.t` test files as needed
+
+**Estimated scope:** Medium (4-6 test files)
+
+---
+
+### Checkpoint: Test Suite
+- [x] `prove -I. t/*.t` reports 100% test success.
+
+---
+
+### Phase 5: Documentation & Context Synchronization
+
+#### Task 8: Update Documentation (`README.md`, `README.txt`, `AGENTS.md`)
+**Description:** Update documentation tables, code snippets, and environment variable lists to show `CODE_*` as the primary configuration variables, while noting legacy `CLAUDE_*` compatibility.
+
+**Acceptance criteria:**
+- [x] `README.md` environment variable table and examples updated to `CODE_*` (and `GEMINI_THINKING`).
+- [x] `README.txt` environment variable section updated to `CODE_*`.
+- [x] `AGENTS.md` instructions and variable catalog updated to `CODE_*`.
+
+**Verification:**
+- [x] Documentation tests pass: `t/retry.t` checks for documented variables.
+
+**Dependencies:** Task 7
+
+**Files likely touched:**
+- `README.md`
+- `README.txt`
+- `AGENTS.md`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+#### Task 9: Static Syntax Verification & Context Graph Synchronization
+**Description:** Run Perl 5.8.6 static syntax check across all Perl scripts and regenerate the codebase context and symbol graphs as required by AGENTS.md.
+
+**Acceptance criteria:**
+- [x] `scripts/check_minimum_version.pl --perl 5.008006` passes with zero errors on all files.
+- [x] `build.pl --check` confirms `code-agent.pl` is strictly in sync with `src/*.pl`.
+- [x] AST scanner, dependency graph, and symbol graph regenerated.
+- [x] `verify_context.py` passes without errors.
+
+**Verification:**
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
+
+**Dependencies:** Tasks 1-8
+
+**Files likely touched:**
+- `context/signatures.md`
+- `.context_cache/*`
+
+**Estimated scope:** Small (generated context artifacts)
+
+---
+
 ### Checkpoint: Complete
-- [ ] All acceptance criteria met across all 8 tasks.
-- [ ] Ready for review and execution.
+- [x] 100% test suite passing (`prove -I. t/*.t`).
+- [x] Clean build and sync verified (`perl build.pl --check`).
+- [x] Zero Perl 5.8.6 syntax incompatibilities.
+- [x] Context documentation verified.
 
 ---
 
 ## Risks and Mitigations
-
 | Risk | Impact | Mitigation |
-|---|---|---|
-| External tool (e.g. `sw_vers` or `sysctl`) missing or hangs on unknown UNIX | Med | Wrap all command invocations with shell redirects (`2>/dev/null`) and fallback to POSIX `uname` and pure Perl `$Config` values. |
-| Incompatible Perl constructs (e.g. `//`, `say`, state vars) | High | Mechanically enforce Perl 5.8.6 compatibility with `scripts/check_minimum_version.pl` in Task 8. |
-| Hardcoded tests expecting literal `<tiger_env>` in `$SYSTEM_PROMPT` | High | Retain `<tiger_env>` in default static `$SYSTEM_PROMPT`, inject dynamic `<system_environment>` only at runtime when `system.info` is loaded. |
-| Python detection taking too long if PATH contains slow NFS mounts | Low | Limit python detection to specific standard binary names in `/usr/bin`, `/usr/local/bin`, `/opt/local/bin`, `/sw/bin`, `~/bin` with quick version checks. |
+|------|--------|------------|
+| Existing user setups with `~/.code-agent/env` break | High | Read helpers check `CODE_*` first and fall back to `CLAUDE_*`. |
+| Sub-processes expecting `CLAUDE_CURL` in system prompts break | Medium | System prompts advertise `$CODE_CURL` while code ensures both are populated or supported in scripts. |
+| Test suite failures due to hardcoded `CLAUDE_*` in mock configurations | Medium | Systematically update tests and add fallback assertions. |
 
 ---
 
 ## Open Questions
-- None. Requirements and implementation details are fully resolved.
+- None. Requirements are clear: modernize generic `CLAUDE_*` variables to `CODE_*`, normalize `GEMINI_THINKING`, retain vendor-specific API credentials, and preserve fallback compatibility.

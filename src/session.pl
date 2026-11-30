@@ -31,6 +31,7 @@ sub set_max_tokens {
     my $tokens = parse_context_size($val);
     return undef unless defined $tokens;
     $MAX_TOKENS = $tokens;
+    $ENV{CODE_MAX_TOKENS}   = $tokens;
     $ENV{CLAUDE_MAX_TOKENS} = $tokens;
     return $MAX_TOKENS;
 }
@@ -244,6 +245,7 @@ sub handle_models_command {
     my $selected = select_model_interactive($models, $MODEL, $in_fh, $out_fh);
     if (defined $selected && $selected ne '') {
         $MODEL = $selected;
+        $ENV{CODE_MODEL}   = $selected;
         $ENV{CLAUDE_MODEL} = $selected;
         if (defined $PROVIDER && $PROVIDER eq 'gemini') {
             $API_URL = "https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent";
@@ -260,10 +262,14 @@ sub compact_tool_result_content {
     my ($content, %opts) = @_;
     return $content unless defined $content && length($content);
 
-    my $max_lines  = defined $opts{max_lines}  ? int($opts{max_lines})  : (defined $ENV{CLAUDE_COMPACT_MAX_LINES}  ? int($ENV{CLAUDE_COMPACT_MAX_LINES})  : 20);
+    my $env_lines  = (defined $ENV{CODE_COMPACT_MAX_LINES} && length $ENV{CODE_COMPACT_MAX_LINES})
+                   ? $ENV{CODE_COMPACT_MAX_LINES} : $ENV{CLAUDE_COMPACT_MAX_LINES};
+    my $max_lines  = defined $opts{max_lines}  ? int($opts{max_lines})  : (defined $env_lines  ? int($env_lines)  : 20);
     my $head_lines = defined $opts{head_lines} ? int($opts{head_lines}) : 8;
     my $tail_lines = defined $opts{tail_lines} ? int($opts{tail_lines}) : 8;
-    my $max_bytes  = defined $opts{max_bytes}  ? int($opts{max_bytes})  : (defined $ENV{CLAUDE_COMPACT_MAX_BYTES}  ? int($ENV{CLAUDE_COMPACT_MAX_BYTES})  : 2000);
+    my $env_bytes  = (defined $ENV{CODE_COMPACT_MAX_BYTES} && length $ENV{CODE_COMPACT_MAX_BYTES})
+                   ? $ENV{CODE_COMPACT_MAX_BYTES} : $ENV{CLAUDE_COMPACT_MAX_BYTES};
+    my $max_bytes  = defined $opts{max_bytes}  ? int($opts{max_bytes})  : (defined $env_bytes  ? int($env_bytes)  : 2000);
     my $head_bytes = defined $opts{head_bytes} ? int($opts{head_bytes}) : 500;
     my $tail_bytes = defined $opts{tail_bytes} ? int($opts{tail_bytes}) : 500;
 
@@ -388,8 +394,10 @@ sub compact_session_history {
     $session = $CURRENT_SESSION unless defined $session;
     return { compacted_count => 0, bytes_saved => 0 } unless defined $session && ref($session->{messages}) eq 'ARRAY';
 
+    my $env_keep_turns = (defined $ENV{CODE_COMPACT_KEEP_TURNS} && length $ENV{CODE_COMPACT_KEEP_TURNS})
+                       ? $ENV{CODE_COMPACT_KEEP_TURNS} : $ENV{CLAUDE_COMPACT_KEEP_TURNS};
     my $keep_turns = defined $opts{keep_turns} ? int($opts{keep_turns})
-        : (defined $ENV{CLAUDE_COMPACT_KEEP_TURNS} ? int($ENV{CLAUDE_COMPACT_KEEP_TURNS}) : 2);
+        : (defined $env_keep_turns ? int($env_keep_turns) : 2);
     $keep_turns = 0 if $keep_turns < 0;
 
     my $messages = $session->{messages};
@@ -449,13 +457,19 @@ sub auto_compact_session_if_needed {
     $session = $CURRENT_SESSION unless defined $session;
     return undef unless defined $session && ref($session->{messages}) eq 'ARRAY';
 
-    my $enabled = defined $ENV{CLAUDE_AUTO_COMPACT} ? ($ENV{CLAUDE_AUTO_COMPACT} =~ /^(?:0|false|no|off)$/i ? 0 : 1) : 1;
+    my $env_auto = (defined $ENV{CODE_AUTO_COMPACT} && length $ENV{CODE_AUTO_COMPACT})
+                 ? $ENV{CODE_AUTO_COMPACT} : $ENV{CLAUDE_AUTO_COMPACT};
+    my $enabled = defined $env_auto ? ($env_auto =~ /^(?:0|false|no|off)$/i ? 0 : 1) : 1;
     return undef unless $enabled;
 
+    my $env_tc = (defined $ENV{CODE_COMPACT_THRESHOLD_CHARS} && length $ENV{CODE_COMPACT_THRESHOLD_CHARS})
+               ? $ENV{CODE_COMPACT_THRESHOLD_CHARS} : $ENV{CLAUDE_COMPACT_THRESHOLD_CHARS};
     my $threshold_chars = defined $opts{threshold_chars} ? $opts{threshold_chars}
-        : (defined $ENV{CLAUDE_COMPACT_THRESHOLD_CHARS} ? int($ENV{CLAUDE_COMPACT_THRESHOLD_CHARS}) : 100000);
+        : (defined $env_tc ? int($env_tc) : 100000);
+    my $env_tt = (defined $ENV{CODE_COMPACT_THRESHOLD_TURNS} && length $ENV{CODE_COMPACT_THRESHOLD_TURNS})
+               ? $ENV{CODE_COMPACT_THRESHOLD_TURNS} : $ENV{CLAUDE_COMPACT_THRESHOLD_TURNS};
     my $threshold_turns = defined $opts{threshold_turns} ? $opts{threshold_turns}
-        : (defined $ENV{CLAUDE_COMPACT_THRESHOLD_TURNS} ? int($ENV{CLAUDE_COMPACT_THRESHOLD_TURNS}) : 10);
+        : (defined $env_tt ? int($env_tt) : 10);
 
     my $total_chars = estimate_session_chars($session);
     my $total_turns = count_user_turns($session);
@@ -586,10 +600,12 @@ sub generate_and_set_session_title {
         $first_prompt = _extract_first_user_prompt($session);
     }
 
-    # Check CLAUDE_SESSION_AUTO_TITLE environment variable
+    # Check CODE_SESSION_AUTO_TITLE / CLAUDE_SESSION_AUTO_TITLE environment variable
     my $auto_title_disabled = 0;
-    if (defined $ENV{CLAUDE_SESSION_AUTO_TITLE}) {
-        if ($ENV{CLAUDE_SESSION_AUTO_TITLE} eq '0' || $ENV{CLAUDE_SESSION_AUTO_TITLE} =~ /^(?:false|no|off)$/i) {
+    my $auto_title_env = (defined $ENV{CODE_SESSION_AUTO_TITLE} && length $ENV{CODE_SESSION_AUTO_TITLE})
+                       ? $ENV{CODE_SESSION_AUTO_TITLE} : $ENV{CLAUDE_SESSION_AUTO_TITLE};
+    if (defined $auto_title_env && length $auto_title_env) {
+        if ($auto_title_env eq '0' || $auto_title_env =~ /^(?:false|no|off)$/i) {
             $auto_title_disabled = 1;
         }
     }

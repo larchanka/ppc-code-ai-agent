@@ -9,6 +9,8 @@ use File::Spec;
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 
@@ -19,29 +21,56 @@ require "$root_dir/code-agent.pl";
 # Test group 1: get_sessions_dir & get_max_saved_sessions
 # ------------------------------------------------------------------
 {
-    # CLAUDE_SESSIONS_DIR override
     my $tmp = tempdir(CLEANUP => 1);
+
+    # Fallback to legacy CLAUDE_SESSIONS_DIR override
+    local $ENV{CODE_SESSIONS_DIR} = undef;
     local $ENV{CLAUDE_SESSIONS_DIR} = "$tmp/custom_sessions";
     is(get_sessions_dir(), "$tmp/custom_sessions", "get_sessions_dir honors CLAUDE_SESSIONS_DIR");
 
+    # Modern CODE_SESSIONS_DIR override
+    local $ENV{CODE_SESSIONS_DIR} = "$tmp/modern_sessions";
+    local $ENV{CLAUDE_SESSIONS_DIR} = undef;
+    is(get_sessions_dir(), "$tmp/modern_sessions", "get_sessions_dir honors CODE_SESSIONS_DIR");
+
+    # Precedence: CODE_SESSIONS_DIR overrides CLAUDE_SESSIONS_DIR
+    local $ENV{CODE_SESSIONS_DIR} = "$tmp/modern_sessions_prec";
+    local $ENV{CLAUDE_SESSIONS_DIR} = "$tmp/custom_sessions";
+    is(get_sessions_dir(), "$tmp/modern_sessions_prec", "CODE_SESSIONS_DIR overrides CLAUDE_SESSIONS_DIR");
+
     # Default location under HOME
+    delete $ENV{CODE_SESSIONS_DIR};
     delete $ENV{CLAUDE_SESSIONS_DIR};
     local $ENV{HOME} = $tmp;
     my $expected_default = File::Spec->catdir($tmp, '.code-agent', 'sessions');
     is(get_sessions_dir(), $expected_default, "get_sessions_dir defaults to ~/.code-agent/sessions");
 
     # Max saved sessions default
+    delete $ENV{CODE_MAX_SESSIONS};
     delete $ENV{CLAUDE_MAX_SESSIONS};
     is(get_max_saved_sessions(), 100, "get_max_saved_sessions defaults to 100");
 
-    # Max saved sessions override
+    # Max saved sessions override via legacy CLAUDE_MAX_SESSIONS
+    local $ENV{CODE_MAX_SESSIONS} = undef;
     local $ENV{CLAUDE_MAX_SESSIONS} = "25";
     is(get_max_saved_sessions(), 25, "get_max_saved_sessions honors CLAUDE_MAX_SESSIONS");
 
-    local $ENV{CLAUDE_MAX_SESSIONS} = "invalid";
+    # Max saved sessions override via modern CODE_MAX_SESSIONS
+    local $ENV{CODE_MAX_SESSIONS} = "45";
+    local $ENV{CLAUDE_MAX_SESSIONS} = undef;
+    is(get_max_saved_sessions(), 45, "get_max_saved_sessions honors CODE_MAX_SESSIONS");
+
+    # Precedence: CODE_MAX_SESSIONS overrides CLAUDE_MAX_SESSIONS
+    local $ENV{CODE_MAX_SESSIONS} = "60";
+    local $ENV{CLAUDE_MAX_SESSIONS} = "25";
+    is(get_max_saved_sessions(), 60, "CODE_MAX_SESSIONS overrides CLAUDE_MAX_SESSIONS");
+
+    local $ENV{CODE_MAX_SESSIONS} = "invalid";
+    local $ENV{CLAUDE_MAX_SESSIONS} = undef;
     is(get_max_saved_sessions(), 100, "get_max_saved_sessions falls back to 100 on non-numeric value");
 
-    local $ENV{CLAUDE_MAX_SESSIONS} = "0";
+    local $ENV{CODE_MAX_SESSIONS} = "0";
+    local $ENV{CLAUDE_MAX_SESSIONS} = undef;
     is(get_max_saved_sessions(), 100, "get_max_saved_sessions falls back to 100 on 0 value");
 }
 
@@ -101,6 +130,7 @@ require "$root_dir/code-agent.pl";
 # ------------------------------------------------------------------
 {
     my $tmp = tempdir(CLEANUP => 1);
+    local $ENV{CODE_SESSIONS_DIR} = $tmp;
     local $ENV{CLAUDE_SESSIONS_DIR} = $tmp;
 
     # 4a. Empty session is not saved
@@ -181,6 +211,7 @@ require "$root_dir/code-agent.pl";
 # ------------------------------------------------------------------
 {
     my $tmp = tempdir(CLEANUP => 1);
+    local $ENV{CODE_SESSIONS_DIR} = $tmp;
     local $ENV{CLAUDE_SESSIONS_DIR} = $tmp;
 
     my $s_alpha = {
@@ -250,7 +281,9 @@ require "$root_dir/code-agent.pl";
 # ------------------------------------------------------------------
 {
     my $tmp = tempdir(CLEANUP => 1);
+    local $ENV{CODE_SESSIONS_DIR} = $tmp;
     local $ENV{CLAUDE_SESSIONS_DIR} = $tmp;
+    local $ENV{CODE_MAX_SESSIONS} = "2";
     local $ENV{CLAUDE_MAX_SESSIONS} = "2";
 
     my $s1 = { id => "1128-0001", messages => [ { role => 'user', content => 'm1' } ] };
@@ -278,6 +311,7 @@ require "$root_dir/code-agent.pl";
 # ------------------------------------------------------------------
 {
     my $tmp = tempdir(CLEANUP => 1);
+    local $ENV{CODE_SESSIONS_DIR} = $tmp;
     local $ENV{CLAUDE_SESSIONS_DIR} = $tmp;
 
     my $s_foo = { id => "1128-a100", messages => [ { role => 'user', content => 'foo' } ] };

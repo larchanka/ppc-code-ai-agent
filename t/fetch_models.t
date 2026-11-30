@@ -6,8 +6,11 @@ use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CODE_RETRY_DELAY} = 0;
 $ENV{CLAUDE_RETRY_DELAY} = 0;
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
 $ENV{MOCK_CURL_REQ_CHECK} = "$root_dir/t/test_mock_curl_req.log";

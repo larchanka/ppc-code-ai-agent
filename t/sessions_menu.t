@@ -8,6 +8,8 @@ use File::Path qw(mkpath rmtree);
 use Cwd qw(abs_path getcwd);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 
@@ -20,6 +22,7 @@ our $CURRENT_SESSION;
 my $tmp_dir = File::Spec->catdir($root_dir, 't', 'tmp_sessions_menu_' . $$);
 rmtree($tmp_dir) if -d $tmp_dir;
 mkpath($tmp_dir, 0, 0700);
+$ENV{CODE_SESSIONS_DIR} = $tmp_dir;
 $ENV{CLAUDE_SESSIONS_DIR} = $tmp_dir;
 
 # Helper to create a pipe with given data written into it
@@ -253,6 +256,7 @@ subtest "Empty session list handling" => sub {
     my $empty_dir = File::Spec->catdir($root_dir, 't', 'tmp_empty_sessions_' . $$);
     rmtree($empty_dir) if -d $empty_dir;
     mkpath($empty_dir, 0, 0700);
+    local $ENV{CODE_SESSIONS_DIR} = $empty_dir;
     local $ENV{CLAUDE_SESSIONS_DIR} = $empty_dir;
 
     # /sessions in directory with no sessions
@@ -279,6 +283,7 @@ subtest "Empty session list handling" => sub {
 # ==================================================================
 subtest "handle_sessions_command switching" => sub {
     local $main::FORCE_RAW = 0;
+    local $ENV{CODE_SESSIONS_DIR} = $tmp_dir;
     local $ENV{CLAUDE_SESSIONS_DIR} = $tmp_dir;
 
     # Initialize current session to something else

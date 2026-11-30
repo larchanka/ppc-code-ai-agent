@@ -20,10 +20,15 @@ our $CACHED_SYSTEM_INFO;
     my $tmp = tempdir(CLEANUP => 1);
 
     # Custom override
-    local $ENV{CLAUDE_SYSTEM_INFO_FILE} = "$tmp/custom.info";
-    is(get_system_info_file(), "$tmp/custom.info", "Honors CLAUDE_SYSTEM_INFO_FILE");
+    local $ENV{CLAUDE_SYSTEM_INFO_FILE} = "$tmp/custom_legacy.info";
+    is(get_system_info_file(), "$tmp/custom_legacy.info", "Honors CLAUDE_SYSTEM_INFO_FILE");
+
+    local $ENV{CODE_SYSTEM_INFO_FILE} = "$tmp/custom_modern.info";
+    is(get_system_info_file(), "$tmp/custom_modern.info", "Honors CODE_SYSTEM_INFO_FILE");
+    is(get_system_info_file(), "$tmp/custom_modern.info", "CODE_SYSTEM_INFO_FILE takes precedence over CLAUDE_SYSTEM_INFO_FILE");
 
     # Default location under HOME
+    delete $ENV{CODE_SYSTEM_INFO_FILE};
     delete $ENV{CLAUDE_SYSTEM_INFO_FILE};
     local $ENV{HOME} = $tmp;
     my $expected = File::Spec->catfile($tmp, '.code-agent', 'system.info');

@@ -58,6 +58,8 @@ EOF
 close $mfh;
 chmod 0755, $mock_curl;
 
+$ENV{CODE_CURL} = $mock_curl;
+$ENV{CODE_CACERT} = $dummy_cacert;
 $ENV{CLAUDE_CURL} = $mock_curl;
 $ENV{CLAUDE_CACERT} = $dummy_cacert;
 $ENV{MOCK_CURL_LOG} = $mock_curl_log;
@@ -172,6 +174,7 @@ subtest 'Curl execution and arguments' => sub {
 
     # 4.3 Cacert omitted when not existing
     unlink $mock_curl_log if -f $mock_curl_log;
+    local $ENV{CODE_CACERT} = '';
     local $ENV{CLAUDE_CACERT} = '';
     local $CACERT = '';
     run_tool('fetch_url', { url => 'http://example.com/no-cert' });
@@ -243,11 +246,24 @@ subtest 'Response size truncation' => sub {
     like($res_limit, qr/\A[A]{30}\n\n\[Output truncated: exceeded 30 bytes limit/,
          "Honors limit_bytes alias");
 
-    # 8.3 Environment variable CLAUDE_FETCH_MAX_OUTPUT
+    # 8.3 Environment variables CODE_FETCH_MAX_OUTPUT & CLAUDE_FETCH_MAX_OUTPUT
+    local $ENV{CODE_FETCH_MAX_OUTPUT} = undef;
     local $ENV{CLAUDE_FETCH_MAX_OUTPUT} = 50;
     my $res_env = run_tool('fetch_url', { url => 'https://example.com/env' });
     like($res_env, qr/\A[A]{50}\n\n\[Output truncated: exceeded 50 bytes limit/,
          "Honors CLAUDE_FETCH_MAX_OUTPUT environment variable");
+
+    local $ENV{CODE_FETCH_MAX_OUTPUT} = 60;
+    local $ENV{CLAUDE_FETCH_MAX_OUTPUT} = undef;
+    my $res_code = run_tool('fetch_url', { url => 'https://example.com/env' });
+    like($res_code, qr/\A[A]{60}\n\n\[Output truncated: exceeded 60 bytes limit/,
+         "Honors CODE_FETCH_MAX_OUTPUT environment variable");
+
+    local $ENV{CODE_FETCH_MAX_OUTPUT} = 70;
+    local $ENV{CLAUDE_FETCH_MAX_OUTPUT} = 50;
+    my $res_prec = run_tool('fetch_url', { url => 'https://example.com/env' });
+    like($res_prec, qr/\A[A]{70}\n\n\[Output truncated: exceeded 70 bytes limit/,
+         "CODE_FETCH_MAX_OUTPUT overrides CLAUDE_FETCH_MAX_OUTPUT");
 };
 
 # ==================================================================

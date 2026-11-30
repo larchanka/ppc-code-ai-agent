@@ -8,6 +8,8 @@ use File::Spec;
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL}     = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT}   = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL}   = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 

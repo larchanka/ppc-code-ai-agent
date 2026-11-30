@@ -6,8 +6,11 @@ use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CODE_RETRY_DELAY} = 0;
 $ENV{CLAUDE_RETRY_DELAY} = 0;
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
 
@@ -151,7 +154,8 @@ $FORCE_RAW = 0;
     # Test 6a: Banner and /help output in interactive loop
     {
         my $cmd = qq{printf "/help\\nexit\\n" | } .
-                  qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CLAUDE_PROVIDER="anthropic" } .
+                  qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
                   qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                   qq{$perl $script 2>&1};
         my $output = `$cmd`;
@@ -167,7 +171,8 @@ $FORCE_RAW = 0;
         $ENV{MOCK_CURL_HTTP_CODE} = '200';
 
         my $cmd = qq{printf "/models\\nq\\nexit\\n" | } .
-                  qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CLAUDE_PROVIDER="anthropic" } .
+                  qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
                   qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                   qq{MOCK_CURL_RESPONSE='$ENV{MOCK_CURL_RESPONSE}' MOCK_CURL_HTTP_CODE='200' } .
                   qq{$perl $script 2>&1};

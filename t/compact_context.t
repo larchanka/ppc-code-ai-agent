@@ -1,11 +1,13 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
-use Test::More tests => 39;
+use Test::More;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 
@@ -217,9 +219,23 @@ require "$root_dir/code-agent.pl";
     ok(defined $res_over_turns, "auto_compact_session_if_needed triggers when over turn threshold");
     is($res_over_turns->{compacted_count}, 1, "auto_compact_session_if_needed compacted older tool result");
 
-    # auto_compact disabled when CLAUDE_AUTO_COMPACT=0
-    $ENV{CLAUDE_AUTO_COMPACT} = '0';
-    my $res_disabled = auto_compact_session_if_needed($sess, threshold_chars => 10, threshold_turns => 1);
-    is($res_disabled, undef, "auto_compact_session_if_needed returns undef when CLAUDE_AUTO_COMPACT=0");
-    delete $ENV{CLAUDE_AUTO_COMPACT};
+    # auto_compact disabled when CLAUDE_AUTO_COMPACT=0 (fallback)
+    local $ENV{CODE_AUTO_COMPACT} = undef;
+    local $ENV{CLAUDE_AUTO_COMPACT} = '0';
+    my $res_disabled_claude = auto_compact_session_if_needed($sess, threshold_chars => 10, threshold_turns => 1);
+    is($res_disabled_claude, undef, "auto_compact_session_if_needed returns undef when CLAUDE_AUTO_COMPACT=0");
+
+    # auto_compact disabled when CODE_AUTO_COMPACT=0
+    local $ENV{CODE_AUTO_COMPACT} = '0';
+    local $ENV{CLAUDE_AUTO_COMPACT} = undef;
+    my $res_disabled_code = auto_compact_session_if_needed($sess, threshold_chars => 10, threshold_turns => 1);
+    is($res_disabled_code, undef, "auto_compact_session_if_needed returns undef when CODE_AUTO_COMPACT=0");
+
+    # auto_compact enabled by CODE_AUTO_COMPACT=1 overriding CLAUDE_AUTO_COMPACT=0
+    local $ENV{CODE_AUTO_COMPACT} = '1';
+    local $ENV{CLAUDE_AUTO_COMPACT} = '0';
+    my $res_override = auto_compact_session_if_needed($sess, threshold_chars => 10, threshold_turns => 1);
+    ok(defined $res_override, "CODE_AUTO_COMPACT=1 overrides CLAUDE_AUTO_COMPACT=0");
 }
+
+done_testing();

@@ -7,6 +7,8 @@ use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl.log";
@@ -58,6 +60,7 @@ our ($PROVIDER, $MODEL, $API_KEY, $API_URL, $CURRENT_SESSION);
     delete $ENV{OPENAI_BASE_URL};
     delete $ENV{OPENAI_API_KEY};
     delete $ENV{CLAUDE_MODEL};
+    delete $ENV{CODE_MODEL};
 
     # Start on Anthropic provider
     $ENV{ANTHROPIC_API_KEY} = "sk-ant-test123456";
@@ -123,7 +126,8 @@ our ($PROVIDER, $MODEL, $API_KEY, $API_URL, $CURRENT_SESSION);
     close $efh;
 
     like($saved_content, qr/export OPENAI_BASE_URL=http:\/\/192\.168\.1\.100:8080\/v1/, "OPENAI_BASE_URL saved");
-    like($saved_content, qr/export CLAUDE_MODEL=my-qwen-model/, "CLAUDE_MODEL saved");
+    like($saved_content, qr/export CODE_MODEL=my-qwen-model/, "CODE_MODEL saved");
+    like($saved_content, qr/export CLAUDE_MODEL=my-qwen-model/, "CLAUDE_MODEL saved for backward compatibility");
     like($saved_content, qr/export OPENAI_API_KEY=secret-key/, "OPENAI_API_KEY saved");
 }
 
@@ -134,6 +138,7 @@ our ($PROVIDER, $MODEL, $API_KEY, $API_URL, $CURRENT_SESSION);
     delete $ENV{OPENAI_BASE_URL};
     delete $ENV{OPENAI_API_KEY};
     delete $ENV{CLAUDE_MODEL};
+    delete $ENV{CODE_MODEL};
 
     $ENV{ANTHROPIC_API_KEY} = "sk-ant-test123456";
     configure_provider('anthropic');
@@ -188,6 +193,7 @@ our ($PROVIDER, $MODEL, $API_KEY, $API_URL, $CURRENT_SESSION);
     delete $ENV{OPENAI_BASE_URL};
     delete $ENV{OPENAI_API_KEY};
     delete $ENV{CLAUDE_MODEL};
+    delete $ENV{CODE_MODEL};
 
     $ENV{ANTHROPIC_API_KEY} = "sk-ant-test123456";
     configure_provider('anthropic');
@@ -225,6 +231,7 @@ our ($PROVIDER, $MODEL, $API_KEY, $API_URL, $CURRENT_SESSION);
     $ENV{OPENAI_BASE_URL} = "http://10.0.0.5:8000/v1";
     $ENV{OPENAI_API_KEY} = "my-env-key";
     delete $ENV{CLAUDE_MODEL};
+    delete $ENV{CODE_MODEL};
 
     $ENV{ANTHROPIC_API_KEY} = "sk-ant-test123456";
     configure_provider('anthropic');

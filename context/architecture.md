@@ -80,10 +80,10 @@ graph TD
 ### 3. Network Transport Layer
 - **Location**: [`code-agent.pl`](../code-agent.pl) (Lines 272–344), [`curl`](../curl), [`cacert.pem`](../cacert.pem)
 - **Responsibilities**:
-  - Execution of `$CLAUDE_CURL` (`~/.code-agent/toolchain/bin/curl`, `/usr/local/code-toolchain/bin/curl`, or bundled `./curl`).
-  - Strict certificate verification using bundled Mozilla `cacert.pem`.
+  - Execution of `$CODE_CURL` / `$CLAUDE_CURL` (`~/.code-agent/toolchain/bin/curl`, `/usr/local/code-toolchain/bin/curl`, or bundled `./curl`).
+  - Strict certificate verification using bundled Mozilla `cacert.pem` (via `CODE_CACERT` / `CLAUDE_CACERT`).
   - Payload streaming and response capture via temporary files or pipes.
-  - Automatic retry mechanism (`call_api` wrapping `_call_api_once`) that retries failed or transient HTTP/JSON/provider API calls up to 3 times (`CLAUDE_MAX_RETRIES`, default `3`) with a 5-second interval (`CLAUDE_RETRY_DELAY`, default `5`).
+  - Automatic retry mechanism (`call_api` wrapping `_call_api_once`) that retries failed or transient HTTP/JSON/provider API calls up to 3 times (`CODE_MAX_RETRIES` / `CLAUDE_MAX_RETRIES`, default `3`) with a 5-second interval (`CODE_RETRY_DELAY` / `CLAUDE_RETRY_DELAY`, default `5`).
 
 ### 4. Autonomous Tool Execution & Safety Layer
 - **Location**: [`code-agent.pl`](../code-agent.pl), [`src/tools.pl`](../src/tools.pl)
@@ -94,8 +94,8 @@ graph TD
   - `list_dir`: Scans directory entries excluding `.` and `..`.
   - `grep`: Searches file contents using pure-Perl regular expressions with 1-based line numbers (`path:line:content`), optional glob/extension filtering (`glob`), case sensitivity toggle (`case_sensitive`), and configurable match limits (`max_matches`, default 50). Runs in-process with `File::Find`—zero shell fork overhead; available in both main agent and read-only `plan` subagents.
   - `glob`: Discovers files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
-  - `run_shell`: Executes shell commands with process group isolation, configurable timeouts (`CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway processes and out-of-memory errors on vintage Macs. Permission checked via `confirm_tool()`.
-  - `fetch_url`: Downloads web pages or API endpoints over TLS 1.2/1.3 using bundled `curl` and `cacert.pem`, with strict URL scheme validation (`http://`, `https://`), user confirmation via `confirm_tool()`, and 32KB output truncation cap (`CLAUDE_FETCH_MAX_OUTPUT`, `FETCH_MAX_OUTPUT`, or `max_bytes` param).
+  - `run_shell`: Executes shell commands with process group isolation, configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway processes and out-of-memory errors on vintage Macs. Permission checked via `confirm_tool()`.
+  - `fetch_url`: Downloads web pages or API endpoints over TLS 1.2/1.3 using bundled `curl` and `cacert.pem`, with strict URL scheme validation (`http://`, `https://`), user confirmation via `confirm_tool()`, and 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, `FETCH_MAX_OUTPUT`, or `max_bytes` param).
   - `invoke_subagent`: Delegates specialized tasks to an isolated sub-agent loop (up to 50 turns) with turn countdown tracking, supporting `plan` (strictly read-only `read_file`, `list_dir`, `grep`, and `glob`) and `build` (full implementation tools, including remote MCP tools).
   - Remote MCP Tools: Dispatched through `mcp_execute_tool()` when tool name matches remote registry, prompting `confirm_tool("Call remote MCP tool '$tool_name'?")` in manual mode and executing immediately in auto mode.
   - Prompt Injection Defense: `format_tool_result()` encloses outputs from untrusted-data tools (`read_file`, `list_dir`, `grep`, `glob`, `run_shell`, `fetch_url`, `invoke_subagent`, and all remote MCP tools) in `<untrusted_tool_output tool="$name">...</untrusted_tool_output>` fences after escaping closing tags.
@@ -108,8 +108,8 @@ graph TD
 - **Responsibilities**:
   - `$CURRENT_SESSION`: Package-level session state holding `id`, `title`, `title_attempted`, `cwd`, `created_at`, `updated_at`, `provider`, `model`, `messages` arrayref, and `stats`.
   - `generate_session_id()`: Generates short human-friendly session IDs (`MMDD-XXXX`, e.g. `1128-a1b2`) combining date prefix and random hex suffix, verifying uniqueness against disk.
-  - **Persistent Storage Subsystem (`src/session_store.pl`)**: Serializes sessions to `~/.code-agent/sessions/<id>.json` using atomic temporary file writes (`atomic_write_file`) with strict `0600` permissions. Maintains a fast metadata cache in `index.json`, automatically rebuilt via `rebuild_sessions_index()` if corrupt or missing. Automatically enforces retention limits (`CLAUDE_MAX_SESSIONS`, default `100`), pruning oldest sessions by `updated_at`. Resolves exact IDs and case-insensitive unique prefixes via `resolve_session_id()`.
-  - **Automatic Saving & Titling**: Saves session state automatically after each assistant turn and upon exit. Generates a concise (< 25 char) title via LLM (`generate_and_set_session_title`) after the first turn, falling back to sanitized user prompt if offline or disabled via `CLAUDE_SESSION_AUTO_TITLE=0`.
+  - **Persistent Storage Subsystem (`src/session_store.pl`)**: Serializes sessions to `~/.code-agent/sessions/<id>.json` using atomic temporary file writes (`atomic_write_file`) with strict `0600` permissions. Maintains a fast metadata cache in `index.json`, automatically rebuilt via `rebuild_sessions_index()` if corrupt or missing. Automatically enforces retention limits (`CODE_MAX_SESSIONS` / `CLAUDE_MAX_SESSIONS`, default `100`), pruning oldest sessions by `updated_at`. Resolves exact IDs and case-insensitive unique prefixes via `resolve_session_id()`.
+  - **Automatic Saving & Titling**: Saves session state automatically after each assistant turn and upon exit. Generates a concise (< 25 char) title via LLM (`generate_and_set_session_title`) after the first turn, falling back to sanitized user prompt if offline or disabled via `CODE_SESSION_AUTO_TITLE=0` (or `CLAUDE_SESSION_AUTO_TITLE=0`).
   - **Interactive Browser & Commands (`src/sessions_menu.pl`, `src/session.pl`)**:
     - `/sessions`: Interactive arrow-key / digit-jump menu browsing recent sessions for current directory (non-TTY fallback supported).
     - `/sessions all`: Browse recent sessions across all working directories.
@@ -124,14 +124,14 @@ graph TD
 - **Responsibilities**:
   - **Protocol Engine**: Pure Perl 5.8.6 JSON-RPC 2.0 message builder and parser (`mcp_build_request`, `mcp_build_notification`, `mcp_parse_response`). Normalizes tool definitions (`inputSchema` to `input_schema`) for seamless consumption by Anthropic, Gemini, and OpenAI request adapters.
   - **Secure HTTP Transport**: `mcp_http_post()` executes requests via `$CURL` and `$CACERT` using temporary curl config files (`-K`, permissions `0600`) to protect API keys and tokens from process inspection (`ps`). Tracks `mcp-session-id` headers and enforces a 20-second timeout.
-  - **Server Lifecycle & Dynamic Discovery**: Discovers servers from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables (`CLAUDE_MCP_CONFIG`, `CLAUDE_MCP_SERVERS`). Negotiates MCP handshake (`initialize` -> `notifications/initialized` -> `tools/list`), namespaces tools as `mcp__<server>__<name>` to avoid collisions, and registers them dynamically into global `@TOOLS`.
+  - **Server Lifecycle & Dynamic Discovery**: Discovers servers from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables (`CODE_MCP_CONFIG` / `CLAUDE_MCP_CONFIG`, `CODE_MCP_SERVERS` / `CLAUDE_MCP_SERVERS`). Negotiates MCP handshake (`initialize` -> `notifications/initialized` -> `tools/list`), namespaces tools as `mcp__<server>__<name>` to avoid collisions, and registers them dynamically into global `@TOOLS`.
   - **Runtime Management Command**: `handle_mcp_command()` provides the interactive `/mcp` slash command (`/mcp list`, `/mcp add <name> <url> [headers]`, `/mcp remove <name>`, `/mcp refresh`).
 
 ### 7. System Information & Dynamic Environment Prompt Layer
 - **Location**: [`code-agent.pl`](../code-agent.pl), [`src/system_info.pl`](../src/system_info.pl), [`src/prompts.pl`](../src/prompts.pl), [`scripts/detect_system_info.pl`](../scripts/detect_system_info.pl)
 - **Responsibilities**:
   - **Hardware & Software Detection**: Discovers OS (Darwin release, marketing name, build, or Linux distribution), Host machine, CPU architecture and core count, physical RAM, Bash version, Perl version, and installed Python runtimes.
-  - **Environment Profile Persistence**: Reads and writes structured key-value profiles at `~/.code-agent/system.info` (override via `CLAUDE_SYSTEM_INFO_FILE`) with atomic rename and `0644` permissions.
+  - **Environment Profile Persistence**: Reads and writes structured key-value profiles at `~/.code-agent/system.info` (override via `CODE_SYSTEM_INFO_FILE` / `CLAUDE_SYSTEM_INFO_FILE`) with atomic rename and `0644` permissions.
   - **ASCII Presentation**: Formats detected parameters into an 80-column box-drawing ASCII table for installer feedback and the interactive `/sysinfo` (alias `/system`) REPL command.
   - **Dynamic Prompt Synthesis**: Generates targeted XML `<system_environment>` rules customized to host OS, Bash capabilities, Python versions, and TLS curl syntax, dynamically injecting them into both primary agent and subagent prompts while maintaining fallback guarantees to default PowerPC Tiger `<tiger_env>` configurations.
 

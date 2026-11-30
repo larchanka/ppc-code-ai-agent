@@ -181,7 +181,8 @@ sub _can_show_startup_status {
     if (defined &_is_tty_active) {
         return _is_tty_active();
     }
-    return defined $ENV{CLAUDE_TEST_TTY} ? ($ENV{CLAUDE_TEST_TTY} ? 1 : 0) : (-t STDOUT ? 1 : 0);
+    my $test_tty = defined $ENV{CODE_TEST_TTY} ? $ENV{CODE_TEST_TTY} : $ENV{CLAUDE_TEST_TTY};
+    return defined $test_tty ? ($test_tty ? 1 : 0) : (-t STDOUT ? 1 : 0);
 }
 
 sub _format_startup_status_line {
@@ -261,7 +262,10 @@ sub format_subagent_finish {
 sub slow_print {
     my ($text) = @_;
     return unless defined $text && length $text;
-    my $delay = $ENV{CLAUDE_TYPE_DELAY};
+    my $raw_delay = (defined $ENV{CODE_TYPE_DELAY} && length $ENV{CODE_TYPE_DELAY})
+        ? $ENV{CODE_TYPE_DELAY}
+        : $ENV{CLAUDE_TYPE_DELAY};
+    my $delay = $raw_delay;
     $delay = 0 unless defined $delay && $delay ne '';
     $delay = 0 + $delay;
     if ($delay <= 0) {

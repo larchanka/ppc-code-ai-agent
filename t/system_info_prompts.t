@@ -37,7 +37,7 @@ require "$root_dir/src/prompts.pl";
     like($rules_undef, qr/^- Host:\s+localhost, Power Macintosh/m, "Fallback Host is localhost Power Macintosh");
     like($rules_undef, qr/^- Hardware:\s+ppc7450 \(PowerPC G4\), 1 core,\s+RAM:\s+512 MB/m, "Fallback Hardware has G4 and 512 MB RAM");
     like($rules_undef, qr/^- Shell:\s+Bash 2\.05b.*no `declare -A` or `\|\&`.*BSD userland/m, "Fallback Shell notes Bash 2.05b limitations and BSD userland");
-    like($rules_undef, qr/^- HTTPS:\s+Stock curl fails TLS; always use `"\$CLAUDE_CURL" --cacert "\$CLAUDE_CACERT" \.\.\.`\./m, "Fallback HTTPS specifies CLAUDE_CURL");
+    like($rules_undef, qr/^- HTTPS:\s+Stock curl fails TLS; always use `"\$CODE_CURL" --cacert "\$CODE_CACERT" \.\.\.`\./m, "Fallback HTTPS specifies CODE_CURL");
     like($rules_undef, qr/^- Toolchain:\s+Perl v5\.8\.6.*Python 2\.3\.5/m, "Fallback Toolchain lists Perl 5.8.6 and Python 2.3.5");
 
     my $rules_empty = format_system_environment_rules({});
@@ -65,7 +65,7 @@ require "$root_dir/src/prompts.pl";
     like($rules, qr/^- Host:\s+ibook-g4-van-ibook\.local, Power Macintosh/m, "Matches Leopard Host");
     like($rules, qr/^- Hardware:\s+ppc7450 \(PowerPC G4\), 1 core,\s+RAM:\s+768 MB \(805306368 bytes\)/m, "Matches Leopard Hardware");
     like($rules, qr/^- Shell:\s+Bash 3\.2\.17.*\(no `declare -A` or `\|\&`\), BSD userland \(`sed -i ''`, `find \.`, no `grep -P`\)\./m, "Tailors Bash 3.2 shell and BSD userland");
-    like($rules, qr/^- HTTPS:\s+Stock curl fails TLS; always use `"\$CLAUDE_CURL" --cacert "\$CLAUDE_CACERT" \.\.\.`\./m, "Identifies PowerPC Leopard curl TLS requirement");
+    like($rules, qr/^- HTTPS:\s+Stock curl fails TLS; always use `"\$CODE_CURL" --cacert "\$CODE_CACERT" \.\.\.`\./m, "Identifies PowerPC Leopard curl TLS requirement");
     like($rules, qr/^- Toolchain:\s+Perl v5\.8\.8 \(darwin-thread-multi-2level\), Python: 2\.5\.1 \(default python\), 2\.7\.18, 3\.10\.20 \(use `python3` for Python 3 scripts\)\./m, "Toolchain advises using python3 for Python 3 scripts");
 }
 

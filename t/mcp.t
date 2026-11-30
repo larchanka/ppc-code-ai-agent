@@ -9,6 +9,10 @@ use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
+$ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 my $mcp_src = File::Spec->catfile($root_dir, 'src', 'mcp.pl');
 
 # Test 1: src/mcp.pl exists and passes syntax check
@@ -444,6 +448,8 @@ sub read_test_file {
 
 # Test 15: mcp_http_post basic execution (POST, headers, payload, response)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl_mcp.log";
@@ -487,6 +493,8 @@ sub read_test_file {
 
 # Test 16: HTTPS URL includes cacert in curl config
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl_mcp.log";
@@ -510,6 +518,8 @@ sub read_test_file {
 
 # Test 17: Custom headers & secret protection (passed via curl config)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl_mcp.log";
@@ -536,6 +546,8 @@ sub read_test_file {
 
 # Test 18: mcp-session-id tracking (outgoing header and incoming response header)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl_mcp.log";
@@ -568,6 +580,8 @@ sub read_test_file {
 
 # Test 19: Non-200 HTTP responses (4xx / 5xx) handled gracefully without uncaught exceptions
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl_mcp.log";
@@ -604,6 +618,8 @@ sub read_test_file {
 
 # Test 20: Network failure / timeout (HTTP 000 / curl failure) handled gracefully
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '000';
@@ -624,6 +640,8 @@ sub read_test_file {
 
 # Test 21: Raw JSON string payload and list context returns
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -647,6 +665,8 @@ sub read_test_file {
 
 # Test 22: Server resolution (URL string, %MCP_SERVERS lookup, missing URL)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -678,6 +698,8 @@ sub read_test_file {
 
 # Test 23: Non-JSON 200 response handled cleanly (e.g. HTML / text)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -691,6 +713,8 @@ sub read_test_file {
 
 # Test 24: session_id extracted from JSON payload (result.sessionId) when headers lack it
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -708,6 +732,8 @@ sub read_test_file {
 
 # Test 25: Temp files cleanup verification
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -727,6 +753,8 @@ sub read_test_file {
 
 # Test 26: HTTP 200 response with JSON-RPC error object marked as _success = 0
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -747,6 +775,8 @@ sub read_test_file {
 
 # Test 27: HTTP 200 response with string error field does not crash strict refs
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -766,6 +796,8 @@ sub read_test_file {
 
 # Test 28: Non-hash JSON response (e.g. array) returns clean error without dying
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '200';
@@ -785,6 +817,8 @@ sub read_test_file {
 
 # Test 29: Unicode characters in request payload preserved without warnings
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_LOG} = "$root_dir/t/test_mock_curl_mcp.log";
@@ -811,6 +845,8 @@ sub read_test_file {
 
 # Test 30: mcp_connect_server full handshake & tool registration
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_30.txt";
@@ -858,6 +894,8 @@ sub read_test_file {
 
 # Test 31: mcp_connect_server pagination with nextCursor
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_31.txt";
@@ -891,6 +929,8 @@ sub read_test_file {
 
 # Test 32: Connection failure handling (network failure)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '000';
@@ -918,6 +958,8 @@ sub read_test_file {
 
 # Test 33: Handshake failure on initialize error (HTTP 500)
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{MOCK_CURL_HTTP_CODE} = '500';
@@ -972,6 +1014,8 @@ sub read_test_file {
 
 # Test 35: Reconnecting / refreshing a server cleans old tools and adds new
 {
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_35.txt";
@@ -1025,6 +1069,8 @@ sub read_test_file {
     %main::MCP_SERVERS = ();
     %main::MCP_TOOLS   = ();
 
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_36.txt";
@@ -1160,6 +1206,8 @@ sub read_test_file {
         }
     );
 
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_38.txt";
@@ -1260,6 +1308,8 @@ sub read_test_file {
 # Test 39: run_tool routes to MCP tool and falls back for unknown tools
 {
     local $main::AUTO_MODE = 1;
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_39.txt";
@@ -1283,6 +1333,8 @@ sub read_test_file {
 # Test 40: %UNTRUSTED_OUTPUT_TOOLS registration and format_tool_result fencing
 {
     # Check registration of MCP tools in %UNTRUSTED_OUTPUT_TOOLS
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_40.txt";
@@ -1405,6 +1457,8 @@ sub read_test_file {
     local $ENV{HOME} = $tmp_dir;
     local $ENV{CLAUDE_MCP_CONFIG} = undef;
     local $ENV{CLAUDE_MCP_SERVERS} = undef;
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_45.txt";
@@ -1441,6 +1495,8 @@ sub read_test_file {
     local $ENV{HOME} = $tmp_dir;
     local $ENV{CLAUDE_MCP_CONFIG} = undef;
     local $ENV{CLAUDE_MCP_SERVERS} = undef;
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_46.txt";
@@ -1527,6 +1583,8 @@ sub read_test_file {
     local $ENV{HOME} = $tmp_dir;
     local $ENV{CLAUDE_MCP_CONFIG} = undef;
     local $ENV{CLAUDE_MCP_SERVERS} = undef;
+    local $ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+    local $ENV{CODE_CACERT} = "$root_dir/cacert.pem";
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
     my $cnt_file = "$root_dir/t/test_count_48.txt";
