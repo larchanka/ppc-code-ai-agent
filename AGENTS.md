@@ -5,9 +5,9 @@ Welcome to `ppc-code-ai-agent`. This file provides essential guidelines, archite
 ---
 
 ## 1. Project Overview
-- **Repository Purpose**: Self-contained terminal AI agent designed for vintage PowerPC Macs running Mac OS X 10.4 (Tiger). It enables interactive chat and agentic tool usage (reading/writing files, executing shell commands) via Anthropic Claude, Google Gemini, or local OpenAI-compatible endpoints with zero CPAN dependencies.
+- **Repository Purpose**: Lightweight (~9–15 MB RAM), portable, environment-aware terminal AI coding agent built in pure Perl 5.8.6 with zero CPAN dependencies. Enables interactive chat, host environment detection/adaptation (`system.info`, `<system_environment>`, `/sysinfo`), and autonomous tool usage (reading/writing files, executing shell commands, sub-agents, and remote MCP) via Anthropic Claude, Google Gemini, or local OpenAI-compatible endpoints.
 - **Core Languages & Frameworks**: Perl 5.8.6 (pure Perl standard library only, no external modules), Bash / POSIX shell.
-- **Primary Runtime / Environment**: Mac OS X 10.4 Tiger (PowerPC G3/G4/G5), Perl >= 5.8.6, bundled TLS 1.2/1.3 `curl` binary with OpenSSL 1.0.2u.
+- **Target Platforms & Compatibility Floor**: Constrained and legacy Unix systems — vintage PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard, flagship proof point), minimal and legacy Linux distributions (Alpine Linux, antiX, Tiny Core, Debian Minimal, Puppy Linux, Raspberry Pi), and modern macOS/Linux. Mac OS X 10.4 Tiger (Perl 5.8.6) is enforced as the strict compatibility floor; uses system `curl` on modern macOS/Linux and a bundled TLS 1.2/1.3 PowerPC `curl` binary (OpenSSL 1.0.2u) with `cacert.pem` on Tiger/Leopard.
 
 ---
 

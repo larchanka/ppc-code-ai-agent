@@ -24,18 +24,20 @@ This document outlines the coding standards, environment invariants, and archite
 
 ---
 
-## 2. Platform Invariants (Mac OS X 10.4 Tiger)
+## 2. Platform Invariants (Constrained & Legacy Unix; Mac OS X 10.4 Tiger Floor)
+
+These invariants keep the agent portable, lightweight (~9–15 MB RAM), and responsive across constrained and legacy Unix systems (vintage PowerPC Macs, minimal/legacy Linux on low-RAM hardware, and modern macOS/Linux), with Mac OS X 10.4 Tiger (Perl 5.8.6) enforced as the strict compatibility floor.
 
 ### Zero CPAN Dependencies
-All parsing, network orchestration, and terminal control must remain self-contained. Never add dependencies requiring `CPAN` or external compilation tools (e.g. do not add `JSON::XS`, `LWP::UserAgent`, or `Term::ReadLine`).
+All parsing, network orchestration, and terminal control must remain self-contained so the agent stays minimal in footprint and runs out of the box on constrained systems without build toolchains. Never add dependencies requiring `CPAN` or external compilation tools (e.g. do not add `JSON::XS`, `LWP::UserAgent`, or `Term::ReadLine`).
 
 ### Safe Multibyte STDIN Processing
 In Perl 5.8.6, applying the `:encoding(UTF-8)` layer directly to interactive STDIN can split multibyte characters across incremental read buffer boundaries, triggering `utf8 does not map to Unicode` errors.
 - **Rule**: Keep STDIN as raw bytes during interactive reads.
 - **Rule**: Explicitly decode full lines or validated multibyte slices using `Encode::decode('UTF-8', $bytes, FB_DEFAULT)`.
 
-### Vintage Display Performance
-Redrawing full lines on every keystroke causes noticeable screen flicker on 800MHz–1.5GHz G4 processors.
+### Low-CPU & Vintage Display Performance
+Redrawing full lines on every keystroke causes noticeable screen flicker and CPU overhead on low-CPU hardware (such as 800MHz–1.5GHz PowerPC G4 processors, older x86/ARM boards, and slow TTYs).
 - **Rule**: Maintain the fast-path single-character print optimization in `read_line_interactive` for end-of-line character appending.
 - **Rule**: Only invoke full line redraws on cursor repositioning, line wrap, deletion, or history scrolling.
 

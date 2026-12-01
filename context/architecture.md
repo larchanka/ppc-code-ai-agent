@@ -2,7 +2,9 @@
 
 ## High-Level Overview
 
-`ppc-code-ai-agent` is an interactive CLI coding agent designed to run natively on vintage PowerPC Macs (Mac OS X 10.4 Tiger, Perl 5.8.6). Because Tiger lacks modern TLS 1.2/1.3 ciphers in its native OpenSSL and curl, and does not have modern CPAN toolchains or Python 3, this system operates with zero CPAN dependencies, embeds a custom JSON engine, uses a bundled static `curl` with modern TLS capabilities, and exposes autonomous tool use with explicit user confirmation.
+`ppc-code-ai-agent` is a lightweight (~9–15 MB RAM), portable, environment-aware CLI coding agent designed to run across constrained and legacy Unix systems — including vintage PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard), minimal and legacy Linux distributions (Alpine Linux, antiX, Tiny Core, Debian Minimal, Puppy Linux, Raspberry Pi), and modern macOS/Linux. Rather than relying on heavy Node.js, Electron, or Python runtimes, the local agent loop, file/shell tooling, and sub-agent orchestration operate in a single zero-CPAN pure-Perl script while LLM inference runs remotely (Anthropic Claude, Google Gemini, or a LAN OpenAI-compatible server). Through [`src/system_info.pl`](../src/system_info.pl), the agent detects host OS, machine model, CPU, RAM, shell (Bash), and Perl/Python capabilities (`~/.code-agent/system.info`, `/sysinfo`) and dynamically synthesizes `<system_environment>` prompt rules (including TLS/`curl` usage) so generated commands and code match the target machine.
+
+Mac OS X 10.4 Tiger (Perl 5.8.6) serves as the strict compatibility floor for the entire codebase: because Tiger lacks modern TLS 1.2/1.3 ciphers in its native OpenSSL/`curl` and has no modern CPAN toolchain or Python 3, maintaining zero CPAN dependencies, an embedded pure-Perl JSON engine (`MiniJSON`), and a bundled static PowerPC `curl` + `cacert.pem` (while using system `curl` on modern macOS and Linux) guarantees portability down to the most constrained environments while exposing autonomous tool use with explicit user confirmation.
 
 ```mermaid
 graph TD

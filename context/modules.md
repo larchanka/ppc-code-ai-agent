@@ -7,7 +7,7 @@ This document details the modules, script architectures, subroutines, and system
 ## 1. Module: `code-agent.pl`
 
 ### Overview
-The primary executable for the PowerPC AI agent. It is a single, self-contained Perl script designed to run on Perl 5.8.6 under Mac OS X 10.4 Tiger without any CPAN dependencies.
+The primary executable for `ppc-code-ai-agent`. It is a lightweight (~9–15 MB RAM), portable, environment-aware single-file Perl 5.8.6 agent with zero CPAN dependencies, targeting constrained and legacy Unix systems (vintage PowerPC Macs on OS X 10.4 Tiger / 10.5 Leopard, minimal & legacy Linux, and modern macOS/Linux) with Mac OS X 10.4 Tiger as the strict compatibility floor.
 
 ### Packages & Namespaces
 
