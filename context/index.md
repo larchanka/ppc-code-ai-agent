@@ -16,4 +16,4 @@ This directory provides structured technical documentation about the system arch
 - **Source Modules**: 16 modules in [`src/`](../src/)
 - **Installers**: [`Install.command`](../Install.command) (PowerPC Tiger), [`modern-install.command`](../modern-install.command) (Modern macOS & Linux)
 - **Primary Languages**: Perl 5.8.6, Bash / POSIX Shell
-- **Target Platform**: Apple Mac OS X 10.4 Tiger (PowerPC G3 / G4 / G5)
+- **Target Platform**: Portable Unix / constrained hardware — PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard), minimal & legacy Linux (Alpine, Debian Minimal, Raspberry Pi, etc.), and modern macOS/Linux (Perl 5.8.6 baseline, ~9–15 MB RAM)

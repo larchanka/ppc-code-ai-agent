@@ -1,27 +1,23 @@
-# Task Checklist: Refactor `env_lookup()` Helper in `src/header.pl` (Issue #44)
+# Implementation Todo: Reposition Code Agent (Issue #50)
 
-## Phase 1: Foundation
-- [x] **Task 1**: Add pure Perl 5.8.6 `sub env_lookup` (multi-key, no prototype) in `src/header.pl`, refactor all 12 env fallback sites in `src/header.pl`, and add unit tests for `env_lookup()` in `t/header_config.t`
-  - Verify: `perl build.pl && perl -c code-agent.pl && prove -I. t/header_config.t t/retry.t t/ctx_command.t t/auto_manual_commands.t`
+## Phase 1: READMEs
+- [x] **Task 1**: Reposition `README.md` and `README.txt` to *Lightweight, Portable, Environment-Aware AI Coding Agent* (*"Modern AI. Vintage Hardware. Minimal Footprint."*), adding ~9–15 MB RAM footprint, environment-awareness overview, PowerPC G4 Leopard game showcase, minimal Linux & 3-tier RAM matrix, and fixing stale counts (`44` tests, `16` modules, `/sysinfo`).
+- [x] **Checkpoint — READMEs**: Verify voice consistency, valid Markdown tables/Mermaid diagrams, 80-col `README.txt` readability, and `verify_context.py`.
 
-### Checkpoint: Foundation
-- [x] `env_lookup()` unit tests and header config suites pass; build is clean
+## Phase 2: In-Repo Technical Docs
+- [x] **Task 2**: Surgically update positioning & target-platform framing in `AGENTS.md`, `context/index.md`, and `context/architecture.md` (preserving all rules, commands, and diagrams).
+- [x] **Task 3**: Surgically update positioning & platform-baseline framing in `context/modules.md`, `context/conventions.md`, and `context/dependencies.md`.
+- [x] **Checkpoint — In-Repo Docs**: Run `verify_context.py`, `perl build.pl --check`, and `prove -I. t/*.t`.
 
-## Phase 2: Migrate Subsystem Modules
-- [x] **Task 2**: Refactor low-level runtime modules (`src/transport.pl`, `src/terminal.pl`, `src/ui.pl` — 6 sites) to use `env_lookup(...)`
-  - Verify: `perl build.pl && prove -I. t/low_level_runtime_config.t t/call_api.t t/startup_status.t t/thinking_visuals.t`
-- [x] **Task 3**: Refactor tools, providers, and MCP client (`src/tools.pl`, `src/providers.pl`, `src/mcp.pl` — 10 sites, preserving `CODE_CACERT=''` `exists` semantics in `_tool_fetch_url`) to use `env_lookup(...)`
-  - Verify: `perl -c src/mcp.pl && perl build.pl && prove -I. t/tools_and_prompts_config.t t/providers_and_mcp_config.t t/tool_fetch_url.t t/shell_timeout_truncation.t t/mcp.t`
-- [x] **Task 4**: Refactor session, menu, and main entrypoint modules (`src/session_store.pl`, `src/session.pl`, `src/models_menu.pl`, `src/sessions_menu.pl`, `src/main.pl` — 13 sites) to use `env_lookup(...)`
-  - Verify: `perl -c src/session_store.pl && perl build.pl && prove -I. t/session_and_repl_config.t t/session_store.t t/compact_context.t t/session_title.t t/sessions_menu.t t/select_model_interactive.t t/openai_switch.t`
+## Phase 3: Promo Page
+- [x] **Task 4**: Reposition and refresh `promo/index.html` (title, meta, hero, `~9–15 MB` stats band, philosophy/comparison cards, features grid, PowerPC G4 game showcase, `CODE_*` provider tabs, Quick Start & platform/RAM-tier compatibility table, CTA, footer).
+- [x] **Checkpoint — Promo Page**: Verify inline JS syntax (`node --check`), zero stale `CLAUDE_PROVIDER`/`CLAUDE_MODEL` references, and valid HTML structure.
 
-### Checkpoint: All Modules Refactored
-- [x] Zero remaining repetitive `CODE_*`/`CLAUDE_*` fallback blocks in the 12 refactored `src/*.pl` modules
-- [x] Standalone `src/system_info.pl` remains intact (`perl scripts/detect_system_info.pl --plain` and `prove -I. t/system_info.t t/system_info_prompts.t` pass)
+## Phase 4: GitHub Wiki (`https://github.com/larchanka/ppc-code-ai-agent.wiki.git`)
+- [x] **Task 5**: Clone wiki to `/tmp/ppc-code-ai-agent.wiki` (never inside main repo) and update core pages (`Home.md`, `_Sidebar.md`, `_Footer.md`, `Installation-Guide.md`, `Architecture-&-Internals.md`).
+- [x] **Task 6**: Author new `Platforms-&-Benchmarks.md` wiki page covering PowerPC G4 Leopard showcase, minimal Linux distros (Alpine, antiX, Tiny Core, Debian Minimal, Puppy, OpenWrt, Raspberry Pi), 3 RAM tiers (2 GB / 512 MB / 128–256 MB), and 8-point honest benchmark checklist.
+- [x] **Task 7**: Align positioning and fix stale drift in user-facing wiki guides (`User-Guide.md`, `Model-Providers.md`, `Session-Management.md`, `Configuration-&-Environment.md`).
+- [x] **Task 8**: Align positioning and fix stale drift in reference wiki guides (`Tools-Reference.md`, `Model-Context-Protocol.md`, `Skills-&-Custom-Instructions.md`, `Developer-Guide.md`), verify all internal wiki links, and commit cleanly in `/tmp/ppc-code-ai-agent.wiki`.
 
-## Phase 3: Build, Compatibility, Context Sync & Full Verification
-- [x] **Task 5**: Rebuild `code-agent.pl`, verify `build.pl --check` and Perl 5.8.6 minimum version compliance, update `context/modules.md`, refresh AST/dependency/symbol graphs + `context/signatures.md`, run `verify_context.py`, and run full test suite (`prove -I. t/*.t`)
-  - Verify: `perl build.pl && perl build.pl --check && perl -c code-agent.pl && perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl && prove -I. t/*.t`
-
-### Checkpoint: Complete
-- [x] All acceptance criteria met and full suite green; ready for review
+## Final Verification & Publish Handoff
+- [x] **Checkpoint — Complete**: Cross-surface positioning audit across all 4 surfaces, verify `verify_context.py`, `perl build.pl --check`, `prove -I. t/*.t`, confirm no `wiki/` dir in main repo, review both main repo diff and `/tmp/ppc-code-ai-agent.wiki` commit, then push wiki commit & open PR on main repo during publishing.

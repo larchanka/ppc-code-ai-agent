@@ -5,18 +5,20 @@
 █·█·█  CodeAgent
  ▀ ▀   AI everywhere
   </pre>
-  <b>Code AI Agent for Vintage PowerPC Macs (Mac OS X 10.4 Tiger)</b>
+  <b>Lightweight, Portable, Environment-Aware AI Coding Agent</b>
   <br>
-  <i>Autonomous terminal coding agent powered by Claude, Gemini, and Local LLMs for your vintage iBook, PowerBook, iMac, and Power Mac.</i>
+  <i>Lightweight. Portable. Environment-aware. — Modern AI. Vintage Hardware. Minimal Footprint.</i>
+  <br>
+  <sub>A modern AI coding agent that doesn't need a modern computer.</sub>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-PowerPC%20G3%20%7C%20G4%20%7C%20G5-orange.svg" alt="Platform PowerPC">
-  <img src="https://img.shields.io/badge/OS-Mac%20OS%20X%2010.4%20Tiger-blue.svg" alt="OS X Tiger">
-  <img src="https://img.shields.io/badge/Language-Perl%205.8.6%20(Pure)-brightgreen.svg" alt="Perl 5.8.6">
-  <img src="https://img.shields.io/badge/Dependencies-Zero%20CPAN-purple.svg" alt="Zero Dependencies">
+  <img src="https://img.shields.io/badge/Footprint-~9--15%20MB%20RAM-brightgreen.svg" alt="Footprint ~9-15 MB RAM">
+  <img src="https://img.shields.io/badge/Platform-PowerPC%20%7C%20Minimal%20Linux%20%7C%20macOS-orange.svg" alt="Portable Platforms">
+  <img src="https://img.shields.io/badge/Language-Perl%205.8.6%20(Pure)-blue.svg" alt="Perl 5.8.6">
+  <img src="https://img.shields.io/badge/Dependencies-Zero%20CPAN-purple.svg" alt="Zero CPAN Dependencies">
   <img src="https://img.shields.io/badge/Network-TLS%201.2%20%7C%201.3-red.svg" alt="TLS 1.2 / 1.3">
-  <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="License">
+  <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="MIT License">
 </p>
 
 ```text
@@ -42,55 +44,65 @@ by `build.pl` into a standalone, zero-dependency distribution agent.
 
 ## 📖 Overview
 
-**Code Agent** is a self-contained, interactive terminal AI agent created specifically for vintage PowerPC Macintosh computers running **Mac OS X 10.4 Tiger**.
+**Code Agent** is a **lightweight, portable, environment-aware AI coding agent** — *"a modern AI coding agent that doesn't need a modern computer."* Built in 100% pure **Perl 5.8.6** with **zero CPAN dependencies**, it runs inside a **~9–15 MB RAM** process across constrained and legacy Unix systems: from vintage **PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard)** to **minimal and legacy Linux distributions** (Alpine Linux, antiX, Tiny Core, Debian Minimal, Puppy Linux, Raspberry Pi) as well as **modern macOS and Linux**.
 
-Vintage Macs are wonderful pieces of industrial design and distraction-free computing, but browsing the modern web and interfacing with cloud services is notoriously difficult. Mac OS X 10.4's bundled OpenSSL and `curl` only support SSLv3 and TLS 1.0, making it impossible to connect to modern HTTPS APIs. Furthermore, running modern language toolchains (Python 3, Node.js, Rust, or modern Perl) on Tiger requires hours of complex compilation or broken package managers.
+Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js, Electron, or Python runtimes — and generate code blindly assuming modern bash, GNU utilities, and Python 3. **Code Agent takes a different path:** instead of competing on feature sprawl, it differentiates on **minimal footprint**, **cross-architecture portability**, and **host environment awareness**.
 
-**Code Agent solves this completely:**
-- **Zero CPAN Dependencies**: 100% pure Perl standard library that runs out of the box on stock **Perl 5.8.6** in OS X 10.4.
+> **Flagship Proof Point — Built on a PowerPC G4**: Code Agent isn't a toy demo. On a real **PowerPC G4 running Mac OS X Leopard**, Code Agent orchestrated autonomous sub-agents to design, implement, and debug an entire playable game end-to-end.
+
+**Honest Resource Model**: LLM inference runs remotely — via **Anthropic Claude**, **Google Gemini**, or a LAN OpenAI-compatible server (**Ollama**, `llama.cpp`, LocalAI) — while the local agent loop, file I/O, Git/shell tooling, and sub-agent orchestration stay inside a **~9–15 MB Perl process**. (Child processes spawned by `run_shell` and external/remote MCP servers use memory independently of the main agent process.)
+
+**What makes Code Agent run anywhere:**
+- **Minimal Footprint (~9–15 MB RAM) & Zero CPAN Dependencies**: 100% pure Perl standard library targeting **Perl 5.8.6** (stock Mac OS X 10.4 Tiger) as its strict compatibility floor — no Node.js, Python 3, Rust, compilers, or package managers required.
+- **Environment-Aware Code Generation (`system.info` / `/sysinfo`)**: Automatically detects the host OS, CPU, RAM, shell version (Bash vs older Bash 2.05b, BSD vs GNU userland), HTTPS `curl` capabilities, and installed Perl/Python runtimes. It persists the profile to `~/.code-agent/system.info`, injects dynamic `<system_environment>` rules into the system prompt, and displays the summary via `/sysinfo` — so generated scripts and commands actually run on the target machine.
 - **Embedded `MiniJSON` Engine**: Built-in recursive-descent JSON parser and encoder with UTF-16 surrogate pair decoding (`\uD800..\uDBFF\uDC00..\uDFFF`), CRLF line endings, and JSON edge-case hardening without external CPAN modules.
-- **Bundled Modern TLS `curl`**: Includes a prebuilt, statically-linked PowerPC `curl` binary with OpenSSL 1.0.2u supporting **TLS 1.2 & TLS 1.3**, alongside a current Mozilla `cacert.pem` root certificate bundle.
-- **Multi-Provider AI**: Connects to **Anthropic Claude**, **Google Gemini** (with a free tier requiring no credit card), or **Local OpenAI-compatible models** (Ollama, llama.cpp, LocalAI running on your home LAN) with interactive runtime switching (`/openai`, `/local`), endpoint normalization, and persistent config in `~/.code-agent/env`.
-- **Context & Token Budgeting**: Bounded context management with automatic and manual `/compact` tool output compaction, preserving strict `tool_use`/`tool_result` ID pairs while keeping pure-Perl JSON processing lightning-fast on vintage PowerPC CPUs.
-- **Automated Perl 5.8.6 CI Enforcement**: Continuous integration enforcing strict Perl 5.8.6 syntax compatibility across every commit using `scripts/check_minimum_version.pl` and GitHub Actions.
-- **Agentic Tool Execution**: Autonomously inspects directories, reads files, writes code, and executes shell commands directly on your Mac.
+- **Modern TLS Everywhere**: Uses system `curl` on modern macOS and Linux, and bundles a prebuilt, statically-linked PowerPC `curl` binary (OpenSSL 1.0.2u, **TLS 1.2 & TLS 1.3**) plus a current Mozilla `cacert.pem` bundle so vintage Tiger/Leopard Macs connect cleanly to modern HTTPS APIs.
+- **Multi-Provider AI**: Connects to **Anthropic Claude**, **Google Gemini** (with a free tier requiring no credit card), or **Local OpenAI-compatible models** (Ollama, `llama.cpp`, LocalAI on your LAN) with interactive runtime switching (`/claude`, `/gemini`, `/openai`, `/local`), endpoint normalization, and persistent config in `~/.code-agent/env`.
+- **Context & Token Budgeting**: Bounded context management with automatic and manual `/compact` tool output compaction, preserving strict `tool_use`/`tool_result` ID pairs while keeping pure-Perl JSON processing fast on constrained CPUs.
+- **Automated Perl 5.8.6 CI Enforcement**: Continuous integration enforces strict Perl 5.8.6 syntax compatibility across every commit using `scripts/check_minimum_version.pl` and GitHub Actions.
+- **Agentic Tool Execution & Remote MCP**: Autonomously inspects directories, searches files in-process (`grep`/`glob`), reads and edits code, runs shell commands with timeout/memory caps, fetches URLs, and connects to remote Model Context Protocol (MCP) servers.
 - **Custom Instructions & Skills Discovery**: Automatically loads global (`~/.agents/AGENTS.md`) and project (`./AGENTS.md`) instructions, plus indexes global (`~/.agents/skills/<name>/SKILL.md`) and project (`./.agents/skills/<name>/SKILL.md`) skills via bounded 4 KB frontmatter scanning for lazy on-demand loading via `read_file`.
 - **Autonomous Sub-Agents**: Delegates complex tasks to specialized sub-agents with isolated conversation contexts (`plan` for read-only exploration and `build` for implementation), preserving context tokens and displaying progress in an indented tree view.
 - **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY`, with backward-compatible fallback to `CLAUDE_*`).
-- **Safety Modes**: Switch between **Manual Mode** (`/manual`, requiring user confirmation for disk writes and commands) and **Autonomous Mode** (`/auto`, executing tools automatically).
-- **Session Management**: Start a fresh conversation at any time with `/new` to reset context history without restarting the agent or re-authenticating.
-- **Retro Vintage Terminal UX**: Built-in VT100 line editor with history navigation, arrow keys, and a nostalgic typewriter typing effect (`slow_print`).
+- **Safety Modes & Persistent Sessions**: Switch between **Manual Mode** (`/manual`, requiring confirmation for disk writes, shell commands, and remote MCP calls) and **Autonomous Mode** (`/auto`), with automatic session saving, LLM auto-titling, `/sessions` switcher, and `/new` resets.
+- **80-Column Terminal UX**: Built-in VT100 line editor with history navigation, arrow keys, terminal-aware Markdown rendering, and an optional typewriter effect (`slow_print`) tuned for both vintage `Terminal.app` and minimal Linux TTY/SSH sessions.
 
 ---
 
 ## ⚡ Quick Start (2 Minutes)
 
-No Xcode, MacPorts, Homebrew, or CPAN setup required!
+No Node.js, Python 3, Xcode, MacPorts, Homebrew, or CPAN setup required. All you need is **Perl 5.8.6+** and **`curl`**.
 
-### 1. Download & Transfer
-Copy this repository folder to your PowerPC Mac using a USB drive, local network file share (AFP/SMB), FTP, or Target Disk Mode.
+### Option A: Linux (Minimal / Legacy / Modern) & Modern macOS
+1. **Verify `perl` and `curl` are installed**: Most macOS and Linux distributions include them by default. On ultra-minimal images such as **Alpine Linux**, install them first:
+   ```bash
+   apk add perl curl bash
+   ```
+   *(Or run `perl code-agent.pl` directly with only `perl` and `curl` — no installer required.)*
+2. **Run the installer**:
+   ```bash
+   ./modern-install.command
+   ```
 
-### 2. Run the Installer
-- **On PowerPC Mac (OS X 10.4 Tiger)**: In Finder or Terminal, run `Install.command`:
-  ```bash
-  ./Install.command
-  ```
-- **On Modern macOS (Intel / Apple Silicon) or Linux**: Run `modern-install.command`:
-  ```bash
-  ./modern-install.command
-  ```
+### Option B: PowerPC Mac (Mac OS X 10.4 Tiger / 10.5 Leopard)
+1. Copy this repository folder to your PowerPC Mac using a USB drive, local network file share (AFP/SMB), FTP, or Target Disk Mode.
+2. In Finder or Terminal, run `Install.command` (deploys the bundled TLS 1.2/1.3 PowerPC `curl` and `cacert.pem`):
+   ```bash
+   ./Install.command
+   ```
 
-Follow the prompts to:
-1. Select your preferred provider (**Anthropic Claude** or **Google Gemini**).
-   > **Tip**: Google Gemini has a free tier with no credit card required at [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-2. Enter your API key (stored securely in `~/.code-agent/env`).
-3. Deploy the CLI wrapper to `~/bin/code` (or `~/bin/code-agent` if VS Code is detected).
+### Finish Setup & Start Chatting
+Both installers walk you through:
+1. Selecting your preferred provider (**Anthropic Claude** or **Google Gemini**).
+   > **Tip**: Google Gemini has a free tier with no credit card required at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Local OpenAI-compatible endpoints (Ollama, `llama.cpp`, LocalAI) can be configured afterward via `/openai` (or `/local`) or `~/.code-agent/env`.
+2. Storing your API key securely in `~/.code-agent/env` (`chmod 0600`) and detecting your host environment into `~/.code-agent/system.info`.
+3. Installing the CLI wrapper to `~/bin/code` (or `~/bin/code-agent` if VS Code is detected).
 
-### 3. Start Chatting
-Open a fresh Terminal window and type:
+Open a fresh terminal window and run:
 ```bash
 code
-# or 'code-agent' on modern systems with VS Code installed
+# or 'code-agent' on systems with VS Code installed
+# or directly without installing: perl code-agent.pl
 ```
 
 ---
@@ -145,7 +157,7 @@ Available commands:
 
 ## 🛠️ Agent Tools & Capabilities
 
-Code Agent is equipped with native tools that allow it to act as an autonomous coding and system assistant on your Mac:
+Code Agent is equipped with 9 native tools (plus optional remote MCP tools) that let it act as an autonomous coding and system assistant on your machine:
 
 - **`read_file`**: Read file contents with automatic UTF-8 decoding, optionally slicing a specific line range via `start_line` and `end_line` (1-based, inclusive).
 - **`write_file`**: Create or overwrite files on the filesystem.
@@ -153,13 +165,13 @@ Code Agent is equipped with native tools that allow it to act as an autonomous c
 - **`list_dir`**: Browse directories and examine repository structures.
 - **`grep`**: Search file contents using pure-Perl regular expressions with 1-based line numbers (`path:line:content`), optional glob/extension filtering (`glob`), case sensitivity toggle (`case_sensitive`), and configurable match limits (`max_matches`, default 50). Runs in-process with `File::Find`—zero shell fork overhead; available in both main agent and read-only `plan` subagents.
 - **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
-- **`run_shell`**: Execute Unix commands in the Tiger shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on vintage Macs.
-- **`fetch_url`**: Fetch web pages and API responses directly using the bundled modern TLS 1.2/1.3 `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, or `FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
+- **`run_shell`**: Execute Unix commands in the host shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on constrained hardware.
+- **`fetch_url`**: Fetch web pages and API responses directly using system `curl` or the bundled modern TLS 1.2/1.3 PowerPC `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, or `FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
 - **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget and conversation history.
 
 ### Sub-Agent Delegation & Context Isolation
 
-When dealing with large codebases or exploratory analysis, running multiple tool calls in the primary conversation history quickly exhausts token context and increases network latency on vintage Macs. Sub-agents solve this through hierarchical delegation:
+When dealing with large codebases or exploratory analysis, running multiple tool calls in the primary conversation history quickly exhausts token context and increases serialization latency on constrained CPUs. Sub-agents solve this through hierarchical delegation:
 
 1. **Context Isolation**: The sub-agent executes in a completely separate, temporary message session. Only its final summary is returned to the parent agent, keeping the main context clean and fast.
 2. **Specialized Roles**:
@@ -231,7 +243,7 @@ Conversation state is tracked in a structured in-memory session (`$CURRENT_SESSI
 
 ### Context & Token Budgeting (`/compact`)
 
-On vintage PowerPC processors (G3/G4/G5), pure-Perl JSON re-serialization of large conversation histories with verbose tool outputs can cause noticeable CPU latency. Code Agent solves this with two-tiered compaction:
+On low-power and vintage processors (PowerPC G3/G4/G5, Raspberry Pi, old laptops), pure-Perl JSON re-serialization of large conversation histories with verbose tool outputs can cause noticeable CPU latency. Code Agent solves this with two-tiered compaction:
 
 - **Automatic Compaction**: Before dispatching requests to LLM providers, `auto_compact_session_if_needed()` evaluates conversation volume against configured thresholds (defaults: 100,000 characters or 10 user turns). When exceeded, older tool results are truncated, preserving the initial lines and concluding summary while omitting intermediate lines.
 - **Manual Compaction**: Run `/compact` at the prompt anytime to immediately compress older tool results.
@@ -267,7 +279,7 @@ graph TD
     GeminiBuild --> JSONEncode
     OpenAIBuild --> JSONEncode
     
-    JSONEncode --> Transport["call_api()<br/>(Bundled PPC curl + OpenSSL 1.0.2u + cacert.pem)"]
+    JSONEncode --> Transport["call_api()<br/>(System curl or Bundled PPC TLS curl + cacert.pem)"]
     Transport --> Cloud["Remote API / LAN LLM<br/>(TLS 1.2 / TLS 1.3)"]
     Cloud --> Transport
     
@@ -301,28 +313,44 @@ graph TD
 
 ---
 
-## 🖥️ System & Hardware Compatibility
+## 🖥️ Compatibility & Hardware Tiers
 
-| Component | Minimum Requirement | Verified & Tested On |
-| :--- | :--- | :--- |
-| **Operating System** | Mac OS X 10.4.0 Tiger | **Mac OS X 10.4.11 Tiger** |
-| **Processor** | PowerPC G3 (300 MHz+) | **PowerPC G4 (1.2 GHz / 1.33 GHz)** |
-| **RAM** | 256 MB RAM | **512 MB – 1.5 GB RAM** |
-| **Perl** | Perl 5.8.6 (Standard OS X install) | **Perl 5.8.6 (darwin-thread-multi-2level)** |
-| **Networking** | Any working Ethernet / AirPort / PPP | **Built-in Ethernet & AirPort Extreme** |
-| **Models Tested** | iBook G4, PowerBook G4, iMac G4, Power Mac G4 / G5 | **iBook G4 (PowerBook6,5)** |
+Code Agent treats **Mac OS X 10.4 Tiger (Perl 5.8.6)** as its strict compatibility floor so that it runs reliably anywhere a POSIX shell, Perl 5.8.6+, and TLS-capable `curl` exist.
+
+### Hardware & RAM Tiers
+
+| Tier | Representative Hardware / OS | RAM Budget | Status |
+| :--- | :--- | :--- | :--- |
+| **Modern Desktop / Server** | macOS (Intel / Apple Silicon), modern Linux | 4 GB+ | **Verified** (system `perl` + `curl`) |
+| **PowerPC Flagship (Vintage Mac)** | PowerPC G4 / G5 on Mac OS X 10.4.11 Tiger & 10.5 Leopard (iBook G4 `PowerBook6,5`, PowerBook, iMac, Power Mac) | 512 MB – 1.5 GB | **Verified** (incl. full game built end-to-end on PowerPC G4 Leopard with sub-agents) |
+| **Standard Legacy** | Older x86/x64 laptop or PC running Linux | 2 GB | **Target tier** (standard Linux `perl` + `curl`) |
+| **Constrained** | Raspberry Pi, older PC, or **Alpine Linux** | 512 MB | **Primary minimal-Linux target** |
+| **Extreme** | Minimal Linux setups (e.g., Tiny Core, Alpine, Debian Minimal) | 128–256 MB | **Target benchmark tier** |
+
+### Supported & Target Platforms
+
+| Platform / Distro | Prerequisites & Notes |
+| :--- | :--- |
+| **Mac OS X 10.4 Tiger / 10.5 Leopard (PowerPC G3/G4/G5)** | **Verified baseline.** Uses stock Perl 5.8.6 plus the bundled statically-linked PowerPC `curl` (OpenSSL 1.0.2u, TLS 1.2/1.3) and `cacert.pem` deployed by `./Install.command`. |
+| **Modern macOS (Intel / Apple Silicon) & Linux** | **Verified.** Uses system `perl` and `curl` via `./modern-install.command` or direct `perl code-agent.pl`. |
+| **Alpine Linux** | Primary minimal-Linux benchmark target. Minimal images do not ship Perl or curl by default — install with `apk add perl curl bash` (or `apk add perl curl` for direct execution). |
+| **antiX Linux, Tiny Core Linux, Debian Minimal, Puppy Linux** | Target lightweight/legacy Linux distributions (ensure `perl` 5.8.6+ and TLS-capable `curl` are installed). |
+| **Raspberry Pi** | Supported via Debian/Raspberry Pi OS or Alpine ARM with system `perl` and `curl`. |
+| **OpenWrt** | Experimental target (requires installing `perl` and `curl` packages). |
+
+> **Resource Footprint Note**: The main Code Agent Perl process typically uses **~9–15 MB RAM**. LLM inference executes remotely (cloud API or a LAN server), while child commands launched via `run_shell` and any connected MCP servers consume memory separately from the agent process.
 
 ---
 
 ## 🌐 Local LAN Models (No Internet API Key Needed)
 
-If you prefer to run private models without internet access, you can run [Ollama](https://ollama.ai) or `llama.cpp` on a modern PC/Mac on your local network:
+If you prefer to run private models without internet access, you can run [Ollama](https://ollama.ai) or `llama.cpp` on a faster machine on your local network:
 
-1. Start Ollama on your modern computer:
+1. Start Ollama on your host machine:
    ```bash
    OLLAMA_HOST=0.0.0.0 ollama serve
    ```
-2. On your PowerPC Mac, simply run `code` and switch interactively:
+2. On your PowerPC Mac, minimal Linux box, or any terminal machine, run `code` and switch interactively:
    ```text
    User> /openai
    Enter OpenAI/local base URL [http://localhost:11434/v1]: http://192.168.1.100:11434/v1
@@ -337,17 +365,19 @@ If you prefer to run private models without internet access, you can run [Ollama
    export CODE_MODEL="llama3.2:1b"
    code
    ```
-3. Your vintage Mac will now communicate with your local neural network with sub-second response times!
+3. Your low-RAM or vintage machine now talks to your local LLM over the LAN while keeping local overhead at ~9–15 MB!
 
 ---
 
 ## ⚙️ Configuration & Environment (`~/.code-agent/`)
 
-`code-agent` stores configuration, runtime files, and remote MCP settings in a dedicated directory located at `~/.code-agent/`:
-- `~/.code-agent/env`: Provider selection, API keys, and runtime preferences.
+`code-agent` stores configuration, runtime files, sessions, environment profiles, and remote MCP settings in `~/.code-agent/`:
+- `~/.code-agent/env`: Provider selection, API keys, and runtime preferences (`chmod 0600`).
+- `~/.code-agent/system.info`: Detected host hardware and OS environment profile (used to synthesize `<system_environment>` prompt rules).
+- `~/.code-agent/sessions/`: Persisted conversation sessions (`<id>.json`, `chmod 0600`) and rebuildable `index.json`.
 - `~/.code-agent/mcp.json`: Remote MCP server configurations.
 - `~/.code-agent/build/`: Installed agent script (`code-agent.pl`) and CA bundle (`src/cacert.pem`).
-- `~/.code-agent/toolchain/`: Prebuilt TLS 1.2/1.3 curl binary (`bin/curl`, on PowerPC Tiger).
+- `~/.code-agent/toolchain/`: Prebuilt TLS 1.2/1.3 curl binary (`bin/curl`, on PowerPC Tiger/Leopard).
 
 ### How It Works
 
@@ -428,7 +458,7 @@ export GEMINI_API_KEY="AIzaSy..."
 | `CODE_FETCH_MAX_OUTPUT` | Maximum HTTP response body size in bytes for `fetch_url` before truncation | `32768` (32 KB) | `CLAUDE_FETCH_MAX_OUTPUT`, `FETCH_MAX_OUTPUT` |
 | `CODE_CURL` | Custom path to a TLS 1.2+ capable `curl` binary | Auto-detected / bundled toolchain | `CLAUDE_CURL` |
 | `CODE_CACERT` | Custom path to Mozilla root CA certificate bundle (`cacert.pem`) | Auto-detected / `$BUILD_DIR/src/cacert.pem` | `CLAUDE_CACERT` |
-| `CODE_TYPE_DELAY` | Simulated typing speed in seconds per character (`0` to disable) | `0.005` (PowerPC) / `0.003` (modern) | `CLAUDE_TYPE_DELAY` |
+| `CODE_TYPE_DELAY` | Simulated typing speed in seconds per character (`0` = instant) | `0` (instant; e.g. `0.005` for retro typing) | `CLAUDE_TYPE_DELAY` |
 | `CODE_SESSIONS_DIR` | Custom directory path for saved conversation sessions | `~/.code-agent/sessions` | `CLAUDE_SESSIONS_DIR` |
 | `CODE_MAX_SESSIONS` | Maximum saved sessions before auto-pruning oldest by `updated_at` | `100` | `CLAUDE_MAX_SESSIONS` |
 | `CODE_SESSION_AUTO_TITLE` | Automatic background LLM session titling (`1` = enabled, `0` = disabled) | `1` | `CLAUDE_SESSION_AUTO_TITLE` |
@@ -446,15 +476,15 @@ export GEMINI_API_KEY="AIzaSy..."
 * **To re-run the setup wizard**: Delete the configuration and execute the installer:
   ```bash
   rm -rf ~/.code-agent
-  ./Install.command          # On PowerPC Tiger
-  # or ./modern-install.command  # On modern macOS / Linux
+  ./modern-install.command   # On Linux / modern macOS
+  # or ./Install.command     # On PowerPC Tiger / Leopard
   ```
 
 ---
 
 ## 🧪 Development & Testing
 
-Run the test suite directly on your Mac or any Unix machine with Perl 5.8+:
+Run the test suite directly on any Unix machine (macOS, Linux, or PowerPC Tiger/Leopard) with Perl 5.8.6+:
 
 ```bash
 # Assemble code-agent.pl from modular source files in src/
@@ -467,41 +497,19 @@ perl build.pl --check
 perl -c code-agent.pl
 
 # Verify Perl 5.8.6 syntax compatibility across codebase
-perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl
+perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl src/*.pl scripts/*.pl
 
 # Run the full automated test suite
-prove -v t/*.t
+prove -I. t/*.t
 ```
 
-Test coverage includes 28 automated test suites:
-- `t/agents_context.t`: Global (~/.agents/AGENTS.md) and project-local instructions loading and deduplication.
-- `t/auto_manual_commands.t`: Unit tests for `/auto`, `/manual`, state accessors, and tool bypass logic.
-- `t/banner.t`: Unit tests for two-tone ANSI banner formatting, 80-column bounds, and `$NO_COLOR` graceful degradation.
-- `t/build.t`: Unit tests for `build.pl` modular assembly, syntax checks, and sync verification.
-- `t/call_api.t`: Mocked curl transport invocation and error handling tests.
-- `t/compact_context.t`: Unit tests for tool result head/tail compaction, user turn counting, automatic threshold triggers, and schema/ID preservation.
-- `t/ctx_command.t`: Unit tests for `/ctx` max output token inspection and configuration.
-- `t/env_config.t`: Environment configuration and fallback provider tests.
-- `t/fetch_models.t`: Model discovery normalization tests across providers.
-- `t/json.t`: Unit tests for `MiniJSON` recursive-descent parser/encoder, UTF-16 surrogate pair decoding, line endings (`\r\n`, `\r`, `\n`), nested data, and edge case resilience.
-- `t/markdown.t`: Terminal markdown formatting, ANSI word-wrapping, and table card rendering tests.
-- `t/mcp.t`: Remote MCP client, JSON-RPC 2.0 handshake, tool discovery, and `/mcp` command tests.
-- `t/minimum_version.t`: Automated Perl 5.8.6 static syntax verification test suite.
-- `t/models_command.t`: Interactive `/models` slash command handling.
-- `t/new_command.t`: Session reset, conversation archiving, and context clearing tests.
-- `t/openai_switch.t`: Unit tests for interactive `/openai` and `/local` switching, base URL prompt, normalization, and config persistence.
-- `t/prompt_injection.t`: Security tests for untrusted tool output XML tag escaping and spotlighting.
-- `t/retry.t`: Unit tests for automatic LLM API call retry logic (max 3 retries, 5s delay, transient HTTP/JSON/provider error recovery, and sub-agent resilience).
-- `t/select_model_interactive.t`: Terminal menu navigation, key reading, and scrolling tests.
-- `t/shell_timeout_truncation.t`: Unit tests for process group timeout termination, partial output capture, and 8KB buffer truncation.
-- `t/skills_context.t`: Global (`~/.agents/skills`) and project (`./.agents/skills`) skill frontmatter parsing, scope tagging (`[global]` / `[project]`), `dev`/`ino` deduplication, and lazy `<available_skills>` system prompt injection.
-- `t/stats_command.t`: Unit tests for session statistics, provider token extraction, formatting engine, `/stats` command, and `/new` reset.
-- `t/subagents.t`: Unit tests for sub-agent invocation (`plan`/`build`), turn countdown injection, loop limits, and ANSI tree formatting.
-- `t/thinking_visuals.t`: Extended reasoning / thinking progress visual timers.
-- `t/tool_call_visuals.t`: ANSI formatting and compact parameter summaries for tool calls.
-- `t/tool_fetch_url.t`: Unit tests for URL validation, mocked curl execution, SSL certificate handling, binary content detection, and size truncation.
-- `t/tool_read_edit_file.t`: Line slicing and targeted multi-line editing tests.
-- `t/tool_search.t`: Unit tests for pure-Perl regex `grep` with line numbers, wildcard `glob`, recursion, directory exclusion, and limit truncation.
+Test coverage includes **44 automated test suites** in `t/*.t`:
+- **Build, Compatibility & Core Engine**: `t/build.t`, `t/minimum_version.t`, `t/json.t`, `t/call_api.t`, `t/retry.t`.
+- **Configuration & Environment Detection**: `t/env_config.t`, `t/header_config.t`, `t/low_level_runtime_config.t`, `t/providers_and_mcp_config.t`, `t/session_and_repl_config.t`, `t/tools_and_prompts_config.t`, `t/system_info.t`, `t/system_info_prompts.t`, `t/sysinfo_command.t`, `t/installer_sysinfo.t`.
+- **Providers, Models & MCP**: `t/fetch_models.t`, `t/models_command.t`, `t/select_model_interactive.t`, `t/openai_switch.t`, `t/mcp.t`.
+- **Sessions, Compaction & Commands**: `t/session_store.t`, `t/session_persistence.t`, `t/session_commands.t`, `t/session_cli.t`, `t/session_title.t`, `t/sessions_menu.t`, `t/new_command.t`, `t/compact_context.t`, `t/ctx_command.t`, `t/stats_command.t`, `t/auto_manual_commands.t`.
+- **Tools, Sub-Agents & Security**: `t/tool_read_edit_file.t`, `t/tool_search.t`, `t/tool_fetch_url.t`, `t/shell_timeout_truncation.t`, `t/subagents.t`, `t/prompt_injection.t`, `t/agents_context.t`, `t/skills_context.t`.
+- **Terminal UI & Rendering**: `t/banner.t`, `t/startup_status.t`, `t/markdown.t`, `t/thinking_visuals.t`, `t/tool_call_visuals.t`.
 
 ---
 
@@ -510,16 +518,16 @@ Test coverage includes 28 automated test suites:
 - **`code-agent.pl`**: The standalone, self-contained distribution agent script (JSON engine, API adapters, terminal line editor, tool executor) assembled by `build.pl`.
 - **`build.pl`**: Zero-dependency build script that compiles `src/*.pl` into `code-agent.pl` and verifies syntax.
 - **`src/`**: Modular source files (16 functional components: `header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
-- **`scripts/`**: Development, verification, and CI scripts (`scripts/check_minimum_version.pl` for Perl 5.8.6 static compatibility checking).
-- **`Install.command`**: Interactive double-click setup wizard for Mac OS X Tiger / PowerPC (automatically rebuilds from `src/` if present).
-- **`modern-install.command`**: Setup wizard for modern macOS (Intel/Apple Silicon) and Linux environments using system curl.
+- **`scripts/`**: Development, verification, and utility scripts (`scripts/check_minimum_version.pl` for Perl 5.8.6 static compatibility checking, `scripts/detect_system_info.pl` for standalone environment detection).
+- **`Install.command`**: Interactive double-click setup wizard for Mac OS X Tiger / Leopard PowerPC (deploys bundled TLS `curl` and automatically rebuilds from `src/` if present).
+- **`modern-install.command`**: Setup wizard for Linux (minimal, legacy, and modern) and modern macOS (Intel/Apple Silicon) using system `curl`.
 - **`curl`**: Precompiled PowerPC Tiger binary (statically linked against OpenSSL 1.0.2u with TLS 1.2/1.3 support).
 - **`cacert.pem`**: Mozilla root CA certificate bundle for TLS verification.
-- **`t/`**: Test suite with automated unit and integration tests.
+- **`t/`**: Test suite with 44 automated unit and integration test files.
 - **`context/`**: Codebase context maps and architectural documentation.
 
 ---
 
 ## 📜 License
 
-MIT License. Feel free to use, modify, and distribute on your vintage Mac setups!
+MIT License. Feel free to use, modify, and distribute across your vintage, minimal, and modern Unix machines!

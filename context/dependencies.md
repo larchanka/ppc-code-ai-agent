@@ -7,10 +7,10 @@ This document inventories internal module relationships, system toolchains, bund
 ## Internal Dependency Graph
 
 - **Application Entrypoint**:
-  - [`code-agent.pl`](../code-agent.pl): Standalone agent. Invokes `curl` via shell/exec for HTTPS operations.
+  - [`code-agent.pl`](../code-agent.pl): Standalone agent. Invokes `curl` (bundled PowerPC binary on OS X 10.4/10.5, or system `curl` on modern macOS and Linux) via shell/exec for HTTPS operations.
 - **Installer Entrypoint**:
   - [`Install.command`](../Install.command): Copies and provisions `code-agent.pl`, `curl`, and `cacert.pem` into `$HOME/.code-agent/toolchain` and `$HOME/.code-agent/build` for PowerPC Tiger, removing old standalone directories if present.
-  - [`modern-install.command`](../modern-install.command): Provisions `code-agent.pl` and `cacert.pem` into `$HOME/.code-agent/build` using host curl and perl on modern macOS and Linux.
+  - [`modern-install.command`](../modern-install.command): Provisions `code-agent.pl` and `cacert.pem` into `$HOME/.code-agent/build` using system `curl` and `perl` on modern macOS and Linux.
 - **Generated Wrapper**:
   - `$HOME/bin/code` and `$HOME/bin/code-agent`: Sourced shell wrappers pointing to `$HOME/.code-agent/env`, curl, and `$HOME/.code-agent/build/code-agent.pl`.
 - **System Detection Utility**:
@@ -27,10 +27,11 @@ This document inventories internal module relationships, system toolchains, bund
 
 | Asset / Library | Type | Purpose | Key Usage Files |
 | :--- | :--- | :--- | :--- |
-| [`curl`](../curl) | Prebuilt PPC Darwin binary | TLS 1.2/1.3-capable HTTPS transport (statically linked against OpenSSL 1.0.2u) | [`Install.command`](../Install.command), [`code-agent.pl`](../code-agent.pl) |
-| [`cacert.pem`](../cacert.pem) | CA Cert Bundle | Mozilla root certificates for verifying TLS certificates | [`Install.command`](../Install.command), [`code-agent.pl`](../code-agent.pl) |
+| [`curl`](../curl) | Prebuilt PPC Darwin binary | Bundled TLS 1.2/1.3-capable HTTPS transport for PowerPC Mac OS X 10.4 Tiger / 10.5 Leopard (statically linked against OpenSSL 1.0.2u) | [`Install.command`](../Install.command), [`code-agent.pl`](../code-agent.pl) |
+| `curl` (system) | Host System Utility (macOS / Linux) | Native TLS-capable HTTPS transport used on modern macOS and Linux (minimal Linux images such as Alpine may require installing `curl` alongside `perl`) | [`modern-install.command`](../modern-install.command), [`code-agent.pl`](../code-agent.pl) |
+| [`cacert.pem`](../cacert.pem) | CA Cert Bundle | Mozilla root certificates for verifying TLS certificates | [`Install.command`](../Install.command), [`modern-install.command`](../modern-install.command), [`code-agent.pl`](../code-agent.pl) |
 | `Encode` | Perl Core Module | Character set conversion (UTF-8) with fallback handling (`FB_DEFAULT`) | [`code-agent.pl`](../code-agent.pl) |
-| `stty` | Mac OS X System Utility | Terminal line discipline configuration (raw mode, echo toggling) | [`code-agent.pl`](../code-agent.pl), [`Install.command`](../Install.command) |
+| `stty` | POSIX/Unix System Utility (macOS / Linux) | Terminal line discipline configuration (raw mode, echo toggling) | [`code-agent.pl`](../code-agent.pl), [`Install.command`](../Install.command), [`modern-install.command`](../modern-install.command) |
 
 ---
 
