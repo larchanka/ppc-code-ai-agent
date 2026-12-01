@@ -1,122 +1,91 @@
-# Implementation Plan: Generic Environment Variable Migration (CLAUDE_* to CODE_*)
+# Implementation Plan: Refactor `env_lookup()` Helper in `src/header.pl` (Issue #44)
 
 ## Overview
-The codebase currently uses legacy `CLAUDE_*` environment variable prefixes (e.g. `CLAUDE_MODEL`, `CLAUDE_PROVIDER`, `CLAUDE_CURL`, `CLAUDE_CACERT`, `CLAUDE_AUTO_MODE`, etc.) dating back to when the project was named `claude-agent`. Since the agent was generalized to `code-agent` supporting Anthropic, Gemini, and OpenAI-compatible local endpoints, generic environment variables must use the `CODE_*` prefix instead of `CLAUDE_*`. At the same time, vendor-specific variables must retain vendor names (`ANTHROPIC_API_KEY`, `ANTHROPIC_VERSION`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`), and provider-specific variables like Gemini's thinking configuration must be normalized to vendor-aligned naming (`GEMINI_THINKING`).
-
-To prevent breaking existing user setups, automated tests, and deployment scripts, all code changes will support a graceful fallback mechanism: prioritize `CODE_*` (and `GEMINI_THINKING`), falling back to `CLAUDE_*` if the modern variable is not set.
-
----
+Introduce a pure Perl 5.8.6 multi-key environment lookup helper `env_lookup(@keys)` in `src/header.pl` to replace ~40 repetitive `defined $ENV{...} && length $ENV{...}` fallback expressions across 12 source modules. This centralizes precedence resolution (`CODE_*` → `CLAUDE_*` → legacy/unprefixed fallbacks), structurally enforces the `defined && length` rule (so `'0'` is preserved while empty strings fall through cleanly), and eliminates duplicated boilerplate while preserving standalone compatibility for `src/system_info.pl`.
 
 ## Architecture Decisions
+- **Multi-key `env_lookup(@keys)` over 2-key `env_fallback($$)`**: Seven call sites require 3 or 4 fallback keys (`init_max_tokens` has 4 keys; `SHELL_TIMEOUT`, `SHELL_MAX_OUTPUT`, `FETCH_MAX_OUTPUT`, and `GEMINI_THINKING` each have 3 keys). A variadic `env_lookup(@keys)` handles 1, 2, 3, 4, or N keys in a single flat call with zero nesting.
+- **No Perl prototype (`sub env_lookup { ... }`)**: Matches 100% of existing repository conventions (zero subroutines in `src/*.pl` use prototypes), avoids Perl 5.8.6 `called too early to check prototype` warnings when individual modules are syntax-checked standalone (e.g., `perl -c src/mcp.pl` in `t/mcp.t`), and allows passing lists or `qw(...)` naturally.
+- **Strict `defined && length` semantics with safe key handling**:
+  ```perl
+  sub env_lookup {
+      for my $key (@_) {
+          next unless defined $key;
+          return $ENV{$key} if defined $ENV{$key} && length $ENV{$key};
+      }
+      return undef;
+  }
+  ```
+  - Preserves falsy non-empty values like `'0'` (`length('0') == 1`).
+  - Falls through on `undef` or empty string `''`.
+  - Skips `undef` key arguments safely without warnings and avoids `%ENV` autovivification.
+  - Pure Perl 5.8.6 (no `//`, `state`, `say`, or external modules).
+- **Keep `src/system_info.pl` standalone**: `scripts/detect_system_info.pl`, `t/system_info.t`, and `t/system_info_prompts.t` directly `require src/system_info.pl` without `src/header.pl`. Requiring `src/header.pl` there would introduce unwanted top-level side effects (such as `END { cursor_show(); }` emitting ANSI escape codes on TTY stdout during `--json`/`--plain` CLI runs). Keeping `get_system_info_file()` self-contained preserves standalone execution while refactoring all 12 header-backed modules.
+- **Preserve explicit empty-string `CODE_CACERT` / `CLAUDE_CACERT` disable semantics in `src/tools.pl`**: `_tool_fetch_url()` explicitly checks `exists $ENV{CODE_CACERT} || exists $ENV{CLAUDE_CACERT}` so setting an empty string disables `--cacert` instead of falling back to `$CACERT`. Using `my $env_cacert = env_lookup('CODE_CACERT', 'CLAUDE_CACERT');` followed by the existing `exists` check retains exact behavior.
+- **Uniform validation precedence in `src/session_store.pl` (`get_max_saved_sessions`)**: Resolving via `env_lookup('CODE_MAX_SESSIONS', 'CLAUDE_MAX_SESSIONS')` before positive-integer validation aligns it with `get_max_retries`, `get_retry_delay`, `$SHELL_TIMEOUT`, `$SHELL_MAX_OUTPUT`, `$FETCH_MAX_OUTPUT`, and `init_max_tokens` (explicit invalid modern `CODE_MAX_SESSIONS` falls back to default `100` rather than silently inheriting a stale legacy `CLAUDE_MAX_SESSIONS`, while empty `CODE_MAX_SESSIONS=''` still falls back to `CLAUDE_MAX_SESSIONS`).
+- **Uniform `defined && length` for test flags (`CODE_TEST_TTY`, `CODE_TEST_FORK_FAIL`, `CODE_TEST_RAW`)**: Replacing `defined $ENV{CODE_*} ? ... : ...` with `env_lookup(...)` preserves `'0'` and `'1'` overrides identically while ensuring empty strings fall through consistently across all variables.
 
-### 1. Scope & Categorization of Variables
+## Dependency Graph
+```
+src/header.pl (define sub env_lookup + refactor 12 sites)
+    ├── t/header_config.t (unit tests for env_lookup edge cases)
+    ├── Low-level runtime: src/transport.pl, src/terminal.pl, src/ui.pl
+    ├── Tools / Providers / MCP: src/tools.pl, src/providers.pl, src/mcp.pl
+    └── Sessions / Menus / Main: src/session_store.pl, src/session.pl,
+                                 src/models_menu.pl, src/sessions_menu.pl, src/main.pl
+            │
+            └── build.pl → code-agent.pl → Perl 5.8.6 check + Context sync + Full test suite
+```
 
-#### A. Generic Environment Variables (`CLAUDE_*` -> `CODE_*`)
-All runtime configuration and testing variables that apply across providers or to the agent runtime itself will be renamed to `CODE_*`:
-- **Core Runtime & Network**:
-  - `CLAUDE_PROVIDER` -> `CODE_PROVIDER` (default: anthropic/gemini)
-  - `CLAUDE_MODEL` -> `CODE_MODEL`
-  - `CLAUDE_CURL` -> `CODE_CURL`
-  - `CLAUDE_CACERT` -> `CODE_CACERT`
-  - `CLAUDE_TMPDIR` -> `CODE_TMPDIR`
-- **Execution & Safety Modes**:
-  - `CLAUDE_AUTO_MODE` -> `CODE_AUTO_MODE`
-  - `CLAUDE_SHELL_TIMEOUT` -> `CODE_SHELL_TIMEOUT`
-  - `CLAUDE_SHELL_MAX_OUTPUT` -> `CODE_SHELL_MAX_OUTPUT`
-  - `CLAUDE_FETCH_MAX_OUTPUT` -> `CODE_FETCH_MAX_OUTPUT`
-- **API Tuning & Limits**:
-  - `CLAUDE_MAX_TOKENS` -> `CODE_MAX_TOKENS`
-  - `CLAUDE_CONTEXT` -> `CODE_CONTEXT`
-  - `CLAUDE_MAX_RETRIES` -> `CODE_MAX_RETRIES`
-  - `CLAUDE_RETRY_DELAY` -> `CODE_RETRY_DELAY`
-- **Session Lifecycle & Compaction**:
-  - `CLAUDE_SESSIONS_DIR` -> `CODE_SESSIONS_DIR`
-  - `CLAUDE_MAX_SESSIONS` -> `CODE_MAX_SESSIONS`
-  - `CLAUDE_SESSION_AUTO_TITLE` -> `CODE_SESSION_AUTO_TITLE`
-  - `CLAUDE_AUTO_COMPACT` -> `CODE_AUTO_COMPACT`
-  - `CLAUDE_COMPACT_THRESHOLD_CHARS` -> `CODE_COMPACT_THRESHOLD_CHARS`
-  - `CLAUDE_COMPACT_THRESHOLD_TURNS` -> `CODE_COMPACT_THRESHOLD_TURNS`
-  - `CLAUDE_COMPACT_KEEP_TURNS` -> `CODE_COMPACT_KEEP_TURNS`
-  - `CLAUDE_COMPACT_MAX_LINES` -> `CODE_COMPACT_MAX_LINES`
-  - `CLAUDE_COMPACT_MAX_BYTES` -> `CODE_COMPACT_MAX_BYTES`
-- **Environment & UI**:
-  - `CLAUDE_SYSTEM_INFO_FILE` -> `CODE_SYSTEM_INFO_FILE`
-  - `CLAUDE_TYPE_DELAY` -> `CODE_TYPE_DELAY`
-- **MCP Integration**:
-  - `CLAUDE_MCP_CONFIG` -> `CODE_MCP_CONFIG`
-  - `CLAUDE_MCP_SERVERS` -> `CODE_MCP_SERVERS`
-- **Test & Debug Harness**:
-  - `CLAUDE_TEST_TTY` -> `CODE_TEST_TTY`
-  - `CLAUDE_TEST_RAW` -> `CODE_TEST_RAW`
-  - `CLAUDE_TEST_FORK_FAIL` -> `CODE_TEST_FORK_FAIL`
-  - `CLAUDE_DEBUG_INPUT` -> `CODE_DEBUG_INPUT`
+## Task List
 
-#### B. Vendor-Specific Environment Variables (Retained with Vendor Name)
-These variables are specific to an individual AI provider and must remain vendor-branded:
-- Anthropic: `ANTHROPIC_API_KEY`, `ANTHROPIC_VERSION`
-- Google Gemini: `GEMINI_API_KEY`
-- OpenAI / Local: `OPENAI_API_KEY`, `OPENAI_BASE_URL`
-- Vendor Tuning: `CLAUDE_GEMINI_THINKING` will be modernized to `GEMINI_THINKING` (with fallback to `CODE_GEMINI_THINKING` and `CLAUDE_GEMINI_THINKING`).
+### Phase 1: Foundation
 
-### 2. Backward Compatibility & Resolution Strategy
-In all Perl modules (`src/*.pl`):
-- Read operations will check `CODE_<VAR>` first; if undefined or empty, check legacy `CLAUDE_<VAR>`.
-- In cases where a generic fallback exists (e.g. `SHELL_TIMEOUT`, `SHELL_MAX_OUTPUT`, `FETCH_MAX_OUTPUT`), the resolution order will be:
-  1. `CODE_<NAME>`
-  2. `CLAUDE_<NAME>`
-  3. `<NAME>`
-  4. Default constant
-- Dynamic runtime setting and persistence (e.g., in `src/session.pl`, `src/main.pl`, and installer scripts):
-  - Set both `$ENV{CODE_<VAR>}` and `$ENV{CLAUDE_<VAR>}` during runtime so child processes/subshells and legacy callers retain visibility.
-  - Persist modern `export CODE_<VAR>=...` into `~/.code-agent/env`.
+## Task 1: Add `env_lookup` helper to `src/header.pl` and refactor header lookups
 
-### 3. Tiger System Prompt & Scripting Directives
-In `src/prompts.pl` and `src/system_info.pl`:
-- Update the system instructions regarding vintage Tiger TLS curl:
-  `always use \`"$CODE_CURL" --cacert "$CODE_CACERT" ...\``
-  (replacing `"$CLAUDE_CURL" --cacert "$CLAUDE_CACERT"`).
-
----
-
-## Task Details & Breakdown
-
-### Phase 1: Foundation & Core Configuration Modules
-
-#### Task 1: Update Core Configuration & Helpers in `src/header.pl`
-**Description:** Update `src/header.pl` to prioritize `CODE_*` environment variables for curl, cacert, max tokens, retries, auto mode, shell timeout, output limits, and provider configuration while gracefully falling back to legacy `CLAUDE_*` variables.
+**Description:** Define `sub env_lookup` near the top of `# --- Configuration ---` in `src/header.pl` and replace all 12 repetitive environment variable fallback expressions in `src/header.pl` (`$CURL`, `$CACERT`, `init_max_tokens`, `get_max_retries`, `get_retry_delay`, `cursor_hide`, `cursor_show`, `$AUTO_MODE`, `$SHELL_TIMEOUT`, `$SHELL_MAX_OUTPUT`, `$FETCH_MAX_OUTPUT`, and `configure_provider`). Add comprehensive unit tests for `env_lookup()` directly in `t/header_config.t`.
 
 **Acceptance criteria:**
-- [ ] `$CURL` and `$CACERT` resolve from `CODE_CURL` / `CODE_CACERT`, then `CLAUDE_CURL` / `CLAUDE_CACERT`.
-- [ ] `init_max_tokens()` checks `CODE_MAX_TOKENS`, `CLAUDE_MAX_TOKENS`, `CODE_CONTEXT`, `CLAUDE_CONTEXT`.
-- [ ] `get_max_retries()` and `get_retry_delay()` check `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY` with `CLAUDE_*` fallback.
-- [ ] `$AUTO_MODE`, `$SHELL_TIMEOUT`, `$SHELL_MAX_OUTPUT`, `$FETCH_MAX_OUTPUT` check `CODE_*`, then `CLAUDE_*`, then standard fallbacks.
-- [ ] `configure_provider()` resolves `$MODEL` from `CODE_MODEL` with fallback to `CLAUDE_MODEL`.
-- [ ] `cursor_hide()` and `cursor_show()` check `CODE_TEST_TTY` with fallback to `CLAUDE_TEST_TTY`.
+- [ ] `sub env_lookup` is defined in `src/header.pl` without Perl prototypes and using strict Perl 5.8.6 syntax.
+- [ ] All 12 fallback sites in `src/header.pl` use `env_lookup(...)` with zero behavior regressions (including 4-key `init_max_tokens` and 3-key shell/fetch limits).
+- [ ] `t/header_config.t` includes unit tests verifying `env_lookup()` for: single key, 2/3/4-key precedence, empty string `''` fallback, `'0'` non-empty preservation, `undef` key handling, all-unset returning `undef`, and no `%ENV` autovivification.
 
 **Verification:**
-- [ ] Syntax check: `perl -c src/header.pl`
-- [ ] Compatibility check: `perl scripts/check_minimum_version.pl --perl 5.008006 src/header.pl`
+- [ ] Tests pass: `prove -I. t/header_config.t t/retry.t t/ctx_command.t t/auto_manual_commands.t`
+- [ ] Build succeeds: `perl build.pl && perl -c code-agent.pl`
+- [ ] Compatibility check passes: `perl scripts/check_minimum_version.pl --perl 5.008006 src/header.pl`
 
 **Dependencies:** None
 
 **Files likely touched:**
 - `src/header.pl`
+- `t/header_config.t`
 
-**Estimated scope:** Small (1 file)
+**Estimated scope:** Small (2 files)
 
 ---
 
-#### Task 2: Update Low-Level Runtime Modules (`src/transport.pl`, `src/terminal.pl`, `src/ui.pl`)
-**Description:** Update transport curl execution, terminal input debugging, and UI typewriter delay / TTY checks to use `CODE_*` variables with `CLAUDE_*` fallbacks.
+### Checkpoint: Foundation
+- [ ] `env_lookup()` unit tests pass in `t/header_config.t`
+- [ ] `perl build.pl` succeeds cleanly
+- [ ] Header-related test suites pass
+
+---
+
+### Phase 2: Migrate Subsystem Modules
+
+## Task 2: Refactor low-level runtime modules to use `env_lookup`
+
+**Description:** Replace repetitive environment variable fallback checks in `src/transport.pl` (`_is_tty_active`, `_create_secure_tempfile`, `_execute_curl`), `src/terminal.pl` (`_debug_log`), and `src/ui.pl` (`_can_show_startup_status`, `slow_print`) with `env_lookup(...)`.
 
 **Acceptance criteria:**
-- [ ] `src/transport.pl` checks `CODE_TEST_TTY`, `CODE_TMPDIR`, and `CODE_TEST_FORK_FAIL` with `CLAUDE_*` fallback.
-- [ ] `src/terminal.pl` checks `CODE_DEBUG_INPUT` with `CLAUDE_DEBUG_INPUT` fallback.
-- [ ] `src/ui.pl` checks `CODE_TEST_TTY` and `CODE_TYPE_DELAY` with `CLAUDE_*` fallback.
+- [ ] All 6 fallback sites across `src/transport.pl`, `src/terminal.pl`, and `src/ui.pl` call `env_lookup(...)`.
+- [ ] Zero remaining inline `CODE_*` / `CLAUDE_*` ternary fallback blocks in these 3 files.
+- [ ] `'0'` overrides (`CODE_TEST_TTY=0`, `CODE_TEST_FORK_FAIL=0`, `CODE_TYPE_DELAY=0`) continue to take precedence over legacy `CLAUDE_*` values.
 
 **Verification:**
-- [ ] Syntax check: `perl -c src/transport.pl`, `perl -c src/terminal.pl`, `perl -c src/ui.pl`
-- [ ] Compatibility check: `perl scripts/check_minimum_version.pl --perl 5.008006 src/transport.pl src/terminal.pl src/ui.pl`
+- [ ] Build succeeds: `perl build.pl`
+- [ ] Tests pass: `prove -I. t/low_level_runtime_config.t t/call_api.t t/startup_status.t t/thinking_visuals.t`
 
 **Dependencies:** Task 1
 
@@ -129,216 +98,108 @@ In `src/prompts.pl` and `src/system_info.pl`:
 
 ---
 
-### Checkpoint: Foundation
-- [ ] All updated foundation source files pass syntax check (`perl -c`).
-- [ ] Zero Perl 5.8.6 compatibility violations.
+## Task 3: Refactor tools, providers, and MCP client to use `env_lookup`
 
----
-
-### Phase 2: Domain Modules & Subsystems
-
-#### Task 3: Update Tools, System Info, and Dynamic Prompts (`src/tools.pl`, `src/system_info.pl`, `src/prompts.pl`)
-**Description:** Update tool execution parameters, custom system info file overrides, and curl TLS directives in system prompt rules to use `CODE_*` variables and instructions.
+**Description:** Replace repetitive environment variable fallback checks in `src/tools.pl` (`_tool_run_shell`, `_tool_fetch_url`), `src/providers.pl` (`_gemini_thinking_config`), and `src/mcp.pl` (`get_mcp_config_path`, `load_mcp_servers`, `_mcp_get_curl`, `_mcp_get_cacert`) with `env_lookup(...)`, while preserving explicit empty-string `CODE_CACERT`/`CLAUDE_CACERT` disable semantics in `_tool_fetch_url`.
 
 **Acceptance criteria:**
-- [x] `src/tools.pl` checks `CODE_SHELL_TIMEOUT`, `CODE_SHELL_MAX_OUTPUT`, `CODE_FETCH_MAX_OUTPUT`, `CODE_CURL`, `CODE_CACERT` with `CLAUDE_*` fallback.
-- [x] `src/system_info.pl` checks `CODE_SYSTEM_INFO_FILE` with fallback to `CLAUDE_SYSTEM_INFO_FILE`.
-- [x] TLS prompt instruction in `src/system_info.pl` and `src/prompts.pl` outputs `"$CODE_CURL" --cacert "$CODE_CACERT"`.
+- [ ] All 10 fallback sites across `src/tools.pl` (5), `src/providers.pl` (1 three-key lookup), and `src/mcp.pl` (4) call `env_lookup(...)`.
+- [ ] `_tool_fetch_url()` still omits `--cacert` when `CODE_CACERT=''` or `CLAUDE_CACERT=''` is explicitly present in `%ENV`.
+- [ ] Standalone syntax check `perl -c src/mcp.pl` passes cleanly without warnings.
 
 **Verification:**
-- [x] Syntax check: `perl -c src/tools.pl`, `perl -c src/system_info.pl`, `perl -c src/prompts.pl`
-- [x] Existing prompt tests pass: `prove -I. t/system_info_prompts.t`
+- [ ] Standalone syntax check: `perl -c src/mcp.pl`
+- [ ] Build succeeds: `perl build.pl`
+- [ ] Tests pass: `prove -I. t/tools_and_prompts_config.t t/providers_and_mcp_config.t t/tool_fetch_url.t t/shell_timeout_truncation.t t/mcp.t`
 
-**Dependencies:** Task 1, Task 2
+**Dependencies:** Task 1
 
 **Files likely touched:**
 - `src/tools.pl`
-- `src/system_info.pl`
-- `src/prompts.pl`
+- `src/providers.pl`
+- `src/mcp.pl`
 
 **Estimated scope:** Medium (3 files)
 
 ---
 
-#### Task 4: Modernize Providers and MCP Client (`src/providers.pl`, `src/mcp.pl`)
-**Description:** Modernize Gemini thinking variable to vendor-branded `GEMINI_THINKING` (with fallbacks) and update MCP server discovery and transport configuration to `CODE_*` variables.
+## Task 4: Refactor session, menu, and main entrypoint modules to use `env_lookup`
+
+**Description:** Replace repetitive environment variable fallback checks in `src/session_store.pl` (`get_sessions_dir`, `get_max_saved_sessions`), `src/session.pl` (compaction limits, keep turns, auto-compact thresholds, and auto-title), `src/models_menu.pl` (`select_model_interactive`), `src/sessions_menu.pl` (`select_session_interactive`), and `src/main.pl` (`handle_openai_switch`, startup provider lookup) with `env_lookup(...)`.
 
 **Acceptance criteria:**
-- [x] `src/providers.pl` checks `GEMINI_THINKING`, then `CODE_GEMINI_THINKING`, then `CLAUDE_GEMINI_THINKING`.
-- [x] `src/mcp.pl` checks `CODE_MCP_CONFIG` and `CODE_MCP_SERVERS` with `CLAUDE_*` fallback.
-- [x] `src/mcp.pl` checks `CODE_CURL` and `CODE_CACERT` with `CLAUDE_*` fallback.
+- [ ] All 13 fallback sites across `src/session_store.pl` (2), `src/session.pl` (7), `src/models_menu.pl` (1), `src/sessions_menu.pl` (1), and `src/main.pl` (2) call `env_lookup(...)`.
+- [ ] `perl -c src/session_store.pl` passes cleanly with `use strict; use warnings;`.
+- [ ] Empty legacy compaction env vars (e.g., `CLAUDE_COMPACT_MAX_LINES=''`) return `undef` from `env_lookup` and fall back cleanly to defaults without numeric warnings.
 
 **Verification:**
-- [x] Syntax check: `perl -c src/providers.pl`, `perl -c src/mcp.pl`
-- [x] MCP and provider tests pass: `prove -I. t/mcp.t t/thinking_visuals.t`
+- [ ] Standalone syntax check: `perl -c src/session_store.pl`
+- [ ] Build succeeds: `perl build.pl`
+- [ ] Tests pass: `prove -I. t/session_and_repl_config.t t/session_store.t t/compact_context.t t/session_title.t t/sessions_menu.t t/select_model_interactive.t t/openai_switch.t`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
-- `src/providers.pl`
-- `src/mcp.pl`
-
-**Estimated scope:** Small (2 files)
-
----
-
-#### Task 5: Modernize Session Management, Menus, and REPL Entrypoint
-**Description:** Update session storage parameters, auto-compaction triggers, interactive raw menus, and the main REPL entrypoint to use `CODE_*` variables, while setting both modern and legacy variables upon model/session updates.
-
-**Acceptance criteria:**
-- [x] `src/session_store.pl` checks `CODE_SESSIONS_DIR` and `CODE_MAX_SESSIONS` with `CLAUDE_*` fallback.
-- [x] `src/session.pl` checks `CODE_COMPACT_MAX_LINES`, `CODE_COMPACT_MAX_BYTES`, `CODE_COMPACT_KEEP_TURNS`, `CODE_AUTO_COMPACT`, `CODE_COMPACT_THRESHOLD_CHARS`, `CODE_COMPACT_THRESHOLD_TURNS`, `CODE_SESSION_AUTO_TITLE` with `CLAUDE_*` fallback.
-- [x] When updating max tokens or model in `src/session.pl`, sets both `CODE_*` and `CLAUDE_*` in `%ENV`.
-- [x] `src/sessions_menu.pl` and `src/models_menu.pl` check `CODE_TEST_RAW` with `CLAUDE_TEST_RAW` fallback.
-- [x] `src/main.pl` checks `CODE_PROVIDER` and `CODE_MODEL` with fallback to `CLAUDE_*`, and sets `to_save{CODE_MODEL}`.
-
-**Verification:**
-- [x] Assemble artifact: `perl build.pl`
-- [x] Syntax check: `perl -c code-agent.pl`
-- [x] Session tests pass: `prove -I. t/session_*.t t/models_command.t`
-
-**Dependencies:** Tasks 1-4
-
-**Files likely touched:**
 - `src/session_store.pl`
 - `src/session.pl`
-- `src/sessions_menu.pl`
 - `src/models_menu.pl`
+- `src/sessions_menu.pl`
 - `src/main.pl`
 
 **Estimated scope:** Medium (5 files)
 
 ---
 
-### Checkpoint: Domain Modules
-- [x] `perl build.pl` regenerates `code-agent.pl` without errors.
-- [x] `perl -c code-agent.pl` passes.
+### Checkpoint: All Modules Refactored
+- [ ] Zero remaining repetitive `CODE_*`/`CLAUDE_*` fallback expressions in the 12 refactored `src/*.pl` modules
+- [ ] `src/system_info.pl` remains self-contained and standalone CLI/tests (`perl scripts/detect_system_info.pl --plain`, `prove -I. t/system_info.t t/system_info_prompts.t`) pass
 
 ---
 
-### Phase 3: Installers & Installation Scripts
+### Phase 3: Build, Compatibility, Context Sync & Full Verification
 
-#### Task 6: Modernize Installation Scripts (`Install.command`, `modern-install.command`)
-**Description:** Update both installer scripts to write `export CODE_PROVIDER=...`, `export CODE_CURL=...`, and `export CODE_CACERT=...` into `~/.code-agent/env`, and resolve runtime provider/model defaults using `CODE_*` with fallback to `CLAUDE_*`.
+## Task 5: Rebuild artifact, verify Perl 5.8.6 compatibility, refresh context docs, and run full test suite
+
+**Description:** Assemble `code-agent.pl`, verify source-to-artifact sync and strict Perl 5.8.6 syntax compatibility across all Perl files, document `env_lookup(@keys)` in `context/modules.md`, regenerate AST/dependency/symbol graphs and `context/signatures.md`, verify context integrity, and run the complete test suite.
 
 **Acceptance criteria:**
-- [x] `Install.command` exports `CODE_PROVIDER`, `CODE_CURL`, `CODE_CACERT`.
-- [x] `Install.command` checks `CODE_PROVIDER` / `CODE_MODEL` with `CLAUDE_*` fallback during installation verification.
-- [x] `modern-install.command` exports `CODE_PROVIDER`, `CODE_CURL`, `CODE_CACERT`.
-- [x] `modern-install.command` checks `CODE_PROVIDER` / `CODE_MODEL` with `CLAUDE_*` fallback.
+- [ ] `perl build.pl --check` exits 0 and `perl -c code-agent.pl` passes cleanly.
+- [ ] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` exits 0.
+- [ ] `context/modules.md` documents `env_lookup(@keys)`, symbol graphs and `context/signatures.md` are regenerated, and `verify_context.py --root .` passes.
+- [ ] Entire test suite (`prove -I. t/*.t`) passes 100%, and `perl scripts/detect_system_info.pl --plain` exits 0.
 
 **Verification:**
-- [x] Shell script syntax validation: `bash -n Install.command && bash -n modern-install.command`
-- [x] Installer tests pass: `prove -I. t/installer_sysinfo.t t/env_config.t`
+- [ ] Build & sync: `perl build.pl && perl build.pl --check && perl -c code-agent.pl`
+- [ ] Minimum Perl version: `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+- [ ] Context sync: `ast_scanner.py`, `dependency_graph.py`, `symbol_graph.py --export-signatures context/signatures.md`, `verify_context.py --root .`
+- [ ] Full test suite: `prove -I. t/*.t`
+- [ ] Standalone CLI check: `perl scripts/detect_system_info.pl --plain`
 
-**Dependencies:** Task 5
-
-**Files likely touched:**
-- `Install.command`
-- `modern-install.command`
-
-**Estimated scope:** Small (2 files)
-
----
-
-### Phase 4: Test Suite & Backward-Compatibility Verification
-
-#### Task 7: Update Test Suite & Add Dedicated Fallback Tests
-**Description:** Update test files to use and verify `CODE_*` variables, while adding explicit test assertions in `t/env_config.t` or dedicated test verifying that legacy `CLAUDE_*` variables continue to function as fallbacks.
-
-**Acceptance criteria:**
-- [x] Test harness mock setups use `CODE_CURL` and `CODE_CACERT`.
-- [x] Specific tests for `CODE_SHELL_MAX_OUTPUT`, `CODE_FETCH_MAX_OUTPUT`, `CODE_AUTO_MODE`, `CODE_MAX_RETRIES`, `CODE_RETRY_DELAY`, `CODE_AUTO_COMPACT`, `CODE_SESSIONS_DIR` updated and passing.
-- [x] Explicit fallback tests verify that if only `CLAUDE_<VAR>` is defined, the agent correctly reads and respects it.
-- [x] Explicit test verifies that `CODE_<VAR>` takes precedence when both `CODE_<VAR>` and `CLAUDE_<VAR>` are defined.
-- [x] All 44 test files pass.
-
-**Verification:**
-- [x] Run full test suite: `prove -I. t/*.t`
-
-**Dependencies:** Tasks 1-6
+**Dependencies:** Tasks 2, 3, 4
 
 **Files likely touched:**
-- `t/env_config.t`
-- `t/retry.t`
-- `t/auto_manual_commands.t`
-- `t/shell_timeout_truncation.t`
-- `t/tool_fetch_url.t`
-- `t/system_info_prompts.t`
-- Other `t/*.t` test files as needed
-
-**Estimated scope:** Medium (4-6 test files)
-
----
-
-### Checkpoint: Test Suite
-- [x] `prove -I. t/*.t` reports 100% test success.
-
----
-
-### Phase 5: Documentation & Context Synchronization
-
-#### Task 8: Update Documentation (`README.md`, `README.txt`, `AGENTS.md`)
-**Description:** Update documentation tables, code snippets, and environment variable lists to show `CODE_*` as the primary configuration variables, while noting legacy `CLAUDE_*` compatibility.
-
-**Acceptance criteria:**
-- [x] `README.md` environment variable table and examples updated to `CODE_*` (and `GEMINI_THINKING`).
-- [x] `README.txt` environment variable section updated to `CODE_*`.
-- [x] `AGENTS.md` instructions and variable catalog updated to `CODE_*`.
-
-**Verification:**
-- [x] Documentation tests pass: `t/retry.t` checks for documented variables.
-
-**Dependencies:** Task 7
-
-**Files likely touched:**
-- `README.md`
-- `README.txt`
-- `AGENTS.md`
-
-**Estimated scope:** Small (3 files)
-
----
-
-#### Task 9: Static Syntax Verification & Context Graph Synchronization
-**Description:** Run Perl 5.8.6 static syntax check across all Perl scripts and regenerate the codebase context and symbol graphs as required by AGENTS.md.
-
-**Acceptance criteria:**
-- [x] `scripts/check_minimum_version.pl --perl 5.008006` passes with zero errors on all files.
-- [x] `build.pl --check` confirms `code-agent.pl` is strictly in sync with `src/*.pl`.
-- [x] AST scanner, dependency graph, and symbol graph regenerated.
-- [x] `verify_context.py` passes without errors.
-
-**Verification:**
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
-- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
-
-**Dependencies:** Tasks 1-8
-
-**Files likely touched:**
+- `code-agent.pl`
+- `context/modules.md`
 - `context/signatures.md`
-- `.context_cache/*`
+- `.context_cache/ast_manifest.json`
+- `.context_cache/symbol_graph.json`
 
-**Estimated scope:** Small (generated context artifacts)
+**Estimated scope:** Medium (5 files, mostly generated)
 
 ---
 
 ### Checkpoint: Complete
-- [x] 100% test suite passing (`prove -I. t/*.t`).
-- [x] Clean build and sync verified (`perl build.pl --check`).
-- [x] Zero Perl 5.8.6 syntax incompatibilities.
-- [x] Context documentation verified.
-
----
+- [ ] All acceptance criteria met
+- [ ] All tests pass with zero warnings/regressions
+- [ ] Ready for code review
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Existing user setups with `~/.code-agent/env` break | High | Read helpers check `CODE_*` first and fall back to `CLAUDE_*`. |
-| Sub-processes expecting `CLAUDE_CURL` in system prompts break | Medium | System prompts advertise `$CODE_CURL` while code ensures both are populated or supported in scripts. |
-| Test suite failures due to hardcoded `CLAUDE_*` in mock configurations | Medium | Systematically update tests and add fallback assertions. |
-
----
+| Breaking standalone `require src/system_info.pl` in `scripts/detect_system_info.pl`, `t/system_info.t`, or `t/system_info_prompts.t` | High | Keep `src/system_info.pl` self-contained (do not depend on `src/header.pl`'s `env_lookup`); verify standalone CLI and tests explicitly. |
+| Perl prototype warning or syntax failure on standalone `perl -c src/mcp.pl` or `perl -c src/session_store.pl` | Medium | Define `sub env_lookup` without prototypes (`sub env_lookup { ... }`) and always invoke with parentheses `env_lookup(...)`. |
+| Accidentally changing `_tool_fetch_url()` empty `CODE_CACERT=''` disable behavior | Medium | Preserve the `exists $ENV{CODE_CACERT} || exists $ENV{CLAUDE_CACERT}` branch after calling `env_lookup('CODE_CACERT', 'CLAUDE_CACERT')`. |
+| Perl 5.10+ syntax creeping into helper or refactored call sites (e.g., `//`) | High | Run `scripts/check_minimum_version.pl --perl 5.008006` in Task 1 and Task 5. |
 
 ## Open Questions
-- None. Requirements are clear: modernize generic `CLAUDE_*` variables to `CODE_*`, normalize `GEMINI_THINKING`, retain vendor-specific API credentials, and preserve fallback compatibility.
+- None — Issue #44 explicitly endorses multi-key `env_lookup` in `src/header.pl`, and all call sites and standalone constraints have been verified directly against the codebase and test suite.

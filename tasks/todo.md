@@ -1,25 +1,27 @@
-# TODO: Generic Environment Variable Migration (CLAUDE_* to CODE_*)
+# Task Checklist: Refactor `env_lookup()` Helper in `src/header.pl` (Issue #44)
 
-## Phase 1: Foundation & Core Configuration Modules
-- [x] **Task 1**: Modernize core configuration & helpers in `src/header.pl` (`CODE_CURL`, `CODE_CACERT`, `CODE_MAX_TOKENS`, `CODE_CONTEXT`, `CODE_MAX_RETRIES`, `CODE_RETRY_DELAY`, `CODE_TEST_TTY`, `CODE_AUTO_MODE`, `CODE_SHELL_TIMEOUT`, `CODE_SHELL_MAX_OUTPUT`, `CODE_FETCH_MAX_OUTPUT`, `CODE_MODEL`)
-- [x] **Task 2**: Modernize low-level runtime modules (`src/transport.pl`, `src/terminal.pl`, `src/ui.pl` for `CODE_TEST_TTY`, `CODE_TMPDIR`, `CODE_TEST_FORK_FAIL`, `CODE_DEBUG_INPUT`, `CODE_TYPE_DELAY`)
-- [x] **Checkpoint 1**: Pure Perl 5.8.6 syntax check on modified foundation files
+## Phase 1: Foundation
+- [x] **Task 1**: Add pure Perl 5.8.6 `sub env_lookup` (multi-key, no prototype) in `src/header.pl`, refactor all 12 env fallback sites in `src/header.pl`, and add unit tests for `env_lookup()` in `t/header_config.t`
+  - Verify: `perl build.pl && perl -c code-agent.pl && prove -I. t/header_config.t t/retry.t t/ctx_command.t t/auto_manual_commands.t`
 
-## Phase 2: Domain Modules & Subsystems
-- [x] **Task 3**: Modernize tools, system info, and prompts (`src/tools.pl`, `src/system_info.pl`, `src/prompts.pl` for `CODE_SHELL_TIMEOUT`, `CODE_SHELL_MAX_OUTPUT`, `CODE_FETCH_MAX_OUTPUT`, `CODE_CURL`, `CODE_CACERT`, `CODE_SYSTEM_INFO_FILE`, prompt TLS directives)
-- [x] **Task 4**: Modernize providers and MCP client (`src/providers.pl`, `src/mcp.pl` for `GEMINI_THINKING`, `CODE_MCP_CONFIG`, `CODE_MCP_SERVERS`, `CODE_CURL`, `CODE_CACERT`)
-- [x] **Task 5**: Modernize session management, menus, and REPL entrypoint (`src/session.pl`, `src/session_store.pl`, `src/sessions_menu.pl`, `src/models_menu.pl`, `src/main.pl` for `CODE_SESSIONS_DIR`, `CODE_MAX_SESSIONS`, `CODE_SESSION_AUTO_TITLE`, `CODE_AUTO_COMPACT`, `CODE_COMPACT_*`, `CODE_TEST_RAW`, `CODE_PROVIDER`, `CODE_MODEL`)
-- [x] **Checkpoint 2**: Standalone artifact assembled and syntax verified (`perl build.pl && perl -c code-agent.pl`)
+### Checkpoint: Foundation
+- [x] `env_lookup()` unit tests and header config suites pass; build is clean
 
-## Phase 3: Installers & Installation Scripts
-- [x] **Task 6**: Modernize installation scripts (`Install.command`, `modern-install.command` for `CODE_PROVIDER`, `CODE_CURL`, `CODE_CACERT`, `CODE_MODEL` with fallback)
-- [x] **Checkpoint 3**: Shell script syntax check on `Install.command` and `modern-install.command`
+## Phase 2: Migrate Subsystem Modules
+- [x] **Task 2**: Refactor low-level runtime modules (`src/transport.pl`, `src/terminal.pl`, `src/ui.pl` — 6 sites) to use `env_lookup(...)`
+  - Verify: `perl build.pl && prove -I. t/low_level_runtime_config.t t/call_api.t t/startup_status.t t/thinking_visuals.t`
+- [x] **Task 3**: Refactor tools, providers, and MCP client (`src/tools.pl`, `src/providers.pl`, `src/mcp.pl` — 10 sites, preserving `CODE_CACERT=''` `exists` semantics in `_tool_fetch_url`) to use `env_lookup(...)`
+  - Verify: `perl -c src/mcp.pl && perl build.pl && prove -I. t/tools_and_prompts_config.t t/providers_and_mcp_config.t t/tool_fetch_url.t t/shell_timeout_truncation.t t/mcp.t`
+- [x] **Task 4**: Refactor session, menu, and main entrypoint modules (`src/session_store.pl`, `src/session.pl`, `src/models_menu.pl`, `src/sessions_menu.pl`, `src/main.pl` — 13 sites) to use `env_lookup(...)`
+  - Verify: `perl -c src/session_store.pl && perl build.pl && prove -I. t/session_and_repl_config.t t/session_store.t t/compact_context.t t/session_title.t t/sessions_menu.t t/select_model_interactive.t t/openai_switch.t`
 
-## Phase 4: Test Suite & Backward-Compatibility Verification
-- [x] **Task 7**: Update test suite harness & add backward compatibility tests (`t/*.t` updated for `CODE_*` variables, fallback test in `t/env_config.t`)
-- [x] **Checkpoint 4**: Full test suite passes 100% (`prove -I. t/*.t`)
+### Checkpoint: All Modules Refactored
+- [x] Zero remaining repetitive `CODE_*`/`CLAUDE_*` fallback blocks in the 12 refactored `src/*.pl` modules
+- [x] Standalone `src/system_info.pl` remains intact (`perl scripts/detect_system_info.pl --plain` and `prove -I. t/system_info.t t/system_info_prompts.t` pass)
 
-## Phase 5: Documentation & Context Synchronization
-- [x] **Task 8**: Update documentation and context artifacts (`README.md`, `README.txt`, `AGENTS.md`, `context/`)
-- [x] **Task 9**: Run Perl 5.8.6 static syntax checker and codebase context synchronization (`scripts/check_minimum_version.pl`, `ast_scanner.py`, `dependency_graph.py`, `symbol_graph.py`, `verify_context.py`)
-- [x] **Checkpoint 5**: 100% test pass, strict Perl 5.8.6 compliance verified, context artifacts up to date
+## Phase 3: Build, Compatibility, Context Sync & Full Verification
+- [x] **Task 5**: Rebuild `code-agent.pl`, verify `build.pl --check` and Perl 5.8.6 minimum version compliance, update `context/modules.md`, refresh AST/dependency/symbol graphs + `context/signatures.md`, run `verify_context.py`, and run full test suite (`prove -I. t/*.t`)
+  - Verify: `perl build.pl && perl build.pl --check && perl -c code-agent.pl && perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl && prove -I. t/*.t`
+
+### Checkpoint: Complete
+- [x] All acceptance criteria met and full suite green; ready for review

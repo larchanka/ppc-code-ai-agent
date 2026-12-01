@@ -27,6 +27,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 ### Core Subroutines in `main`
 
 #### Provider Management & Setup
+- `env_lookup(@keys)`: Returns the first defined, non-empty value from `%ENV` across `@keys` in priority order (preserving `'0'`, skipping `undef` keys and empty strings, and returning `undef` if none match).
 - `configure_provider($provider)`: Configures `$API_KEY`, `$MODEL`, `$API_URL`, and `$ANTHROPIC_VERSION` for `anthropic`, `gemini`, or `openai`.
 - `get_env_file_path()`: Resolves the environment file path (`~/.code-agent/env`).
 - `load_env_file([$file])`: Loads environment variables from the environment file if not already set in `%ENV`.
