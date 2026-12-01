@@ -90,6 +90,20 @@ sub run_module_snippet {
     );
     is($out5, 'LOW', 'Gemini 3 prioritizes GEMINI_THINKING=low over high fallbacks');
 
+    my $out5b = run_module_snippet($files, $test_gemini3,
+        GEMINI_THINKING        => '',
+        CODE_GEMINI_THINKING   => 'high',
+        CLAUDE_GEMINI_THINKING => 'low'
+    );
+    is($out5b, 'HIGH', 'Gemini 3 falls back to CODE_GEMINI_THINKING when GEMINI_THINKING is empty');
+
+    my $out5c = run_module_snippet($files, $test_gemini3,
+        GEMINI_THINKING        => '',
+        CODE_GEMINI_THINKING   => '',
+        CLAUDE_GEMINI_THINKING => 'high'
+    );
+    is($out5c, 'HIGH', 'Gemini 3 falls back to CLAUDE_GEMINI_THINKING when GEMINI_THINKING and CODE_GEMINI_THINKING are empty');
+
     # Gemini 2.5: checks thinkingBudget
     my $test_gemini25 = q{
         $MODEL = 'gemini-2.5-pro';
@@ -150,6 +164,12 @@ sub run_module_snippet {
         CLAUDE_MCP_CONFIG => '/legacy/mcp.json'
     );
     is($out3, '/modern/mcp.json', 'get_mcp_config_path prioritizes CODE_MCP_CONFIG over CLAUDE_MCP_CONFIG');
+
+    my $out4 = run_module_snippet($files, $test_path,
+        CODE_MCP_CONFIG   => '',
+        CLAUDE_MCP_CONFIG => '/legacy/mcp.json'
+    );
+    is($out4, '/legacy/mcp.json', 'get_mcp_config_path falls back to CLAUDE_MCP_CONFIG when CODE_MCP_CONFIG is empty');
 }
 
 # ==================================================================
@@ -182,6 +202,13 @@ sub run_module_snippet {
         CLAUDE_MCP_SERVERS => '{"legacy_srv":{"url":"http://legacy.local"}}'
     );
     is($out3, 'modern_srv', 'load_mcp_config prioritizes CODE_MCP_SERVERS over CLAUDE_MCP_SERVERS');
+
+    my $out4 = run_module_snippet($files, $test_servers,
+        HOME               => '/tmp/nonexistent',
+        CODE_MCP_SERVERS   => '',
+        CLAUDE_MCP_SERVERS => '{"legacy_srv":{"url":"http://legacy.local"}}'
+    );
+    is($out4, 'legacy_srv', 'load_mcp_config falls back to CLAUDE_MCP_SERVERS when CODE_MCP_SERVERS is empty');
 }
 
 # ==================================================================
@@ -210,6 +237,12 @@ sub run_module_snippet {
     );
     is($out3, '/modern/bin/curl', '_mcp_get_curl prioritizes CODE_CURL over CLAUDE_CURL');
 
+    my $out3b = run_module_snippet($files, $test_curl,
+        CODE_CURL   => '',
+        CLAUDE_CURL => '/legacy/bin/curl'
+    );
+    is($out3b, '/legacy/bin/curl', '_mcp_get_curl falls back to CLAUDE_CURL when CODE_CURL is empty');
+
     my $test_cacert = q{
         print _mcp_get_cacert();
     };
@@ -229,6 +262,12 @@ sub run_module_snippet {
         CLAUDE_CACERT => '/legacy/etc/cacert.pem'
     );
     is($out6, '/modern/etc/cacert.pem', '_mcp_get_cacert prioritizes CODE_CACERT over CLAUDE_CACERT');
+
+    my $out7 = run_module_snippet($files, $test_cacert,
+        CODE_CACERT   => '',
+        CLAUDE_CACERT => '/legacy/etc/cacert.pem'
+    );
+    is($out7, '/legacy/etc/cacert.pem', '_mcp_get_cacert falls back to CLAUDE_CACERT when CODE_CACERT is empty');
 }
 
 done_testing();
