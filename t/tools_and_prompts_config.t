@@ -125,6 +125,19 @@ SNIP
     );
     like($out_t3, qr/TIMEOUT=55;/, '_tool_run_shell prefers CODE_SHELL_TIMEOUT over CLAUDE_SHELL_TIMEOUT');
 
+    my $out_t4 = run_module_snippet($files, $shell_snippet,
+        CODE_SHELL_TIMEOUT   => '',
+        CLAUDE_SHELL_TIMEOUT => '45',
+        SHELL_TIMEOUT        => '30'
+    );
+    like($out_t4, qr/TIMEOUT=45;/, '_tool_run_shell falls back to CLAUDE_SHELL_TIMEOUT when CODE_SHELL_TIMEOUT is empty');
+
+    my $out_t5 = run_module_snippet($files, "\$ENV{SHELL_TIMEOUT} = '35';\n$shell_snippet",
+        CODE_SHELL_TIMEOUT   => '',
+        CLAUDE_SHELL_TIMEOUT => ''
+    );
+    like($out_t5, qr/TIMEOUT=35;/, '_tool_run_shell falls back to runtime SHELL_TIMEOUT when CODE_ and CLAUDE_ are empty');
+
     # Max output fallback: CLAUDE_SHELL_MAX_OUTPUT
     my $out_m1 = run_module_snippet($files, $shell_snippet, CLAUDE_SHELL_MAX_OUTPUT => '12000');
     like($out_m1, qr/MAX=12000/, '_tool_run_shell falls back to CLAUDE_SHELL_MAX_OUTPUT');
@@ -140,6 +153,19 @@ SNIP
         SHELL_MAX_OUTPUT        => '8000'
     );
     like($out_m3, qr/MAX=15000/, '_tool_run_shell prefers CODE_SHELL_MAX_OUTPUT over CLAUDE_SHELL_MAX_OUTPUT');
+
+    my $out_m4 = run_module_snippet($files, $shell_snippet,
+        CODE_SHELL_MAX_OUTPUT   => '',
+        CLAUDE_SHELL_MAX_OUTPUT => '12000',
+        SHELL_MAX_OUTPUT        => '8000'
+    );
+    like($out_m4, qr/MAX=12000/, '_tool_run_shell falls back to CLAUDE_SHELL_MAX_OUTPUT when CODE_SHELL_MAX_OUTPUT is empty');
+
+    my $out_m5 = run_module_snippet($files, "\$ENV{SHELL_MAX_OUTPUT} = '9000';\n$shell_snippet",
+        CODE_SHELL_MAX_OUTPUT   => '',
+        CLAUDE_SHELL_MAX_OUTPUT => ''
+    );
+    like($out_m5, qr/MAX=9000/, '_tool_run_shell falls back to runtime SHELL_MAX_OUTPUT when CODE_ and CLAUDE_ are empty');
 }
 
 # ==================================================================
@@ -212,6 +238,19 @@ SNIP
     );
     like($out_fm3, qr/FETCH_MAX=2000/, '_tool_fetch_url prefers CODE_FETCH_MAX_OUTPUT over CLAUDE_FETCH_MAX_OUTPUT');
 
+    my $out_fm4 = run_module_snippet($files, $fetch_max_snippet,
+        CODE_FETCH_MAX_OUTPUT   => '',
+        CLAUDE_FETCH_MAX_OUTPUT => '1000',
+        FETCH_MAX_OUTPUT        => '500'
+    );
+    like($out_fm4, qr/FETCH_MAX=1000/, '_tool_fetch_url falls back to CLAUDE_FETCH_MAX_OUTPUT when CODE_FETCH_MAX_OUTPUT is empty');
+
+    my $out_fm5 = run_module_snippet($files, "\$ENV{FETCH_MAX_OUTPUT} = '750';\n$fetch_max_snippet",
+        CODE_FETCH_MAX_OUTPUT   => '',
+        CLAUDE_FETCH_MAX_OUTPUT => ''
+    );
+    like($out_fm5, qr/FETCH_MAX=750/, '_tool_fetch_url falls back to runtime FETCH_MAX_OUTPUT when CODE_ and CLAUDE_ are empty');
+
     # 4.2 & 4.3 Testing curl binary and cacert resolution
     my $curl_inspect_snippet = <<'SNIP';
 no warnings 'redefine';
@@ -271,6 +310,12 @@ SNIP
     );
     like($out_c3, qr/RECORDED: MODERN_CURL/, '_tool_fetch_url prefers CODE_CURL over CLAUDE_CURL');
 
+    my $out_c4 = run_module_snippet($files, $curl_inspect_snippet,
+        CODE_CURL   => '',
+        CLAUDE_CURL => $legacy_curl
+    );
+    like($out_c4, qr/RECORDED: LEGACY_CURL/, '_tool_fetch_url falls back to CLAUDE_CURL when CODE_CURL is empty');
+
     # 4.3 CODE_CACERT vs CLAUDE_CACERT
     my $dummy_cert1 = "$tmpdir/cert1.pem";
     open my $cf1, '>', $dummy_cert1; print $cf1 "cert1"; close $cf1;
@@ -295,6 +340,36 @@ SNIP
         CLAUDE_CACERT => $dummy_cert1
     );
     like($out_ca3, qr/--cacert\s+['"]?$dummy_cert2['"]?/, '_tool_fetch_url prefers CODE_CACERT over CLAUDE_CACERT');
+
+    my $out_ca4 = run_module_snippet($files, $curl_inspect_snippet,
+        CODE_CURL     => $dummy_recorder,
+        CODE_CACERT   => '',
+        CLAUDE_CACERT => $dummy_cert1
+    );
+    like($out_ca4, qr/--cacert\s+['"]?$dummy_cert1['"]?/, '_tool_fetch_url falls back to CLAUDE_CACERT when CODE_CACERT is empty');
+
+    # Explicit empty CODE_CACERT / CLAUDE_CACERT disables --cacert even when $CACERT is a valid file
+    my $cacert_exists_snippet = $curl_inspect_snippet;
+    $cacert_exists_snippet =~ s/^(_tool_fetch_url\()/\$CACERT = '$dummy_cert1';\n$1/m;
+
+    my $out_ca5 = run_module_snippet($files, "delete \$ENV{CLAUDE_CACERT};\n$cacert_exists_snippet",
+        CODE_CURL   => $dummy_recorder,
+        CODE_CACERT => ''
+    );
+    like($out_ca5, qr/^RECORDED: /m, '_tool_fetch_url runs curl when CODE_CACERT is explicitly empty');
+    unlike($out_ca5, qr/--cacert/, '_tool_fetch_url omits --cacert when CODE_CACERT is explicitly empty even if $CACERT exists');
+
+    my $out_ca6 = run_module_snippet($files, "delete \$ENV{CODE_CACERT};\n$cacert_exists_snippet",
+        CODE_CURL     => $dummy_recorder,
+        CLAUDE_CACERT => ''
+    );
+    like($out_ca6, qr/^RECORDED: /m, '_tool_fetch_url runs curl when CLAUDE_CACERT is explicitly empty');
+    unlike($out_ca6, qr/--cacert/, '_tool_fetch_url omits --cacert when CLAUDE_CACERT is explicitly empty even if $CACERT exists');
+
+    my $out_ca7 = run_module_snippet($files, "delete \$ENV{CODE_CACERT}; delete \$ENV{CLAUDE_CACERT};\n$cacert_exists_snippet",
+        CODE_CURL => $dummy_recorder
+    );
+    like($out_ca7, qr/--cacert\s+['"]?$dummy_cert1['"]?/, '_tool_fetch_url falls back to $CACERT when neither CODE_CACERT nor CLAUDE_CACERT exists in %ENV');
 }
 
 done_testing();

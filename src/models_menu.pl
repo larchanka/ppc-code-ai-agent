@@ -150,7 +150,7 @@ sub select_model_interactive {
     return undef unless @models;
 
     my $is_tty = -t $in_fh;
-    my $test_raw = defined $ENV{CODE_TEST_RAW} ? $ENV{CODE_TEST_RAW} : $ENV{CLAUDE_TEST_RAW};
+    my $test_raw = env_lookup('CODE_TEST_RAW', 'CLAUDE_TEST_RAW');
     if (!$is_tty && !$FORCE_RAW && !$test_raw) {
         return _select_model_nontty(\@models, $current_model, $in_fh, $out_fh);
     }

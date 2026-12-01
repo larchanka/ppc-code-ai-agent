@@ -677,14 +677,12 @@ sub _tool_run_shell {
     return "Cancelled by user." unless confirm_tool("Run this command: $command");
     return '(no output)' if index($command, "\0") >= 0;
 
-    my $env_timeout = (defined $ENV{CODE_SHELL_TIMEOUT} && length $ENV{CODE_SHELL_TIMEOUT}) ? $ENV{CODE_SHELL_TIMEOUT}
-                    : ((defined $ENV{CLAUDE_SHELL_TIMEOUT} && length $ENV{CLAUDE_SHELL_TIMEOUT}) ? $ENV{CLAUDE_SHELL_TIMEOUT} : $ENV{SHELL_TIMEOUT});
+    my $env_timeout = env_lookup('CODE_SHELL_TIMEOUT', 'CLAUDE_SHELL_TIMEOUT', 'SHELL_TIMEOUT');
     my $timeout = resolve_timeout_param($input)
         || ($env_timeout ? int($env_timeout) : undef)
         || $SHELL_TIMEOUT;
 
-    my $env_max = (defined $ENV{CODE_SHELL_MAX_OUTPUT} && length $ENV{CODE_SHELL_MAX_OUTPUT}) ? $ENV{CODE_SHELL_MAX_OUTPUT}
-                : ((defined $ENV{CLAUDE_SHELL_MAX_OUTPUT} && length $ENV{CLAUDE_SHELL_MAX_OUTPUT}) ? $ENV{CLAUDE_SHELL_MAX_OUTPUT} : $ENV{SHELL_MAX_OUTPUT});
+    my $env_max = env_lookup('CODE_SHELL_MAX_OUTPUT', 'CLAUDE_SHELL_MAX_OUTPUT', 'SHELL_MAX_OUTPUT');
     my $max_output = resolve_max_output_param($input)
         || ($env_max ? int($env_max) : undef)
         || $SHELL_MAX_OUTPUT;
@@ -701,18 +699,16 @@ sub _tool_fetch_url {
     return "Cancelled by user." unless confirm_tool("Fetch URL '$url'?");
 
     my $timeout = resolve_timeout_param($input) || 15;
-    my $env_fetch_max = (defined $ENV{CODE_FETCH_MAX_OUTPUT} && length $ENV{CODE_FETCH_MAX_OUTPUT}) ? $ENV{CODE_FETCH_MAX_OUTPUT}
-                      : ((defined $ENV{CLAUDE_FETCH_MAX_OUTPUT} && length $ENV{CLAUDE_FETCH_MAX_OUTPUT}) ? $ENV{CLAUDE_FETCH_MAX_OUTPUT} : $ENV{FETCH_MAX_OUTPUT});
+    my $env_fetch_max = env_lookup('CODE_FETCH_MAX_OUTPUT', 'CLAUDE_FETCH_MAX_OUTPUT', 'FETCH_MAX_OUTPUT');
     my $max_bytes = resolve_max_output_param($input)
         || ($env_fetch_max ? int($env_fetch_max) : undef)
         || $FETCH_MAX_OUTPUT;
 
-    my $curl_bin = (defined $ENV{CODE_CURL} && length $ENV{CODE_CURL}) ? $ENV{CODE_CURL}
-                 : (defined $ENV{CLAUDE_CURL} && length $ENV{CLAUDE_CURL}) ? $ENV{CLAUDE_CURL}
-                 : ($CURL || 'curl');
-    my $cacert = (defined $ENV{CODE_CACERT} && length $ENV{CODE_CACERT}) ? $ENV{CODE_CACERT}
-               : ((defined $ENV{CLAUDE_CACERT} && length $ENV{CLAUDE_CACERT}) ? $ENV{CLAUDE_CACERT}
-               : ((exists $ENV{CODE_CACERT} || exists $ENV{CLAUDE_CACERT}) ? '' : ($CACERT || '')));
+    my $env_curl = env_lookup('CODE_CURL', 'CLAUDE_CURL');
+    my $curl_bin = defined $env_curl ? $env_curl : ($CURL || 'curl');
+    my $env_cacert = env_lookup('CODE_CACERT', 'CLAUDE_CACERT');
+    my $cacert = defined $env_cacert ? $env_cacert
+               : ((exists $ENV{CODE_CACERT} || exists $ENV{CLAUDE_CACERT}) ? '' : ($CACERT || ''));
 
     my $tmp_out = _create_secure_tempfile('fetch-out', '.txt');
     my $tmp_err = _create_secure_tempfile('fetch-err', '.txt');

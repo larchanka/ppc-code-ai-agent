@@ -29,9 +29,8 @@ sub handle_openai_switch {
     my $custom_key;
 
     if ($is_interactive) {
-        my $default_model = (defined $ENV{CODE_MODEL} && length $ENV{CODE_MODEL})
-            ? $ENV{CODE_MODEL}
-            : ($ENV{CLAUDE_MODEL} || 'local-model');
+        my $default_model = env_lookup('CODE_MODEL', 'CLAUDE_MODEL');
+        $default_model = 'local-model' unless defined $default_model;
         print "Enter model name [default: $default_model] (Esc or Ctrl+C to cancel):\n";
         my $m_input = read_line_or_cancel("> ");
         if (!defined $m_input) {
@@ -161,10 +160,8 @@ sub init_application {
 
     # Determine provider: if not explicitly specified, use Anthropic if key exists,
     # otherwise Gemini (free tier; new users are guided here).
-    my $_want_provider = defined $ENV{CODE_PROVIDER} && length $ENV{CODE_PROVIDER}
-        ? $ENV{CODE_PROVIDER}
-        : $ENV{CLAUDE_PROVIDER};
-    if (!defined $_want_provider || $_want_provider eq '') {
+    my $_want_provider = env_lookup('CODE_PROVIDER', 'CLAUDE_PROVIDER');
+    if (!defined $_want_provider) {
         $_want_provider = $ENV{ANTHROPIC_API_KEY} ? 'anthropic' : 'gemini';
     }
     startup_status_step("configuring provider ($_want_provider)");

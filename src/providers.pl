@@ -225,11 +225,7 @@ sub _clean_gemini_schema {
 # Gemini 2.5 uses thinkingBudget (0..24576, -1 for dynamic) rather than thinkingLevel,
 # so we branch on the model name.
 sub _gemini_thinking_config {
-    my $thinking_val = defined $ENV{GEMINI_THINKING} && length $ENV{GEMINI_THINKING}
-                     ? $ENV{GEMINI_THINKING}
-                     : defined $ENV{CODE_GEMINI_THINKING} && length $ENV{CODE_GEMINI_THINKING}
-                     ? $ENV{CODE_GEMINI_THINKING}
-                     : $ENV{CLAUDE_GEMINI_THINKING};
+    my $thinking_val = env_lookup('GEMINI_THINKING', 'CODE_GEMINI_THINKING', 'CLAUDE_GEMINI_THINKING');
     my $want_high = lc($thinking_val || 'low') eq 'high';
     if (defined $MODEL && $MODEL =~ /^gemini-3/) {
         return { thinkingLevel => $want_high ? 'HIGH' : 'LOW' };

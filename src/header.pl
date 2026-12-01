@@ -36,9 +36,25 @@ binmode STDERR, ':encoding(UTF-8)';
 $| = 1;
 
 # --- Configuration ---
+sub env_lookup {
+    for my $key (@_) {
+        next unless defined $key;
+        return $ENV{$key} if defined $ENV{$key} && length $ENV{$key};
+    }
+    return undef;
+}
+
 my $home_dir = $ENV{HOME} || '.';
-my $CURL   = (defined $ENV{CODE_CURL} && length $ENV{CODE_CURL}) ? $ENV{CODE_CURL} : ($ENV{CLAUDE_CURL} || (-x "$home_dir/.code-agent/toolchain/bin/curl" ? "$home_dir/.code-agent/toolchain/bin/curl" : (-x '/usr/local/code-toolchain/bin/curl' ? '/usr/local/code-toolchain/bin/curl' : 'curl')));
-my $CACERT = (defined $ENV{CODE_CACERT} && length $ENV{CODE_CACERT}) ? $ENV{CODE_CACERT} : ($ENV{CLAUDE_CACERT} || (-f "$home_dir/.code-agent/build/src/cacert.pem" ? "$home_dir/.code-agent/build/src/cacert.pem" : (-f '/usr/local/code-toolchain/cacert.pem' ? '/usr/local/code-toolchain/cacert.pem' : '')));
+my $CURL   = env_lookup('CODE_CURL', 'CLAUDE_CURL');
+$CURL = -x "$home_dir/.code-agent/toolchain/bin/curl" ? "$home_dir/.code-agent/toolchain/bin/curl"
+      : -x '/usr/local/code-toolchain/bin/curl'       ? '/usr/local/code-toolchain/bin/curl'
+      : 'curl'
+    unless defined $CURL;
+my $CACERT = env_lookup('CODE_CACERT', 'CLAUDE_CACERT');
+$CACERT = -f "$home_dir/.code-agent/build/src/cacert.pem" ? "$home_dir/.code-agent/build/src/cacert.pem"
+        : -f '/usr/local/code-toolchain/cacert.pem'       ? '/usr/local/code-toolchain/cacert.pem'
+        : ''
+    unless defined $CACERT;
 
 sub parse_context_size {
     my ($input) = @_;
@@ -76,13 +92,7 @@ sub format_context_size {
 our $MAX_TOKENS = 16384;
 
 sub init_max_tokens {
-    my $raw_env;
-    for my $k (qw(CODE_MAX_TOKENS CODE_CONTEXT CLAUDE_MAX_TOKENS CLAUDE_CONTEXT)) {
-        if (defined $ENV{$k} && length $ENV{$k}) {
-            $raw_env = $ENV{$k};
-            last;
-        }
-    }
+    my $raw_env = env_lookup(qw(CODE_MAX_TOKENS CODE_CONTEXT CLAUDE_MAX_TOKENS CLAUDE_CONTEXT));
     if (defined $raw_env) {
         my $parsed = parse_context_size($raw_env);
         $MAX_TOKENS = $parsed if defined $parsed;
@@ -96,9 +106,7 @@ our $MAX_RETRIES = 3;
 our $RETRY_DELAY = 5;
 
 sub get_max_retries {
-    my $raw = (defined $ENV{CODE_MAX_RETRIES} && length $ENV{CODE_MAX_RETRIES})
-        ? $ENV{CODE_MAX_RETRIES}
-        : $ENV{CLAUDE_MAX_RETRIES};
+    my $raw = env_lookup('CODE_MAX_RETRIES', 'CLAUDE_MAX_RETRIES');
     if (defined $raw && $raw =~ /^\s*(-?\d+)\s*$/) {
         my $val = int($1);
         return $val < 0 ? 0 : $val;
@@ -109,9 +117,7 @@ sub get_max_retries {
 sub get_retry_delay {
     my ($attempt) = @_;
     my $base = $RETRY_DELAY;
-    my $raw = (defined $ENV{CODE_RETRY_DELAY} && length $ENV{CODE_RETRY_DELAY})
-        ? $ENV{CODE_RETRY_DELAY}
-        : $ENV{CLAUDE_RETRY_DELAY};
+    my $raw = env_lookup('CODE_RETRY_DELAY', 'CLAUDE_RETRY_DELAY');
     if (defined $raw && $raw =~ /^\s*(-?\d+(?:\.\d+)?)\s*$/) {
         my $val = $1 + 0;
         $base = $val < 0 ? 0 : $val;
@@ -250,13 +256,13 @@ if (!-t STDOUT || exists $ENV{NO_COLOR}) {
 }
 
 sub cursor_hide {
-    my $test_tty = defined $ENV{CODE_TEST_TTY} ? $ENV{CODE_TEST_TTY} : $ENV{CLAUDE_TEST_TTY};
+    my $test_tty = env_lookup('CODE_TEST_TTY', 'CLAUDE_TEST_TTY');
     my $is_tty = defined $test_tty ? $test_tty : -t STDOUT;
     print "\x1b[?25l" if $is_tty;
 }
 
 sub cursor_show {
-    my $test_tty = defined $ENV{CODE_TEST_TTY} ? $ENV{CODE_TEST_TTY} : $ENV{CLAUDE_TEST_TTY};
+    my $test_tty = env_lookup('CODE_TEST_TTY', 'CLAUDE_TEST_TTY');
     my $is_tty = defined $test_tty ? $test_tty : -t STDOUT;
     print "\x1b[?25h" if $is_tty;
 }
@@ -275,33 +281,25 @@ our $VERSION = '1.4.5';
 
 # Autonomous tool execution mode. When enabled, tools that normally require
 # confirmation (write_file, run_shell) execute immediately without prompting.
-our $AUTO_MODE = ((defined $ENV{CODE_AUTO_MODE} && length $ENV{CODE_AUTO_MODE})
-    ? $ENV{CODE_AUTO_MODE}
-    : $ENV{CLAUDE_AUTO_MODE}) ? 1 : 0;
+our $AUTO_MODE = env_lookup('CODE_AUTO_MODE', 'CLAUDE_AUTO_MODE') ? 1 : 0;
 
 # Default shell execution timeout in seconds. Overridable via CODE_SHELL_TIMEOUT,
 # CLAUDE_SHELL_TIMEOUT, SHELL_TIMEOUT, or per-call timeout parameter.
-my $env_shell_timeout = (defined $ENV{CODE_SHELL_TIMEOUT} && length $ENV{CODE_SHELL_TIMEOUT})
-    ? $ENV{CODE_SHELL_TIMEOUT}
-    : ((defined $ENV{CLAUDE_SHELL_TIMEOUT} && length $ENV{CLAUDE_SHELL_TIMEOUT}) ? $ENV{CLAUDE_SHELL_TIMEOUT} : $ENV{SHELL_TIMEOUT});
+my $env_shell_timeout = env_lookup('CODE_SHELL_TIMEOUT', 'CLAUDE_SHELL_TIMEOUT', 'SHELL_TIMEOUT');
 our $SHELL_TIMEOUT = defined $env_shell_timeout && $env_shell_timeout =~ /^\d+$/ && $env_shell_timeout > 0
     ? int($env_shell_timeout)
     : 30;
 
 # Default shell output cap in bytes. Overridable via CODE_SHELL_MAX_OUTPUT,
 # CLAUDE_SHELL_MAX_OUTPUT, SHELL_MAX_OUTPUT, or per-call max_output parameter.
-my $env_shell_max = (defined $ENV{CODE_SHELL_MAX_OUTPUT} && length $ENV{CODE_SHELL_MAX_OUTPUT})
-    ? $ENV{CODE_SHELL_MAX_OUTPUT}
-    : ((defined $ENV{CLAUDE_SHELL_MAX_OUTPUT} && length $ENV{CLAUDE_SHELL_MAX_OUTPUT}) ? $ENV{CLAUDE_SHELL_MAX_OUTPUT} : $ENV{SHELL_MAX_OUTPUT});
+my $env_shell_max = env_lookup('CODE_SHELL_MAX_OUTPUT', 'CLAUDE_SHELL_MAX_OUTPUT', 'SHELL_MAX_OUTPUT');
 our $SHELL_MAX_OUTPUT = defined $env_shell_max && $env_shell_max =~ /^\d+$/ && $env_shell_max > 0
     ? int($env_shell_max)
     : 8192;
 
 # Default fetch_url output cap in bytes. Overridable via CODE_FETCH_MAX_OUTPUT,
 # CLAUDE_FETCH_MAX_OUTPUT, FETCH_MAX_OUTPUT, or per-call max_bytes parameter.
-my $env_fetch_max = (defined $ENV{CODE_FETCH_MAX_OUTPUT} && length $ENV{CODE_FETCH_MAX_OUTPUT})
-    ? $ENV{CODE_FETCH_MAX_OUTPUT}
-    : ((defined $ENV{CLAUDE_FETCH_MAX_OUTPUT} && length $ENV{CLAUDE_FETCH_MAX_OUTPUT}) ? $ENV{CLAUDE_FETCH_MAX_OUTPUT} : $ENV{FETCH_MAX_OUTPUT});
+my $env_fetch_max = env_lookup('CODE_FETCH_MAX_OUTPUT', 'CLAUDE_FETCH_MAX_OUTPUT', 'FETCH_MAX_OUTPUT');
 our $FETCH_MAX_OUTPUT = defined $env_fetch_max && $env_fetch_max =~ /^\d+$/ && $env_fetch_max > 0
     ? int($env_fetch_max)
     : 32768;
@@ -322,9 +320,7 @@ our (%MCP_SERVERS, %MCP_TOOLS, %UNTRUSTED_OUTPUT_TOOLS);
 # switching, the caller catches with eval and stays on current provider.
 sub configure_provider {
     my ($provider) = @_;
-    my $model_env = (defined $ENV{CODE_MODEL} && length $ENV{CODE_MODEL})
-        ? $ENV{CODE_MODEL}
-        : $ENV{CLAUDE_MODEL};
+    my $model_env = env_lookup('CODE_MODEL', 'CLAUDE_MODEL');
     if ($provider eq 'gemini') {
         $ENV{GEMINI_API_KEY} or die "GEMINI_API_KEY is not set.\n";
         $API_KEY = $ENV{GEMINI_API_KEY};

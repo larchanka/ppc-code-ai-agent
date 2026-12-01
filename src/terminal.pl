@@ -19,9 +19,7 @@
     # what arrives during IME input on physical hardware.
     my $_dbg_last_t;
     sub _debug_log {
-        my $dbg_file = (defined $ENV{CODE_DEBUG_INPUT} && length $ENV{CODE_DEBUG_INPUT})
-            ? $ENV{CODE_DEBUG_INPUT}
-            : $ENV{CLAUDE_DEBUG_INPUT};
+        my $dbg_file = env_lookup('CODE_DEBUG_INPUT', 'CLAUDE_DEBUG_INPUT');
         return unless $dbg_file;
         open(my $fh, '>>', $dbg_file) or return;
         # Prefix each line with seconds elapsed since previous log. Helps isolate whether

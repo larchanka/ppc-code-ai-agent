@@ -113,6 +113,9 @@ sub run_header_snippet {
 
     my $out3 = run_header_snippet('cursor_hide();', CODE_TEST_TTY => '0', CLAUDE_TEST_TTY => '1');
     is($out3, '', 'cursor functions prefer CODE_TEST_TTY over CLAUDE_TEST_TTY');
+
+    my $out4 = run_header_snippet('cursor_hide();', CODE_TEST_TTY => '', CLAUDE_TEST_TTY => '1');
+    is($out4, "\x1b[?25l\x1b[?25h", 'cursor functions fall back to CLAUDE_TEST_TTY when CODE_TEST_TTY is empty');
 }
 
 # ==================================================================
@@ -127,6 +130,9 @@ sub run_header_snippet {
 
     my $out3 = run_header_snippet('print $AUTO_MODE;', CODE_AUTO_MODE => '1', CLAUDE_AUTO_MODE => '0');
     is($out3, '1', '$AUTO_MODE prefers CODE_AUTO_MODE over CLAUDE_AUTO_MODE');
+
+    my $out4 = run_header_snippet('print $AUTO_MODE;', CODE_AUTO_MODE => '0', CLAUDE_AUTO_MODE => '1');
+    is($out4, '0', '$AUTO_MODE preserves CODE_AUTO_MODE=0 over CLAUDE_AUTO_MODE=1');
 }
 
 # ==================================================================
@@ -179,6 +185,108 @@ sub run_header_snippet {
 
     my $out5 = run_header_snippet('configure_provider("openai"); print $MODEL;', OPENAI_BASE_URL => 'http://localhost:8080/v1', CODE_MODEL => 'openai-test-model');
     is($out5, 'openai-test-model', 'configure_provider respects CODE_MODEL for openai');
+}
+
+# ==================================================================
+# 8. env_lookup() unit tests
+# ==================================================================
+{
+    require $header_file;
+
+    {
+        local %ENV = %ENV;
+        delete $ENV{TEST_ENV_LOOKUP_A};
+        delete $ENV{TEST_ENV_LOOKUP_B};
+        delete $ENV{TEST_ENV_LOOKUP_C};
+        delete $ENV{TEST_ENV_LOOKUP_D};
+
+        # No arguments and all-unset keys
+        is(env_lookup(), undef, 'env_lookup with no keys returns undef');
+        is(env_lookup('TEST_ENV_LOOKUP_A'), undef, 'env_lookup returns undef when single key is unset');
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B', 'TEST_ENV_LOOKUP_C'),
+            undef,
+            'env_lookup returns undef when all keys are unset'
+        );
+        ok(!exists $ENV{TEST_ENV_LOOKUP_A}, 'env_lookup does not autovivify unset key A in %ENV');
+        ok(!exists $ENV{TEST_ENV_LOOKUP_B}, 'env_lookup does not autovivify unset key B in %ENV');
+        ok(!exists $ENV{TEST_ENV_LOOKUP_C}, 'env_lookup does not autovivify unset key C in %ENV');
+
+        # Single key
+        $ENV{TEST_ENV_LOOKUP_A} = 'alpha';
+        is(env_lookup('TEST_ENV_LOOKUP_A'), 'alpha', 'env_lookup returns value for set single key');
+
+        # 2-key precedence
+        $ENV{TEST_ENV_LOOKUP_B} = 'beta';
+        is(env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B'), 'alpha', 'env_lookup prefers first key over second');
+        delete $ENV{TEST_ENV_LOOKUP_A};
+        is(env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B'), 'beta', 'env_lookup falls back to second key when first is unset');
+
+        # 3-key and 4-key precedence
+        $ENV{TEST_ENV_LOOKUP_C} = 'gamma';
+        $ENV{TEST_ENV_LOOKUP_D} = 'delta';
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B', 'TEST_ENV_LOOKUP_C'),
+            'beta',
+            'env_lookup returns first set key in 3-key list'
+        );
+        delete $ENV{TEST_ENV_LOOKUP_B};
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B', 'TEST_ENV_LOOKUP_C'),
+            'gamma',
+            'env_lookup falls back to 3rd key when first two are unset'
+        );
+        delete $ENV{TEST_ENV_LOOKUP_C};
+        is(
+            env_lookup(qw(TEST_ENV_LOOKUP_A TEST_ENV_LOOKUP_B TEST_ENV_LOOKUP_C TEST_ENV_LOOKUP_D)),
+            'delta',
+            'env_lookup falls back to 4th key when first three are unset'
+        );
+
+        # Empty string fallback
+        $ENV{TEST_ENV_LOOKUP_A} = '';
+        $ENV{TEST_ENV_LOOKUP_B} = '';
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B', 'TEST_ENV_LOOKUP_D'),
+            'delta',
+            'env_lookup skips empty string values and falls through to next non-empty key'
+        );
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B'),
+            undef,
+            'env_lookup returns undef when all set keys are empty strings'
+        );
+
+        # Preserves falsy non-empty value '0'
+        $ENV{TEST_ENV_LOOKUP_A} = '0';
+        $ENV{TEST_ENV_LOOKUP_B} = 'fallback';
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A'),
+            '0',
+            'env_lookup preserves single key with value "0"'
+        );
+        is(
+            env_lookup('TEST_ENV_LOOKUP_A', 'TEST_ENV_LOOKUP_B'),
+            '0',
+            'env_lookup preserves "0" in earlier key without falling back to later key'
+        );
+
+        # undef key handling without warnings
+        my @warnings;
+        local $SIG{__WARN__} = sub { push @warnings, @_ };
+        is(
+            env_lookup(undef, 'TEST_ENV_LOOKUP_C', undef, 'TEST_ENV_LOOKUP_B'),
+            'fallback',
+            'env_lookup skips undef keys safely and resolves subsequent valid key'
+        );
+        is(
+            env_lookup(undef, undef),
+            undef,
+            'env_lookup returns undef when all keys are undef'
+        );
+        is(scalar(@warnings), 0, 'env_lookup emits no warnings on undef keys or unset env vars');
+        ok(!exists $ENV{TEST_ENV_LOOKUP_C}, 'env_lookup still does not autovivify unset keys after mixed lookup');
+    }
 }
 
 done_testing();

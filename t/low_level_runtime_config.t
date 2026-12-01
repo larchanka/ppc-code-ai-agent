@@ -55,6 +55,9 @@ sub run_module_snippet {
 
     my $out4 = run_module_snippet([$header_file, $transport_file], 'print "TTY=" . _is_tty_active() . ";";', CODE_TEST_TTY => '1', CLAUDE_TEST_TTY => '0');
     like($out4, qr/TTY=1;/, '_is_tty_active prefers CODE_TEST_TTY=1 over CLAUDE_TEST_TTY=0');
+
+    my $out5 = run_module_snippet([$header_file, $transport_file], 'print "TTY=" . _is_tty_active() . ";";', CODE_TEST_TTY => '', CLAUDE_TEST_TTY => '1');
+    like($out5, qr/TTY=1;/, '_is_tty_active falls back to CLAUDE_TEST_TTY=1 when CODE_TEST_TTY is empty');
 }
 
 # ==================================================================
@@ -72,6 +75,9 @@ sub run_module_snippet {
 
     my $out3 = run_module_snippet([$header_file, $transport_file], 'my $f = _create_secure_tempfile("tst", ".txt"); print $f; unlink $f;', CODE_TMPDIR => $tmp2, CLAUDE_TMPDIR => $tmp1);
     like($out3, qr{^\Q$tmp2\E/code-agent-tst-}, '_create_secure_tempfile prefers CODE_TMPDIR over CLAUDE_TMPDIR');
+
+    my $out4 = run_module_snippet([$header_file, $transport_file], 'my $f = _create_secure_tempfile("tst", ".txt"); print $f; unlink $f;', CODE_TMPDIR => '', CLAUDE_TMPDIR => $tmp1);
+    like($out4, qr{^\Q$tmp1\E/code-agent-tst-}, '_create_secure_tempfile falls back to CLAUDE_TMPDIR when CODE_TMPDIR is empty');
 }
 
 # ==================================================================
@@ -101,6 +107,9 @@ sub run_module_snippet {
 
     my $out3 = run_module_snippet([$header_file, $ui_file, $transport_file], $snippet, CODE_TEST_FORK_FAIL => '0', CLAUDE_TEST_FORK_FAIL => '1', CODE_TEST_TTY => '1');
     unlike($out3, qr/fork unavailable/i, '_execute_curl prefers CODE_TEST_FORK_FAIL=0 over CLAUDE_TEST_FORK_FAIL=1');
+
+    my $out4 = run_module_snippet([$header_file, $ui_file, $transport_file], $snippet, CODE_TEST_FORK_FAIL => '', CLAUDE_TEST_FORK_FAIL => '1', CODE_TEST_TTY => '1');
+    like($out4, qr/fork unavailable/i, '_execute_curl falls back to CLAUDE_TEST_FORK_FAIL=1 when CODE_TEST_FORK_FAIL is empty');
 }
 
 # ==================================================================
@@ -126,6 +135,10 @@ sub run_module_snippet {
     run_module_snippet([$header_file, $terminal_file], $snippet, CODE_DEBUG_INPUT => $log_modern, CLAUDE_DEBUG_INPUT => $log_legacy);
     ok(-f $log_modern, '_debug_log creates modern file when both set');
     ok(!-f $log_legacy, '_debug_log does not touch legacy file when CODE_DEBUG_INPUT is set');
+
+    my $log_empty_fb = "$tmp/dbg_empty_fb.log";
+    run_module_snippet([$header_file, $terminal_file], $snippet, CODE_DEBUG_INPUT => '', CLAUDE_DEBUG_INPUT => $log_empty_fb);
+    ok(-f $log_empty_fb, '_debug_log falls back to CLAUDE_DEBUG_INPUT when CODE_DEBUG_INPUT is empty');
 }
 
 # ==================================================================
@@ -142,6 +155,9 @@ sub run_module_snippet {
 
     my $out3 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TEST_TTY => '0', CLAUDE_TEST_TTY => '1');
     like($out3, qr/STARTUP=0;/, '_can_show_startup_status prefers CODE_TEST_TTY=0 over CLAUDE_TEST_TTY=1');
+
+    my $out4 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TEST_TTY => '', CLAUDE_TEST_TTY => '1');
+    like($out4, qr/STARTUP=1;/, '_can_show_startup_status falls back to CLAUDE_TEST_TTY=1 when CODE_TEST_TTY is empty');
 }
 
 # ==================================================================
@@ -164,6 +180,9 @@ sub run_module_snippet {
 
     my $out3 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TYPE_DELAY => '0', CLAUDE_TYPE_DELAY => '0.05');
     like($out3, qr/ELAPSED=0\.00/, 'slow_print prefers CODE_TYPE_DELAY=0 over CLAUDE_TYPE_DELAY');
+
+    my $out4 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TYPE_DELAY => '', CLAUDE_TYPE_DELAY => '0.02');
+    like($out4, qr/ELAPSED=0\.0[8-9]|ELAPSED=0\.1/, 'slow_print falls back to CLAUDE_TYPE_DELAY when CODE_TYPE_DELAY is empty');
 }
 
 done_testing();

@@ -12,10 +12,8 @@ our $MCP_REQ_ID = 1;
 # 2. Local mcp_servers.json in current directory
 # 3. User config: ~/.code-agent/mcp.json
 sub get_mcp_config_path {
-    my $env_path = defined $ENV{CODE_MCP_CONFIG} && length $ENV{CODE_MCP_CONFIG}
-                 ? $ENV{CODE_MCP_CONFIG}
-                 : $ENV{CLAUDE_MCP_CONFIG};
-    if (defined $env_path && length $env_path) {
+    my $env_path = env_lookup('CODE_MCP_CONFIG', 'CLAUDE_MCP_CONFIG');
+    if (defined $env_path) {
         my $path = $env_path;
         my $home = $ENV{HOME} || '.';
         $path =~ s/^~(?:\/|$)/$home\//;
@@ -151,10 +149,8 @@ sub load_mcp_config {
     }
 
     # 2. Merge from CODE_MCP_SERVERS or CLAUDE_MCP_SERVERS environment variable
-    my $env_val = defined $ENV{CODE_MCP_SERVERS} && length $ENV{CODE_MCP_SERVERS}
-                ? $ENV{CODE_MCP_SERVERS}
-                : $ENV{CLAUDE_MCP_SERVERS};
-    if (defined $env_val && length $env_val) {
+    my $env_val = env_lookup('CODE_MCP_SERVERS', 'CLAUDE_MCP_SERVERS');
+    if (defined $env_val) {
         my $parsed;
         if ($env_val =~ /^\s*\{/) {
             $parsed = parse_mcp_config($env_val);
@@ -400,8 +396,8 @@ sub mcp_normalize_tool {
 our $MCP_TMP_COUNTER = 0;
 
 sub _mcp_get_curl {
-    return $ENV{CODE_CURL} if defined $ENV{CODE_CURL} && length $ENV{CODE_CURL};
-    return $ENV{CLAUDE_CURL} if defined $ENV{CLAUDE_CURL} && length $ENV{CLAUDE_CURL};
+    my $env_curl = env_lookup('CODE_CURL', 'CLAUDE_CURL');
+    return $env_curl if defined $env_curl;
     return $CURL if defined $CURL && length $CURL;
     my $home_dir = $ENV{HOME} || '.';
     return "$home_dir/.code-agent/toolchain/bin/curl" if -x "$home_dir/.code-agent/toolchain/bin/curl";
@@ -409,8 +405,8 @@ sub _mcp_get_curl {
 }
 
 sub _mcp_get_cacert {
-    return $ENV{CODE_CACERT} if defined $ENV{CODE_CACERT} && length $ENV{CODE_CACERT};
-    return $ENV{CLAUDE_CACERT} if defined $ENV{CLAUDE_CACERT} && length $ENV{CLAUDE_CACERT};
+    my $env_cacert = env_lookup('CODE_CACERT', 'CLAUDE_CACERT');
+    return $env_cacert if defined $env_cacert;
     return $CACERT if defined $CACERT && length $CACERT;
     my $home_dir = $ENV{HOME} || '.';
     return "$home_dir/.code-agent/build/src/cacert.pem" if -f "$home_dir/.code-agent/build/src/cacert.pem";
