@@ -1,7 +1,7 @@
 
 # --- curl invocation (TLS 1.2/1.3 toolchain curl) ---
 sub _is_tty_active {
-    my $test_tty = defined $ENV{CODE_TEST_TTY} ? $ENV{CODE_TEST_TTY} : $ENV{CLAUDE_TEST_TTY};
+    my $test_tty = env_lookup('CODE_TEST_TTY', 'CLAUDE_TEST_TTY');
     return defined $test_tty ? ($test_tty ? 1 : 0) : (-t STDOUT ? 1 : 0);
 }
 
@@ -29,9 +29,7 @@ sub _read_and_unlink {
 # Avoids symlink attacks and PID collisions in shared temporary directories.
 sub _create_secure_tempfile {
     my ($prefix, $suffix) = @_;
-    my $tmpdir = (defined $ENV{CODE_TMPDIR} && length $ENV{CODE_TMPDIR})
-        ? $ENV{CODE_TMPDIR}
-        : $ENV{CLAUDE_TMPDIR};
+    my $tmpdir = env_lookup('CODE_TMPDIR', 'CLAUDE_TMPDIR');
     my $dir = $tmpdir || ( -d "$ENV{HOME}/.code-agent/tmp" ? "$ENV{HOME}/.code-agent/tmp" : '/tmp' );
     my ($fh, $filename) = eval {
         tempfile("code-agent-$prefix-$$-XXXXXXXX", DIR => $dir, SUFFIX => $suffix, UNLINK => 0)
@@ -122,7 +120,7 @@ sub _execute_curl {
     my $http_code = '';
 
     if ($use_live_timer) {
-        my $test_fork_fail = defined $ENV{CODE_TEST_FORK_FAIL} ? $ENV{CODE_TEST_FORK_FAIL} : $ENV{CLAUDE_TEST_FORK_FAIL};
+        my $test_fork_fail = env_lookup('CODE_TEST_FORK_FAIL', 'CLAUDE_TEST_FORK_FAIL');
         my $pid = (defined $test_fork_fail && $test_fork_fail) ? undef : fork();
         if (defined $pid) {
             if ($pid == 0) {
