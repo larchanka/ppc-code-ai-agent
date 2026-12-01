@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Code Agent — AI for Vintage PowerPC Macs</title>
-<meta name="description" content="A self-contained terminal AI agent for Mac OS X 10.4 Tiger PowerPC Macs. Claude, Gemini and local LLMs on your vintage iBook, PowerBook or Power Mac — zero dependencies.">
+<title>Code Agent — Lightweight, Portable, Environment-Aware AI Coding Agent</title>
+<meta name="description" content="A modern AI coding agent that doesn't need a modern computer. Pure Perl 5.8.6, zero CPAN dependencies, ~9–15 MB RAM, environment-aware — runs on PowerPC Macs, minimal Linux (Alpine, antiX, Tiny Core, Raspberry Pi), and modern Unix.">
 <style>
 :root{
   --bg:#0a0c10;
@@ -258,25 +258,25 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <header class="hero crt" id="top">
   <div class="wrap">
     <div>
-      <span class="hero-badge"><span class="dot"></span>SELF-CONTAINED · NO CPAN · NO XCODE · NO COMPILING</span>
-      <h1>A real AI coding agent for your <span class="accent">2005 PowerPC Mac</span>.</h1>
-      <p class="lead" id="typeline">Code Agent brings Claude, Gemini and local LLMs to Mac OS X 10.4 Tiger — turning a vintage iBook or Power Mac into a fully autonomous terminal coding assistant with zero dependencies.</p>
+      <span class="hero-badge"><span class="dot"></span>LIGHTWEIGHT · PORTABLE · ENVIRONMENT-AWARE · ~9–15 MB RAM</span>
+      <h1>A modern AI coding agent that <span class="accent">doesn't need a modern computer</span>.</h1>
+      <p class="lead" id="typeline">Modern AI. Vintage Hardware. Minimal Footprint. Pure Perl 5.8.6 with zero CPAN dependencies (~9–15 MB RAM) — bringing environment-aware Claude, Gemini, and local LLMs to PowerPC Macs, minimal Linux, and modern Unix.</p>
       <div class="hero-cta">
         <a href="#start" class="btn primary">⌘ Launch in 2 minutes</a>
         <a href="#features" class="btn">Explore features ↓</a>
       </div>
       <div class="hero-meta">
-        <span><b>Perl 5.8.6</b> pure stdlib</span>
-        <span><b>TLS 1.2/1.3</b> bundled curl</span>
+        <span><b>~9–15 MB</b> RAM footprint</span>
+        <span><b>Perl 5.8.6</b> zero CPAN</span>
+        <span><b>Environment</b> aware</span>
         <span><b>9 tools</b> + sub-agents</span>
-        <span><b>MIT</b> licensed</span>
       </div>
     </div>
 
     <div class="term" id="heroTerm">
       <div class="term-bar">
         <span class="d d1"></span><span class="d d2"></span><span class="d d3"></span>
-        <span class="title">Terminal — iBook G4 · Tiger</span>
+        <span class="title">Terminal — PowerPC G4 · ~12 MB RAM</span>
         <div class="term-controls">
           <button id="termReplay" title="replay demo">↻ replay</button>
           <button id="termSpeed" title="toggle speed">≫ speed</button>
@@ -290,10 +290,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <!-- ============ STATS ============ -->
 <div class="stats">
   <div class="wrap">
+    <div class="stat reveal"><div class="n"><em>~9–15</em> MB</div><div class="l">Local RAM footprint</div></div>
     <div class="stat reveal"><div class="n"><em>0</em></div><div class="l">CPAN dependencies</div></div>
-    <div class="stat reveal"><div class="n"><em>3</em></div><div class="l">AI providers</div></div>
-    <div class="stat reveal"><div class="n"><em>9</em></div><div class="l">Native agent tools</div></div>
-    <div class="stat reveal"><div class="n"><em>1</em></div><div class="l">Perl file = whole agent</div></div>
+    <div class="stat reveal"><div class="n"><em>9</em>+MCP</div><div class="l">Native &amp; remote tools</div></div>
+    <div class="stat reveal"><div class="n"><em>1</em></div><div class="l">Pure Perl 5.8.6 file</div></div>
   </div>
 </div>
 
@@ -302,34 +302,34 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="wrap">
     <div class="reveal">
       <span class="eyebrow">The Idea</span>
-      <h2>Your vintage Mac deserves modern AI.</h2>
-      <p class="sub">A 20-year-old iBook is a wonderful machine — silent, beautiful, distraction-free. But it's locked out of the modern web: Tiger's OpenSSL speaks only SSLv3/TLS 1.0, and today's toolchains won't run on PowerPC without days of compiling.</p>
-      <p class="sub" style="margin-top:14px">Code Agent breaks both barriers at once: a 100% pure-Perl agent that runs on the stock Perl 5.8.6 shipped with Tiger, plus a prebuilt TLS&nbsp;1.2/1.3 curl binary tuned for PowerPC. Copy one folder, double-click, chat.</p>
+      <h2>Modern AI. Vintage Hardware. Minimal Footprint.</h2>
+      <p class="sub">Most AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js, Electron, or Python runtimes — and generate code blindly assuming modern bash, GNU utilities, and Python 3.</p>
+      <p class="sub" style="margin-top:14px">Code Agent takes a different path: 100% pure Perl&nbsp;5.8.6 with zero CPAN dependencies inside a ~9–15&nbsp;MB RAM process. It inspects your host OS, CPU, RAM, shell, and installed runtimes so the code it writes actually runs — from a 2005 PowerPC Mac to a 512&nbsp;MB Alpine Linux box or a modern workstation.</p>
       <div class="idea-points">
-        <div class="idea-point reveal"><div class="ic">🔒</div><div><b>TLS 1.2 &amp; 1.3 on Tiger</b><span>A statically-linked PowerPC curl with OpenSSL 1.0.2u and a current Mozilla root bundle talk to any modern HTTPS API.</span></div></div>
-        <div class="idea-point reveal"><div class="ic">📦</div><div><b>Zero dependencies</b><span>JSON parsing, readline, Markdown rendering, menus, session store — everything is hand-written pure Perl, nothing to install.</span></div></div>
-        <div class="idea-point reveal"><div class="ic">🧠</div><div><b>Context engineered for slow CPUs</b><span>Automatic compaction, sub-agent delegation and output caps keep the G4 responsive even in long sessions.</span></div></div>
+        <div class="idea-point reveal"><div class="ic">🎮</div><div><b>Flagship proof point — built on a PowerPC G4</b><span>Not a toy demo: on a real PowerPC G4 running Mac OS X Leopard, Code Agent orchestrated autonomous sub-agents to design, implement, and debug a complete playable game end-to-end.</span></div></div>
+        <div class="idea-point reveal"><div class="ic">🧭</div><div><b>Environment-aware code generation</b><span>Detects OS, CPU, RAM, shell, BSD vs GNU userland, and runtimes into ~/.code-agent/system.info — injecting &lt;system_environment&gt; rules into prompts and displaying live tables via /sysinfo.</span></div></div>
+        <div class="idea-point reveal"><div class="ic">⚡</div><div><b>Honest ~9–15 MB resource model</b><span>LLM inference runs remotely (Anthropic Claude, Google Gemini, or LAN Ollama/llama.cpp), keeping local file I/O, Git/shell orchestration, and sub-agents inside ~9–15 MB (child processes and remote MCP servers run independently).</span></div></div>
       </div>
     </div>
     <div class="reveal">
       <div class="pain bad-panel">
-        <div class="head bad"><span>✕ Without Code Agent</span><span>10.4 Tiger</span></div>
+        <div class="head bad"><span>✕ Heavyweight Coding Agents</span><span>Node / Electron / Python</span></div>
         <ul>
-          <li><span class="ic">✕</span>Modern APIs reject Tiger's SSLv3 / TLS 1.0 handshake</li>
-          <li><span class="ic">✕</span>No Python 3, Node, Rust or modern Perl available</li>
-          <li><span class="ic">✕</span>MacPorts / Homebrew don't exist for this machine</li>
-          <li><span class="ic">✕</span>Compiling toolchains takes hours on a G4</li>
-          <li><span class="ic">✕</span>AI assistants simply can't reach vintage hardware</li>
+          <li><span class="ic">✕</span>Require 500 MB – 2 GB+ RAM just to boot the runtime</li>
+          <li><span class="ic">✕</span>Depend on Node.js, Python 3, Rust, or sprawling package trees</li>
+          <li><span class="ic">✕</span>Fail on legacy CPUs, vintage PowerPC, or minimal Linux boxes</li>
+          <li><span class="ic">✕</span>Generate GNU/Python-3-only code blind to host constraints</li>
+          <li><span class="ic">✕</span>Locked out of older OSes with outdated TLS stacks</li>
         </ul>
       </div>
       <div class="pain good-panel" style="margin-top:18px">
-        <div class="head good"><span>✓ With Code Agent</span><span>same machine</span></div>
+        <div class="head good"><span>✓ Code Agent</span><span>~9–15 MB · Pure Perl 5.8.6</span></div>
         <ul>
-          <li><span class="ic">✓</span>Bundled TLS 1.2/1.3 curl + current CA bundle</li>
-          <li><span class="ic">✓</span>Runs on stock Perl 5.8.6 out of the box</li>
-          <li><span class="ic">✓</span>One folder, one double-click installer</li>
-          <li><span class="ic">✓</span>Claude · Gemini · local LAN models</li>
-          <li><span class="ic">✓</span>Autonomous tools: read, write, edit, run, fetch</li>
+          <li><span class="ic">✓</span>~9–15 MB local Perl process with zero CPAN dependencies</li>
+          <li><span class="ic">✓</span>Runs anywhere Perl 5.8.6+ and curl exist (PowerPC, Linux, macOS)</li>
+          <li><span class="ic">✓</span>Environment-aware via system.info &amp; &lt;system_environment&gt;</li>
+          <li><span class="ic">✓</span>Bundled TLS 1.2/1.3 PowerPC curl + system curl on modern Unix</li>
+          <li><span class="ic">✓</span>Claude · Gemini · local LAN models + 9 tools + sub-agents + MCP</li>
         </ul>
       </div>
     </div>
@@ -340,21 +340,21 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <section id="features" style="padding-top:40px">
   <div class="wrap">
     <span class="eyebrow reveal">Features</span>
-    <h2 class="reveal">Everything a serious agent needs,<br>in one Perl file.</h2>
+    <h2 class="reveal">Everything a serious agent needs,<br>in ~9–15 MB of pure Perl.</h2>
 
     <div class="features-grid">
-      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🤖</div><h3>Agentic tool loop</h3><p>The agent plans, calls tools, reads results and iterates — autonomously inspecting directories, reading code, writing files and executing shell commands on your Mac.</p></div>
+      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🪶</div><h3>~9–15 MB RAM &amp; zero CPAN</h3><p>100% pure Perl 5.8.6 standard library — no Node.js, Python 3, Rust, or compilers. Runs comfortably from vintage PowerPC Macs to 128–512 MB minimal Linux systems.</p></div>
+      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🧭</div><h3>Environment-aware prompts</h3><p>Probes host OS, CPU, RAM, shell, and installed runtimes into ~/.code-agent/system.info, injects &lt;system_environment&gt; rules into prompts, and renders /sysinfo tables.</p></div>
       <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔀</div><h3>Multi-provider switching</h3><p>Anthropic Claude, Google Gemini (free tier, no credit card) or any OpenAI-compatible LAN endpoint like Ollama and llama.cpp — switch at runtime with a single slash command.</p></div>
-      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔐</div><h3>Modern TLS on vintage TLS-less OS</h3><p>Bundled prebuilt PowerPC curl with OpenSSL 1.0.2u (TLS 1.2/1.3) plus an up-to-date Mozilla CA bundle — HTTPS just works on Tiger.</p></div>
-      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🛠️</div><h3>9 native tools</h3><p>read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url and invoke_subagent — each hardened with timeouts and output caps.</p></div>
-      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🧭</div><h3>Sub-agent delegation</h3><p>Offload exploration to read-only <b>plan</b> sub-agents or implementation to <b>build</b> sub-agents — isolated contexts, 50-turn budgets, rendered as a live tree.</p></div>
+      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔐</div><h3>Modern TLS everywhere</h3><p>Uses system curl on modern macOS &amp; Linux, and bundles a prebuilt statically-linked PowerPC curl (OpenSSL 1.0.2u, TLS 1.2/1.3) plus Mozilla cacert.pem for Tiger/Leopard.</p></div>
+      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🛠️</div><h3>9 native tools</h3><p>read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url and invoke_subagent — in-process search with zero fork overhead and strict output caps.</p></div>
+      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🤖</div><h3>Sub-agent delegation</h3><p>Offload exploration to read-only <b>plan</b> sub-agents or implementation to <b>build</b> sub-agents — isolated contexts, 50-turn budgets, proven building a full game on PowerPC G4.</p></div>
       <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🌐</div><h3>Remote MCP support</h3><p>Connect Model Context Protocol servers over JSON-RPC: dynamically discovered tools, custom headers, /mcp add / remove / refresh — extend the agent without touching code.</p></div>
       <div class="fcard reveal"><span class="tag">UX</span><div class="fic">💾</div><h3>Sessions &amp; resume</h3><p>Conversations auto-save as 0600-permission JSON under ~/.code-agent/sessions with short IDs, LLM-generated titles, an interactive browser and 100-session retention.</p></div>
-      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">✂️</div><h3>Context compaction</h3><p>Two-tiered automatic + manual /compact truncates old tool output while strictly preserving tool_use/tool_result ID pairs — built for slow PowerPC CPUs and long sessions.</p></div>
-      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">⌨️</div><h3>Vintage terminal UX</h3><p>Pure-Perl VT100 line editor with history and arrow keys, retro typewriter printing, Markdown rendering tuned for Tiger's Terminal.app, /sysinfo hardware tables.</p></div>
-      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">🛡️</div><h3>Manual &amp; autonomous modes</h3><p>/manual requires y/N confirmation before any write, edit or shell action; /auto runs uninterrupted. API-key writes always confirm, regardless of mode.</p></div>
-      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">⏱️</div><h3>Hardened execution</h3><p>Shell commands run in isolated process groups with 30s timeouts and 8 KB output caps; fetch_url validates schemes and fences untrusted output against prompt injection.</p></div>
-      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">🔁</div><h3>Resilient transport</h3><p>Automatic retries with backoff on transient API errors, plus strict Perl 5.8.6 syntax checks enforced in CI on every commit.</p></div>
+      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">✂️</div><h3>Context compaction</h3><p>Two-tiered automatic + manual /compact truncates old tool output while strictly preserving tool_use/tool_result ID pairs — keeping constrained CPUs responsive in long sessions.</p></div>
+      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">⌨️</div><h3>80-column terminal UX</h3><p>Pure-Perl VT100 line editor with history and arrow keys, terminal-aware Markdown rendering, and optional retro typing tuned for vintage Terminal.app and minimal Linux TTY/SSH.</p></div>
+      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">🛡️</div><h3>Manual &amp; autonomous modes</h3><p>/manual requires y/N confirmation before any write, edit, shell, or remote MCP action; /auto runs uninterrupted. API-key writes always confirm, regardless of mode.</p></div>
+      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">⏱️</div><h3>Hardened &amp; resilient</h3><p>Isolated process groups with 30s timeouts and 8 KB shell caps, 32 KB fetch_url caps with prompt-injection fences, automatic retries with 5s backoff, and Perl 5.8.6 CI checks.</p></div>
     </div>
   </div>
 </section>
@@ -363,8 +363,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <section id="providers">
   <div class="wrap">
     <span class="eyebrow reveal">Providers</span>
-    <h2 class="reveal">Three brains, one terminal.</h2>
-    <p class="sub reveal">Switch the active backend any time — provider, model and mode persist in <span style="font-family:var(--mono);color:var(--cyan)">~/.code-agent/env</span> (0600).</p>
+    <h2 class="reveal">Three brains, one ~9–15 MB terminal client.</h2>
+    <p class="sub reveal">LLM inference runs remotely over HTTPS or your LAN while the local agent stays tiny. Switch any time — provider, model and mode persist in <span style="font-family:var(--mono);color:var(--cyan)">~/.code-agent/env</span> (0600).</p>
 
     <div class="prov-tabs reveal">
       <button class="ptab active" data-p="anthropic"><span class="pd"></span>/claude · Anthropic</button>
@@ -376,7 +376,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <div class="prov-info">
         <h3>Anthropic Claude</h3>
         <div class="price" style="color:#f97362">claude-sonnet-4-5 · pay-as-you-go API</div>
-        <p>Full-strength frontier coding intelligence on a machine from 2005. Best reasoning and tool-use reliability for complex refactors and long agentic chains.</p>
+        <p>Full-strength frontier coding intelligence on vintage PowerPC Macs, minimal Linux boxes, or modern workstations. Best reasoning and tool-use reliability for complex refactors and long agentic chains.</p>
         <ul>
           <li>Usage billed at console.anthropic.com (not a claude.ai subscription)</li>
           <li>Rich native tool-use &amp; sub-agent delegation</li>
@@ -384,7 +384,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         </ul>
       </div>
       <div class="prov-code"><span class="c"># ~/.code-agent/env</span>
-<span class="k">export</span> CLAUDE_PROVIDER=<span class="v">"anthropic"</span>
+<span class="k">export</span> CODE_PROVIDER=<span class="v">"anthropic"</span>
 <span class="k">export</span> ANTHROPIC_API_KEY=<span class="v">"sk-ant-..."</span>
 
 <span class="c"># or switch live:</span>
@@ -395,15 +395,15 @@ User&gt; <span class="k">/claude</span></div>
       <div class="prov-info">
         <h3>Google Gemini</h3>
         <div class="price" style="color:#60a5fa">gemini-flash family · free tier available</div>
-        <p>The easiest way in: a free API key from aistudio.google.com with no credit card at all. Fast, capable, and generous — ideal for everyday coding on the iBook.</p>
+        <p>The easiest way in: a free API key from aistudio.google.com with no credit card at all. Fast, capable, and generous — ideal for everyday coding on vintage and low-RAM hardware.</p>
         <ul>
-          <li>Free tier — perfect first provider for vintage hardware</li>
+          <li>Free tier — ideal first provider for vintage &amp; minimal hardware</li>
           <li>Interactive /models menu to browse and switch models</li>
           <li>Interactive setup wizard during installation</li>
         </ul>
       </div>
       <div class="prov-code"><span class="c"># ~/.code-agent/env</span>
-<span class="k">export</span> CLAUDE_PROVIDER=<span class="v">"gemini"</span>
+<span class="k">export</span> CODE_PROVIDER=<span class="v">"gemini"</span>
 <span class="k">export</span> GEMINI_API_KEY=<span class="v">"AIzaSy..."</span>
 
 <span class="c"># free key:</span>
@@ -415,21 +415,21 @@ User&gt; <span class="k">/gemini</span></div>
       <div class="prov-info">
         <h3>Local / LAN Models</h3>
         <div class="price" style="color:var(--purple)">Ollama · llama.cpp · LocalAI · fully offline</div>
-        <p>Run models on a modern machine in your house and point the agent at it over the LAN — sub-second responses, zero cloud, zero API keys, works even without internet.</p>
+        <p>Run models on a faster machine on your network and point your PowerPC Mac or minimal Linux box at it over the LAN — zero cloud, zero API keys, and ~9–15 MB local overhead.</p>
         <ul>
           <li>Any OpenAI-compatible endpoint, endpoint auto-normalization</li>
           <li>Great for privacy: nothing leaves your network</li>
           <li>Alias /local — interactive URL prompt with save</li>
         </ul>
       </div>
-      <div class="prov-code"><span class="c"># on your modern machine:</span>
+      <div class="prov-code"><span class="c"># on your LAN model host:</span>
 <span class="k">OLLAMA_HOST</span>=0.0.0.0 ollama serve
 
 <span class="c"># ~/.code-agent/env</span>
-<span class="k">export</span> CLAUDE_PROVIDER=<span class="v">"openai"</span>
+<span class="k">export</span> CODE_PROVIDER=<span class="v">"openai"</span>
 <span class="k">export</span> OPENAI_BASE_URL=<span class="v">"http://192.168.1.100:11434/v1"</span>
 <span class="k">export</span> OPENAI_API_KEY=<span class="v">"none"</span>
-<span class="k">export</span> CLAUDE_MODEL=<span class="v">"llama3.2:1b"</span></div>
+<span class="k">export</span> CODE_MODEL=<span class="v">"llama3.2:1b"</span></div>
     </div>
   </div>
 </section>
@@ -439,7 +439,7 @@ User&gt; <span class="k">/gemini</span></div>
   <div class="wrap">
     <span class="eyebrow reveal">Sub-Agents</span>
     <h2 class="reveal">Delegate. Isolate. Stay fast.</h2>
-    <p class="sub reveal">Large explorations burn tokens and slow serialization on vintage CPUs. Code Agent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation.</p>
+    <p class="sub reveal">Large explorations burn tokens and slow serialization on constrained CPUs. Code Agent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation. This same delegation loop built a complete playable game end-to-end on a PowerPC G4 running Mac OS X Leopard.</p>
 
     <div class="flow-demo reveal" id="flowDemo">
       <div class="ln"><span class="c-dim">User&gt;</span> <span class="c-white">Survey the codebase and summarize the core modules</span></div>
@@ -473,7 +473,7 @@ User&gt; <span class="k">/gemini</span></div>
       <div class="cmd-row"><div class="cmd">/ctx [64k]</div><div class="desc">View or set max output tokens per response (default 16k).</div></div>
       <div class="cmd-row"><div class="cmd">/compact</div><div class="desc">Compress older tool results while strictly preserving tool ID pairs.</div></div>
       <div class="cmd-row"><div class="cmd">/stats</div><div class="desc">Live session stats: duration, turns, tokens, cache, per-tool usage, compaction savings.</div></div>
-      <div class="cmd-row"><div class="cmd">/sysinfo</div><div class="desc">ASCII table of detected hardware and software environment (alias /system).</div></div>
+      <div class="cmd-row"><div class="cmd">/sysinfo</div><div class="desc">ASCII table of detected hardware, OS, shell, and runtime environment (alias /system).</div></div>
       <div class="cmd-row"><div class="cmd">/mcp</div><div class="desc">Manage remote MCP servers: list, add, remove, refresh — tools auto-discovered.</div></div>
       <div class="cmd-row"><div class="cmd">/claude</div><div class="desc">Switch active provider to Anthropic Claude.</div></div>
       <div class="cmd-row"><div class="cmd">/gemini</div><div class="desc">Switch active provider to Google Gemini.</div></div>
@@ -490,25 +490,25 @@ User&gt; <span class="k">/gemini</span></div>
 <section id="start">
   <div class="wrap">
     <span class="eyebrow reveal">Quick Start</span>
-    <h2 class="reveal">Two minutes. One folder. One command.</h2>
-    <p class="sub reveal">No Xcode, no MacPorts, no Homebrew, no CPAN. Grab a release archive from <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener">GitHub Releases ↗</a>, then copy the folder over USB, AFP/SMB share, FTP or Target Disk Mode.</p>
+    <h2 class="reveal">Two minutes. One folder. Runs anywhere.</h2>
+    <p class="sub reveal">No Node.js, Python 3, Xcode, MacPorts, Homebrew, or CPAN. All you need is <b>Perl 5.8.6+</b> and <b>curl</b>. Grab a release archive from <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener">GitHub Releases ↗</a> or clone the repository.</p>
 
     <div class="steps">
-      <div class="step reveal"><div class="num">01</div><h3>Download &amp; transfer</h3><p>Download the release archive for the latest version on your modern machine, then move the unzipped folder to your PowerPC Mac. Double-click the installer in Finder or Terminal.</p><code>./Install.command</code></div>
-      <div class="step reveal"><div class="num">02</div><h3>Pick a provider</h3><p>Choose Anthropic or Gemini in the prompts and paste your key — Gemini's free tier needs no credit card. Modern Mac or Linux? Use modern-install.command.</p><code>provider: gemini → API key → done</code></div>
-      <div class="step reveal"><div class="num">03</div><h3>Start chatting</h3><p>Open a fresh Terminal window and type the three-letter command. Resume any time with <span style="font-family:var(--mono);color:var(--cyan)">code --session 1128-a1b2</span>.</p><code>code</code></div>
+      <div class="step reveal"><div class="num">01</div><h3>Linux &amp; modern macOS</h3><p>Uses system perl and curl. On ultra-minimal images such as <b>Alpine Linux</b>, run <span style="font-family:var(--mono);color:var(--cyan)">apk add perl curl bash</span> first (or execute <span style="font-family:var(--mono);color:var(--cyan)">perl code-agent.pl</span> directly).</p><code>./modern-install.command</code></div>
+      <div class="step reveal"><div class="num">02</div><h3>PowerPC Tiger / Leopard</h3><p>Copy the folder over USB, AFP/SMB share, FTP, or Target Disk Mode and run the PowerPC installer — it deploys the bundled TLS 1.2/1.3 curl and Mozilla cacert.pem.</p><code>./Install.command</code></div>
+      <div class="step reveal"><div class="num">03</div><h3>Pick a provider &amp; chat</h3><p>Choose Anthropic or Gemini (free tier, no credit card) — or connect LAN Ollama via <span style="font-family:var(--mono);color:var(--cyan)">/openai</span>. Resume saved sessions with <span style="font-family:var(--mono);color:var(--cyan)">code --session 1128-a1b2</span>.</p><code>code</code></div>
     </div>
 
     <div class="reveal" style="margin-top:44px;overflow-x:auto">
       <table class="compat">
-        <tr><th>Component</th><th>Minimum</th><th>Verified</th></tr>
-        <tr><td>Operating System</td><td>Mac OS X 10.4.0 Tiger</td><td>Mac OS X 10.4.11 Tiger</td></tr>
-        <tr><td>Processor</td><td>PowerPC G3 (300 MHz+)</td><td>PowerPC G4 1.2–1.33 GHz</td></tr>
-        <tr><td>RAM</td><td>256 MB</td><td>512 MB – 1.5 GB</td></tr>
-        <tr><td>Perl</td><td>5.8.6 (stock OS X install)</td><td>Perl 5.8.6 darwin-thread-multi</td></tr>
-        <tr><td>Network</td><td>Any Ethernet / AirPort / PPP</td><td>Built-in Ethernet &amp; AirPort Extreme</td></tr>
-        <tr><td>Tested models</td><td>—</td><td>iBook G4, PowerBook G4, iMac G4, Power Mac G4/G5</td></tr>
+        <tr><th>Tier / Platform</th><th>Representative Hardware &amp; OS</th><th>RAM Budget</th><th>Status &amp; Prerequisites</th></tr>
+        <tr><td>PowerPC Flagship (Baseline)</td><td>PowerPC G3/G4/G5 · Mac OS X 10.4.11 Tiger &amp; 10.5 Leopard (iBook, PowerBook, iMac, Power Mac)</td><td>512 MB – 1.5 GB</td><td><b>Verified</b> — stock Perl 5.8.6+ + bundled TLS 1.2/1.3 curl (full game built on G4 Leopard)</td></tr>
+        <tr><td>Modern Desktop / Server</td><td>macOS (Intel / Apple Silicon) &amp; modern Linux</td><td>4 GB+</td><td><b>Verified</b> — system perl + curl via ./modern-install.command</td></tr>
+        <tr><td>Standard Legacy</td><td>Older x86/x64 laptop or PC running Linux (Debian Minimal, antiX)</td><td>2 GB</td><td><b>Target tier</b> — standard Linux perl 5.8.6+ and curl</td></tr>
+        <tr><td>Constrained</td><td>Raspberry Pi, older PC, or <b>Alpine Linux</b></td><td>512 MB</td><td><b>Primary minimal-Linux target</b> — minimal Alpine needs apk add perl curl</td></tr>
+        <tr><td>Extreme</td><td>Minimal Linux (Tiny Core, Puppy Linux, Alpine, OpenWrt experimental)</td><td>128–256 MB</td><td><b>Target benchmark tier</b> — ~9–15 MB main agent + remote LLM inference</td></tr>
       </table>
+      <p style="margin-top:14px;color:var(--faint);font-family:var(--mono);font-size:.76rem">Resource note: The main Code Agent Perl process uses ~9–15 MB RAM. LLM inference runs remotely (cloud API or LAN server); child shell processes and remote MCP servers consume memory separately.</p>
     </div>
   </div>
 </section>
@@ -517,8 +517,8 @@ User&gt; <span class="k">/gemini</span></div>
 <section style="padding-top:20px">
   <div class="wrap">
     <div class="cta reveal">
-      <h2>Put AI on the shelf next to your Tiger install DVDs.</h2>
-      <p>One self-contained Perl script, a TLS-capable curl, and your favorite vintage machine. Distraction-free computing, now with a brain.</p>
+      <h2>A coding agent that runs anywhere.</h2>
+      <p>One self-contained Perl 5.8.6 script, ~9–15 MB of RAM, and environment-aware prompts — whether you're reviving a 2005 PowerPC G4 or deploying on a 512 MB Alpine Linux box.</p>
       <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener" class="btn primary" style="font-size:.95rem">⌘ Download from Releases</a>
       <a href="#start" class="btn" style="font-size:.95rem">Re-read quick start</a>
     </div>
@@ -527,8 +527,8 @@ User&gt; <span class="k">/gemini</span></div>
 
 <footer>
   <div class="wrap">
-    <span>█·█·█ CodeAgent — AI everywhere · MIT License</span>
-    <span><a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener">github.com/larchanka/ppc-code-ai-agent ↗</a> · Perl 5.8.6 · Tiger 10.4 · PowerPC G3/G4/G5</span>
+    <span>█·█·█ CodeAgent — Lightweight. Portable. Environment-aware. · MIT License</span>
+    <span><a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener">github.com/larchanka/ppc-code-ai-agent ↗</a> · Perl 5.8.6 · ~9–15 MB RAM · PowerPC · Minimal Linux · macOS</span>
   </div>
 </footer>
 
@@ -607,32 +607,37 @@ function fast(){return fastMode}
 (function(){
   var body=document.getElementById('termBody');
   var script=[
-    {t:'c-dim',s:'█·█·█  CodeAgent v1.4.5',d:0},
-    {t:'c-dim',s:' ▀ ▀   AI everywhere',d:0},
-    {t:'c-dim',s:' ',d:0},
-    {t:'c-dim',s:' [gemini / gemini-2.5-flash]  mode: manual',d:0},
-    {t:'c-dim',s:' Type /help for commands, /models to switch model.',d:0},
-    {t:'c-dim',s:' ',d:0},
-    {type:'user',s:'Inspect codebase structure and summarize core modules',d:0},
-    {type:'agent',s:"I'll delegate this survey to a read-only plan sub-agent.",d:0},
-    {t:'c-dim',s:' ',d:0},
+    {t:'c-dim',s:'█·█·█  CodeAgent v1.4.5'},
+    {t:'c-dim',s:' ▀ ▀   AI everywhere'},
+    {t:'c-dim',s:' '},
+    {t:'c-dim',s:' [gemini / gemini-2.5-flash]  mode: manual'},
+    {t:'c-dim',s:' Type /help for commands, /models to switch model.'},
+    {t:'c-dim',s:' '},
+    {type:'user',s:'/sysinfo'},
+    {t:'c-amber',s:' OS: Mac OS X 10.5 (PowerPC G4) · RAM: 1024 MB · Perl 5.8.8'},
+    {t:'c-amber',s:' Shell: bash · Profile injected via <system_environment>'},
+    {t:'c-dim',s:' '},
+    {type:'user',s:'Inspect codebase structure and summarize core modules'},
+    {type:'agent',s:"I'll delegate this survey to a read-only plan sub-agent."},
+    {t:'c-dim',s:' '},
     {type:'tree',lines:[
       ['c-purple','  ┌── [Sub-agent: plan] Inspect codebase structure'],
       ['c-purple','  │ [Turn 1/50] list_dir     src'],
       ['c-purple','  │ [Turn 2/50] read_file    src/tools.pl   L1-40'],
       ['c-purple','  └── [Sub-agent: plan] Completed in 2 turn(s)']
-    ],d:0},
-    {t:'c-dim',s:' ',d:0},
-    {type:'agent',s:'The codebase contains 16 modular Perl 5.8.6 source',d:0},
-    {type:'agent',s:'components in src/, compiled by build.pl into a',d:0},
-    {type:'agent',s:'standalone, zero-dependency distribution agent.',d:0},
-    {t:'c-dim',s:' ',d:0},
-    {type:'user',s:'/stats',d:0},
-    {t:'c-amber',s:' Session: 00:14:22  ·  turns: 8  ·  tokens: 12,404',d:0},
-    {t:'c-amber',s:' tools: list_dir(1) read_file(2) invoke_subagent(1)',d:0},
-    {t:'c-dim',s:' ',d:0},
-    {type:'user',s:'',prompt:true,d:0}
+    ]},
+    {t:'c-dim',s:' '},
+    {type:'agent',s:'The codebase contains 16 modular Perl 5.8.6 source'},
+    {type:'agent',s:'components in src/, compiled by build.pl into a'},
+    {type:'agent',s:'standalone, ~12 MB zero-dependency agent.'},
+    {t:'c-dim',s:' '},
+    {type:'user',s:'/stats'},
+    {t:'c-amber',s:' Session: 00:14:22  ·  turns: 8  ·  tokens: 12,404'},
+    {t:'c-amber',s:' tools: list_dir(1) read_file(2) invoke_subagent(1)'},
+    {t:'c-dim',s:' '},
+    {prompt:true}
   ];
+  function delay(normalMs,fastMs){return fast()?fastMs:normalMs}
   function line(cls,text){
     var d=document.createElement('div');
     d.className=cls;
@@ -647,9 +652,17 @@ function fast(){return fastMode}
       if(i<=text.length){
         el.textContent=text.slice(0,i);
         i++;
-        setTimeout(step,fast()?10:26);
+        setTimeout(step,delay(26,10));
       } else done&&done();
     })();
+  }
+  function typedLine(prefixCls,prefixText,text,pauseMs,done){
+    var d=document.createElement('div');
+    var p=document.createElement('span');p.className=prefixCls;p.textContent=prefixText;
+    var tx=document.createElement('span');tx.className='c-white';
+    d.appendChild(p);d.appendChild(tx);
+    body.appendChild(d);body.scrollTop=body.scrollHeight;
+    typeInto(tx,text,function(){setTimeout(done,delay(pauseMs,60))});
   }
   var running=false;
   function run(){
@@ -659,35 +672,21 @@ function fast(){return fastMode}
     (function next(){
       if(!q.length){running=false;return}
       var item=q.shift();
-      if(item.type==='tree'){
-        item.lines.forEach(function(l){line(l[0],l[1])});
-        setTimeout(next,fast()?60:420);
-      } else if(item.type==='user'){
-        var d=document.createElement('div');
-        var u=document.createElement('span');u.className='c-user';u.textContent='User> ';
-        var tx=document.createElement('span');tx.className='c-white';
-        d.appendChild(u);d.appendChild(tx);
-        body.appendChild(d);body.scrollTop=body.scrollHeight;
-        typeInto(tx,item.s,function(){
-          setTimeout(next,fast()?60:300);
-        });
-      } else if(item.type==='agent'){
-        var d=document.createElement('div');
-        var a=document.createElement('span');a.className='c-agent';a.textContent='Agent> ';
-        var tx=document.createElement('span');tx.className='c-white';
-        d.appendChild(a);d.appendChild(tx);
-        body.appendChild(d);body.scrollTop=body.scrollHeight;
-        typeInto(tx,item.s,function(){
-          setTimeout(next,fast()?60:260);
-        });
-      } else if(item.prompt){
+      if(item.prompt){
         var d=document.createElement('div');
         d.innerHTML='<span class="c-user">User> </span><span class="cursor"></span>';
         body.appendChild(d);body.scrollTop=body.scrollHeight;
         running=false;
+      } else if(item.type==='tree'){
+        item.lines.forEach(function(l){line(l[0],l[1])});
+        setTimeout(next,delay(420,60));
+      } else if(item.type==='user'){
+        typedLine('c-user','User> ',item.s,300,next);
+      } else if(item.type==='agent'){
+        typedLine('c-agent','Agent> ',item.s,260,next);
       } else {
         line(item.t,item.s);
-        setTimeout(next,fast()?20:120);
+        setTimeout(next,delay(120,20));
       }
     })();
   }
