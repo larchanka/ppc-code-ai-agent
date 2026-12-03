@@ -22,7 +22,7 @@
 </p>
 
 ```text
-█·█·█  CodeAgent v1.4.5
+█·█·█  CodeAgent v1.4.6
  ▀ ▀   AI everywhere
 
  [gemini / gemini-2.5-flash]  mode: manual
