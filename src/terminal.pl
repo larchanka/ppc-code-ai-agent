@@ -79,7 +79,7 @@
         return _display_width_chars(decode('UTF-8', $bytes, FB_DEFAULT));
     }
 
-    my ($_cached_term_rows, $_cached_term_cols, $_cached_term_time);
+    my ($_cached_term_rows, $_cached_term_cols, $_cached_term_valid, $_cached_term_time);
     eval {
         $SIG{WINCH} = sub { $_cached_term_time = 0; } if exists $SIG{WINCH};
     };
@@ -98,15 +98,17 @@
         }
         my $wh = `stty size 2>/dev/null`;
         if (defined $wh && $wh =~ /^\s*(\d+)\s+(\d+)\s*$/ && $2 > 0) {
-            my ($rows, $cols) = ($1, $2);
-            $_cached_term_rows = $rows > 0 ? $rows : 24;
-            $_cached_term_cols = $cols;
-            $_cached_term_time = $now;
+            my ($rows, $cols) = ($1 + 0, $2 + 0);
+            $_cached_term_valid = ($rows > 0) ? 1 : 0;
+            $_cached_term_rows  = $_cached_term_valid ? $rows : 24;
+            $_cached_term_cols  = $cols;
+            $_cached_term_time  = $now;
             return ($_cached_term_rows, $_cached_term_cols);
         }
-        $_cached_term_rows = 24;
-        $_cached_term_cols = 80;
-        $_cached_term_time = $now;
+        $_cached_term_rows  = 24;
+        $_cached_term_cols  = 80;
+        $_cached_term_valid = 0;
+        $_cached_term_time  = $now;
         return (24, 80);
     }
 
@@ -275,6 +277,48 @@
         return ($max_row, $max_col, $row0);
     }
 
+    # Return true on legacy Mac OS X (Darwin kernel <= 9: 10.4 Tiger / 10.5 Leopard),
+    # where Terminal.app pty stty size can report stale row counts.
+    sub _is_legacy_darwin {
+        my ($sysname, $release) = @_;
+        ($sysname, undef, $release) = eval { POSIX::uname() } unless defined $sysname;
+        return 0 unless defined $sysname && defined $release;
+        return (lc($sysname) eq 'darwin' && $release =~ /^(\d+)/ && $1 <= 9) ? 1 : 0;
+    }
+
+    # Gate the destructive ESC[500;500H cursor-jump size probe so it only runs when needed:
+    # - when stty size failed or reported invalid dimensions (rows <= 0 or cols <= 0), or
+    # - on legacy Mac OS X (Darwin <= 9) where Terminal.app pty dimensions can desync.
+    # On Linux, WSL, ConEmu, Windows Terminal, and modern macOS with valid stty size,
+    # jumping to row 500 can scroll scrollback-backed consoles (e.g. ConEmu) into blank rows.
+    sub _should_probe_terminal_size {
+        my ($stty_valid, $is_legacy_darwin) = @_;
+        $is_legacy_darwin = _is_legacy_darwin() unless defined $is_legacy_darwin;
+        return (!$stty_valid || $is_legacy_darwin) ? 1 : 0;
+    }
+
+    # Resolve ($term_rows, $term_cols, $start_row) for read_line_interactive.
+    # Uses non-destructive _query_cursor_row when stty size can be trusted, and falls back
+    # to _probe_terminal_size only when _should_probe_terminal_size indicates probing is needed.
+    sub _resolve_terminal_geometry {
+        my ($term_rows, $term_cols, $stty_valid, $pending_ref) = @_;
+        if (!_should_probe_terminal_size($stty_valid)) {
+            my $start_row = _query_cursor_row($pending_ref);
+            _debug_log(sprintf("[probe] skipped (stty size valid: %dx%d), start_row=%s\n",
+                $term_rows, $term_cols, defined $start_row ? $start_row : 'undef'));
+            return ($term_rows, $term_cols, $start_row);
+        }
+        my ($probed_rows, $probed_cols, $start_row) = _probe_terminal_size($pending_ref);
+        if (defined $probed_rows) {
+            _debug_log(sprintf("[probe] using measured size: %dx%d (stty said %dx%d)\n",
+                $probed_rows, $probed_cols, $term_rows, $term_cols));
+            return ($probed_rows, $probed_cols, $start_row);
+        }
+        _debug_log(sprintf("[probe] measurement failed, falling back to stty size: %dx%d\n",
+            $term_rows, $term_cols));
+        return ($term_rows, $term_cols, $start_row);
+    }
+
     # Given decoded string $text and terminal width $cols, return (0-based row, 0-based col)
     # where cursor will be positioned after rendering.
     #
@@ -316,6 +360,7 @@
         my $orig_stty = `stty -g`;
         chomp $orig_stty;
         my ($term_rows, $term_cols) = _term_size();
+        my $stty_valid = $_cached_term_valid ? 1 : 0;
         # Without -opost, output post-processing (especially ocrnl) may remain active,
         # turning \r used for redraw into a newline and creating a new line on every keystroke.
         system('stty', 'raw', '-echo', '-opost');
@@ -333,19 +378,13 @@
         # insert no extra newlines. When CPR is unsupported/unresponsive, $start_row remains undef and
         # behavior is unchanged.
         #
-        # Also re-probe $term_rows and $term_cols using CPR rather than relying solely on stty size
-        # (see _probe_terminal_size). Overwrite only when successfully probed; otherwise fall back
-        # to stty size values.
-        my ($probed_rows, $probed_cols, $start_row) = _probe_terminal_size(\@pending);
-        if (defined $probed_rows) {
-            _debug_log(sprintf("[probe] using measured size: %dx%d (stty said %dx%d)\n",
-                $probed_rows, $probed_cols, $term_rows, $term_cols));
-            $term_rows = $probed_rows;
-            $term_cols = $probed_cols;
-        } else {
-            _debug_log(sprintf("[probe] measurement failed, falling back to stty size: %dx%d\n",
-                $term_rows, $term_cols));
-        }
+        # Only run the ESC[500;500H cursor-jump probe when stty size is invalid/unavailable
+        # or on legacy Mac OS X (Darwin <= 9). Otherwise trust stty size and query $start_row
+        # non-destructively via _query_cursor_row (ESC[6n only).
+        my $start_row;
+        ($term_rows, $term_cols, $start_row) = _resolve_terminal_geometry(
+            $term_rows, $term_cols, $stty_valid, \@pending
+        );
 
         my $buf = '';                    # Raw bytes
         my $pos = 0;                     # Cursor position (in bytes, always at character boundary)
