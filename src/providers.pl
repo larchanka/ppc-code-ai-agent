@@ -233,6 +233,31 @@ sub _gemini_thinking_config {
     return { thinkingBudget => $want_high ? -1 : 0 };
 }
 
+# MiniJSON decodes JSON true/false to 1/0, so MCP schemas such as
+# "additionalProperties": false would be re-encoded as 0. Strict OpenAI-compatible
+# APIs (e.g. Z.ai GLM, error 1210) reject that, so restore real booleans for the
+# JSON Schema keywords that must be boolean. Returns a copy; input is untouched.
+my %SCHEMA_BOOL_KEYS = map { $_ => 1 } qw(additionalProperties unevaluatedProperties
+    uniqueItems nullable readOnly writeOnly deprecated);
+my %SCHEMA_RAW_KEYS  = map { $_ => 1 } qw(default enum const examples);
+sub _schema_fix_booleans {
+    my ($v) = @_;
+    if (ref $v eq 'HASH') {
+        my %out;
+        for my $k (keys %$v) {
+            my $x = $v->{$k};
+            if ($SCHEMA_RAW_KEYS{$k}) { $out{$k} = $x; }
+            elsif ($SCHEMA_BOOL_KEYS{$k} && defined $x && !ref $x && ($x eq '0' || $x eq '1')) {
+                $out{$k} = $x ? \1 : \0;
+            }
+            else { $out{$k} = _schema_fix_booleans($x); }
+        }
+        return \%out;
+    }
+    if (ref $v eq 'ARRAY') { return [ map { _schema_fix_booleans($_) } @$v ]; }
+    return $v;
+}
+
 # OpenAI compatible (chat/completions). Converts internal format (Anthropic content blocks)
 # to OpenAI messages array. system is not a separate field but a leading role=system message.
 # assistant tool_use becomes tool_calls[].function with arguments as a JSON string
@@ -291,7 +316,7 @@ sub build_request_openai {
         +{ type => 'function', function => {
             name        => $_->{name},
             description => $_->{description},
-            parameters  => $_->{input_schema},
+            parameters  => _schema_fix_booleans($_->{input_schema}),
         } }
     } @$tools;
 
