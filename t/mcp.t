@@ -1752,4 +1752,53 @@ sub read_test_file {
     ok(!exists $reloaded_after_remove->{persist_srv}, "Removal persisted to disk");
 }
 
+# Test 55: OpenAI request encodes JSON Schema boolean keywords as true/false, not 1/0
+{
+    my $schema = {
+        type                 => 'object',
+        additionalProperties => 0,
+        properties           => {
+            tags => {
+                type        => 'array',
+                uniqueItems => 1,
+                items       => {
+                    type                 => 'object',
+                    nullable             => 0,
+                    additionalProperties => 0,
+                },
+            },
+            count => {
+                type             => 'integer',
+                default          => 1,
+                enum             => [0, 1],
+                exclusiveMinimum => 0,
+            },
+        },
+    };
+    my $test_tool = {
+        name         => 'mcp__test__strict_tool',
+        description  => 'Tool with decoded boolean schema keywords',
+        input_schema => $schema,
+    };
+
+    no warnings 'once';
+    local $main::MODEL = 'glm-5.3-flash';
+    my $openai_req = build_request_openai(
+        [{ role => 'user', content => 'hi' }],
+        [$test_tool],
+        'sys',
+        100
+    );
+    my $json_out = MiniJSON::encode($openai_req);
+
+    like($json_out,   qr/"additionalProperties":false/, "OpenAI request encodes additionalProperties as false");
+    unlike($json_out, qr/"additionalProperties":0/,     "OpenAI request has no numeric additionalProperties:0");
+    like($json_out,   qr/"uniqueItems":true/,           "OpenAI request encodes uniqueItems as true");
+    like($json_out,   qr/"nullable":false/,             "OpenAI request encodes nullable as false");
+    like($json_out,   qr/"default":1/,                  "OpenAI request preserves numeric default:1");
+    like($json_out,   qr/"enum":\[0,1\]/,               "OpenAI request preserves numeric enum values");
+    like($json_out,   qr/"exclusiveMinimum":0/,         "OpenAI request preserves draft-07 numeric exclusiveMinimum:0");
+    ok(!ref($schema->{additionalProperties}),           "Original input_schema is not mutated");
+}
+
 done_testing();
