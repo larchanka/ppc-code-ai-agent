@@ -309,9 +309,9 @@ sub show_banner {
 
     my $ver_str = 'v' . (defined $VERSION && length $VERSION ? $VERSION : '1.3.0');
 
-    # Line 1: █·█·█  CodeAgent v1.3.0
+    # Line 1: █·█·█  PPCodeAgent v1.3.0
     print $out_fh $c_bold_blue . $mascot_body . $c_reset . "  "
-                . $c_bold_blue . "CodeAgent" . $c_reset . " "
+                . $c_bold_blue . "PPCodeAgent" . $c_reset . " "
                 . $c_gray . $ver_str . $c_reset . "\n";
 
     # Line 2:  ▀ ▀   AI everywhere

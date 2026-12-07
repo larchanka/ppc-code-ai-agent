@@ -1,4 +1,4 @@
-Code Agent -- Lightweight, Portable, Environment-Aware AI Coding Agent
+PPCodeAgent -- Lightweight, Portable, Environment-Aware AI Coding Agent
 ======================================================================
 Lightweight. Portable. Environment-aware.
 Modern AI. Vintage Hardware. Minimal Footprint.
@@ -6,13 +6,13 @@ Modern AI. Vintage Hardware. Minimal Footprint.
 
 OVERVIEW
 --------
-Code Agent is a pure-Perl 5.8.6 AI coding agent with zero CPAN dependencies
+PPCodeAgent is a pure-Perl 5.8.6 AI coding agent with zero CPAN dependencies
 and a ~9-15 MB RAM process footprint. It runs anywhere Perl 5.8.6+ and curl
 are available -- from vintage PowerPC Macs (Mac OS X 10.4 Tiger / 10.5
 Leopard) to minimal Linux distributions and modern macOS/Linux.
 
 - Proven on Real Vintage Hardware: On a PowerPC G4 running Mac OS X Leopard,
-  Code Agent used autonomous sub-agents to build a playable game end-to-end.
+  PPCodeAgent used autonomous sub-agents to build a playable game end-to-end.
 - Environment-Aware: Detects host OS, CPU, RAM, shell, HTTPS curl support,
   and Perl/Python runtimes into ~/.code-agent/system.info, injects
   <system_environment> rules into the prompt, and exposes /sysinfo so

@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 set -e
 
 echo "=================================================="
-echo " Code Agent for Modern macOS / Linux - Installer"
+echo " PPCodeAgent for Modern macOS / Linux - Installer"
 echo "=================================================="
 echo ""
 
