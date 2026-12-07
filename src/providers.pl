@@ -174,6 +174,32 @@ sub _clean_gemini_schema {
         }
     }
 
+    # Unwrap JSON Schema array `type` (e.g. ["string", "null"]):
+    # Gemini's protobuf Schema.type is a scalar enum, not a repeated field.
+    if (exists $cleaned{type} && ref($cleaned{type}) eq 'ARRAY') {
+        my $primary_type;
+        for my $t (@{ $cleaned{type} }) {
+            next unless defined $t && !ref($t);
+            if ($t eq 'null') {
+                $cleaned{nullable} = \1;
+            }
+            elsif (!defined $primary_type) {
+                $primary_type = $t;
+            }
+        }
+        if (defined $primary_type) {
+            $cleaned{type} = $primary_type;
+        }
+        else {
+            delete $cleaned{type};
+        }
+    }
+
+    # Restore real JSON boolean for nullable if decoded as 0/1 by MiniJSON
+    if (exists $cleaned{nullable} && !ref($cleaned{nullable}) && ($cleaned{nullable} eq '0' || $cleaned{nullable} eq '1')) {
+        $cleaned{nullable} = $cleaned{nullable} ? \1 : \0;
+    }
+
     # Default type to object if properties exist and type is missing
     if (!exists $cleaned{type} && exists $schema->{properties}) {
         $cleaned{type} = 'object';
