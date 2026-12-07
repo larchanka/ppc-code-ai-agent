@@ -36,7 +36,7 @@ our ($COLOR_RESET, $COLOR_CODE, $COLOR_GRAY, $STYLE_BOLD, $COLOR_DIM, $COLOR_MOD
     close $fh;
 
     like($out, qr/\xe2\x96\x88\xc2\xb7\xe2\x96\x88\xc2\xb7\xe2\x96\x88/, "Banner contains mascot body (█·█·█)");
-    like($out, qr/CodeAgent v\d+\.\d+\.\d+/, "Banner contains CodeAgent title and version");
+    like($out, qr/PPCodeAgent v\d+\.\d+\.\d+/, "Banner contains PPCodeAgent title and version");
     like($out, qr/\xe2\x96\x80 \xe2\x96\x80\s+AI everywhere/, "Banner contains mascot legs (▀ ▀) and tagline");
     like($out, qr/\[gemini \/ gemini-3\.5-flash-lite\]  mode: manual/, "Status line includes provider, model, and manual mode");
     like($out, qr/Type \/help for commands, \/models to switch model\./, "Includes help instructions");
@@ -112,7 +112,7 @@ our ($COLOR_RESET, $COLOR_CODE, $COLOR_GRAY, $STYLE_BOLD, $COLOR_DIM, $COLOR_MOD
 
     # Body in bold blue: \x1b[1m\x1b[34m...
     like($out, qr/\x1b\[1m\x1b\[34m\xe2\x96\x88\xc2\xb7\xe2\x96\x88\xc2\xb7\xe2\x96\x88\x1b\[0m/, "Mascot body emitted in bold blue");
-    like($out, qr/\x1b\[1m\x1b\[34mCodeAgent\x1b\[0m \x1b\[90mv\d+\.\d+\.\d+\x1b\[0m/, "Title in bold blue and version in gray");
+    like($out, qr/\x1b\[1m\x1b\[34mPPCodeAgent\x1b\[0m \x1b\[90mv\d+\.\d+\.\d+\x1b\[0m/, "Title in bold blue and version in gray");
     like($out, qr/\x1b\[34m \xe2\x96\x80 \xe2\x96\x80 \x1b\[0m  \x1b\[90mAI everywhere\x1b\[0m/, "Mascot legs in blue and tagline in gray");
 }
 
@@ -139,7 +139,7 @@ our ($COLOR_RESET, $COLOR_CODE, $COLOR_GRAY, $STYLE_BOLD, $COLOR_DIM, $COLOR_MOD
     show_banner($fh);
     close $fh;
 
-    like($out, qr/CodeAgent v1\.3\.0/, "Version formats dynamically from \$VERSION");
+    like($out, qr/PPCodeAgent v1\.3\.0/, "Version formats dynamically from \$VERSION");
 }
 
 # Test 9: $COLOR_GRAY is defined and respects NO_COLOR and non-tty

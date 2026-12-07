@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 set -e
 
 echo "=================================================="
-echo " Code Agent for PowerPC Mac - Installer"
+echo " PPCodeAgent for PowerPC Mac - Installer"
 echo "=================================================="
 echo ""
 

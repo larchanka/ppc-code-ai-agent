@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Code Agent — Lightweight, Portable, Environment-Aware AI Coding Agent</title>
+<title>PPCodeAgent — Lightweight, Portable, Environment-Aware AI Coding Agent</title>
 <meta name="description" content="A modern AI coding agent that doesn't need a modern computer. Pure Perl 5.8.6, zero CPAN dependencies, ~9–15 MB RAM, environment-aware — runs on PowerPC Macs, minimal Linux (Alpine, antiX, Tiny Core, Raspberry Pi), and modern Unix.">
 <style>
 :root{
@@ -239,7 +239,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 
 <nav id="nav">
   <div class="wrap">
-    <a href="#top" class="logo"><span class="mark">█·█·█</span> CodeAgent</a>
+    <a href="#top" class="logo"><span class="mark">█·█·█</span> PPCodeAgent</a>
     <div class="nav-links" id="navlinks">
       <a href="#idea">The Idea</a>
       <a href="#features">Features</a>
@@ -304,9 +304,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <span class="eyebrow">The Idea</span>
       <h2>Modern AI. Vintage Hardware. Minimal Footprint.</h2>
       <p class="sub">Most AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js, Electron, or Python runtimes — and generate code blindly assuming modern bash, GNU utilities, and Python 3.</p>
-      <p class="sub" style="margin-top:14px">Code Agent takes a different path: 100% pure Perl&nbsp;5.8.6 with zero CPAN dependencies inside a ~9–15&nbsp;MB RAM process. It inspects your host OS, CPU, RAM, shell, and installed runtimes so the code it writes actually runs — from a 2005 PowerPC Mac to a 512&nbsp;MB Alpine Linux box or a modern workstation.</p>
+      <p class="sub" style="margin-top:14px">PPCodeAgent takes a different path: 100% pure Perl&nbsp;5.8.6 with zero CPAN dependencies inside a ~9–15&nbsp;MB RAM process. It inspects your host OS, CPU, RAM, shell, and installed runtimes so the code it writes actually runs — from a 2005 PowerPC Mac to a 512&nbsp;MB Alpine Linux box or a modern workstation.</p>
       <div class="idea-points">
-        <div class="idea-point reveal"><div class="ic">🎮</div><div><b>Flagship proof point — built on a PowerPC G4</b><span>Not a toy demo: on a real PowerPC G4 running Mac OS X Leopard, Code Agent orchestrated autonomous sub-agents to design, implement, and debug a complete playable game end-to-end.</span></div></div>
+        <div class="idea-point reveal"><div class="ic">🎮</div><div><b>Flagship proof point — built on a PowerPC G4</b><span>Not a toy demo: on a real PowerPC G4 running Mac OS X Leopard, PPCodeAgent orchestrated autonomous sub-agents to design, implement, and debug a complete playable game end-to-end.</span></div></div>
         <div class="idea-point reveal"><div class="ic">🧭</div><div><b>Environment-aware code generation</b><span>Detects OS, CPU, RAM, shell, BSD vs GNU userland, and runtimes into ~/.code-agent/system.info — injecting &lt;system_environment&gt; rules into prompts and displaying live tables via /sysinfo.</span></div></div>
         <div class="idea-point reveal"><div class="ic">⚡</div><div><b>Honest ~9–15 MB resource model</b><span>LLM inference runs remotely (Anthropic Claude, Google Gemini, or LAN Ollama/llama.cpp), keeping local file I/O, Git/shell orchestration, and sub-agents inside ~9–15 MB (child processes and remote MCP servers run independently).</span></div></div>
       </div>
@@ -323,7 +323,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         </ul>
       </div>
       <div class="pain good-panel" style="margin-top:18px">
-        <div class="head good"><span>✓ Code Agent</span><span>~9–15 MB · Pure Perl 5.8.6</span></div>
+        <div class="head good"><span>✓ PPCodeAgent</span><span>~9–15 MB · Pure Perl 5.8.6</span></div>
         <ul>
           <li><span class="ic">✓</span>~9–15 MB local Perl process with zero CPAN dependencies</li>
           <li><span class="ic">✓</span>Runs anywhere Perl 5.8.6+ and curl exist (PowerPC, Linux, macOS)</li>
@@ -439,7 +439,7 @@ User&gt; <span class="k">/gemini</span></div>
   <div class="wrap">
     <span class="eyebrow reveal">Sub-Agents</span>
     <h2 class="reveal">Delegate. Isolate. Stay fast.</h2>
-    <p class="sub reveal">Large explorations burn tokens and slow serialization on constrained CPUs. Code Agent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation. This same delegation loop built a complete playable game end-to-end on a PowerPC G4 running Mac OS X Leopard.</p>
+    <p class="sub reveal">Large explorations burn tokens and slow serialization on constrained CPUs. PPCodeAgent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation. This same delegation loop built a complete playable game end-to-end on a PowerPC G4 running Mac OS X Leopard.</p>
 
     <div class="flow-demo reveal" id="flowDemo">
       <div class="ln"><span class="c-dim">User&gt;</span> <span class="c-white">Survey the codebase and summarize the core modules</span></div>
@@ -508,7 +508,7 @@ User&gt; <span class="k">/gemini</span></div>
         <tr><td>Constrained</td><td>Raspberry Pi, older PC, or <b>Alpine Linux</b></td><td>512 MB</td><td><b>Primary minimal-Linux target</b> — minimal Alpine needs apk add perl curl</td></tr>
         <tr><td>Extreme</td><td>Minimal Linux (Tiny Core, Puppy Linux, Alpine, OpenWrt experimental)</td><td>128–256 MB</td><td><b>Target benchmark tier</b> — ~9–15 MB main agent + remote LLM inference</td></tr>
       </table>
-      <p style="margin-top:14px;color:var(--faint);font-family:var(--mono);font-size:.76rem">Resource note: The main Code Agent Perl process uses ~9–15 MB RAM. LLM inference runs remotely (cloud API or LAN server); child shell processes and remote MCP servers consume memory separately.</p>
+      <p style="margin-top:14px;color:var(--faint);font-family:var(--mono);font-size:.76rem">Resource note: The main PPCodeAgent Perl process uses ~9–15 MB RAM. LLM inference runs remotely (cloud API or LAN server); child shell processes and remote MCP servers consume memory separately.</p>
     </div>
   </div>
 </section>
@@ -527,7 +527,7 @@ User&gt; <span class="k">/gemini</span></div>
 
 <footer>
   <div class="wrap">
-    <span>█·█·█ CodeAgent — Lightweight. Portable. Environment-aware. · MIT License</span>
+    <span>█·█·█ PPCodeAgent — Lightweight. Portable. Environment-aware. · MIT License</span>
     <span><a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener">github.com/larchanka/ppc-code-ai-agent ↗</a> · Perl 5.8.6 · ~9–15 MB RAM · PowerPC · Minimal Linux · macOS</span>
   </div>
 </footer>
@@ -607,7 +607,7 @@ function fast(){return fastMode}
 (function(){
   var body=document.getElementById('termBody');
   var script=[
-    {t:'c-dim',s:'█·█·█  CodeAgent v1.4.6'},
+    {t:'c-dim',s:'█·█·█  PPCodeAgent v1.4.6'},
     {t:'c-dim',s:' ▀ ▀   AI everywhere'},
     {t:'c-dim',s:' '},
     {t:'c-dim',s:' [gemini / gemini-2.5-flash]  mode: manual'},

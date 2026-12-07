@@ -1,8 +1,8 @@
-# Code Agent
+# PPCodeAgent
 
 <p align="center">
   <pre>
-█·█·█  CodeAgent
+█·█·█  PPCodeAgent
  ▀ ▀   AI everywhere
   </pre>
   <b>Lightweight, Portable, Environment-Aware AI Coding Agent</b>
@@ -22,7 +22,7 @@
 </p>
 
 ```text
-█·█·█  CodeAgent v1.4.6
+█·█·█  PPCodeAgent v1.4.6
  ▀ ▀   AI everywhere
 
  [gemini / gemini-2.5-flash]  mode: manual
@@ -44,15 +44,15 @@ by `build.pl` into a standalone, zero-dependency distribution agent.
 
 ## 📖 Overview
 
-**Code Agent** is a **lightweight, portable, environment-aware AI coding agent** — *"a modern AI coding agent that doesn't need a modern computer."* Built in 100% pure **Perl 5.8.6** with **zero CPAN dependencies**, it runs inside a **~9–15 MB RAM** process across constrained and legacy Unix systems: from vintage **PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard)** to **minimal and legacy Linux distributions** (Alpine Linux, antiX, Tiny Core, Debian Minimal, Puppy Linux, Raspberry Pi) as well as **modern macOS and Linux**.
+**PPCodeAgent** is a **lightweight, portable, environment-aware AI coding agent** — *"a modern AI coding agent that doesn't need a modern computer."* Built in 100% pure **Perl 5.8.6** with **zero CPAN dependencies**, it runs inside a **~9–15 MB RAM** process across constrained and legacy Unix systems: from vintage **PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard)** to **minimal and legacy Linux distributions** (Alpine Linux, antiX, Tiny Core, Debian Minimal, Puppy Linux, Raspberry Pi) as well as **modern macOS and Linux**.
 
-Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js, Electron, or Python runtimes — and generate code blindly assuming modern bash, GNU utilities, and Python 3. **Code Agent takes a different path:** instead of competing on feature sprawl, it differentiates on **minimal footprint**, **cross-architecture portability**, and **host environment awareness**.
+Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js, Electron, or Python runtimes — and generate code blindly assuming modern bash, GNU utilities, and Python 3. **PPCodeAgent takes a different path:** instead of competing on feature sprawl, it differentiates on **minimal footprint**, **cross-architecture portability**, and **host environment awareness**.
 
-> **Flagship Proof Point — Built on a PowerPC G4**: Code Agent isn't a toy demo. On a real **PowerPC G4 running Mac OS X Leopard**, Code Agent orchestrated autonomous sub-agents to design, implement, and debug an entire playable game end-to-end.
+> **Flagship Proof Point — Built on a PowerPC G4**: PPCodeAgent isn't a toy demo. On a real **PowerPC G4 running Mac OS X Leopard**, PPCodeAgent orchestrated autonomous sub-agents to design, implement, and debug an entire playable game end-to-end.
 
 **Honest Resource Model**: LLM inference runs remotely — via **Anthropic Claude**, **Google Gemini**, or a LAN OpenAI-compatible server (**Ollama**, `llama.cpp`, LocalAI) — while the local agent loop, file I/O, Git/shell tooling, and sub-agent orchestration stay inside a **~9–15 MB Perl process**. (Child processes spawned by `run_shell` and external/remote MCP servers use memory independently of the main agent process.)
 
-**What makes Code Agent run anywhere:**
+**What makes PPCodeAgent run anywhere:**
 - **Minimal Footprint (~9–15 MB RAM) & Zero CPAN Dependencies**: 100% pure Perl standard library targeting **Perl 5.8.6** (stock Mac OS X 10.4 Tiger) as its strict compatibility floor — no Node.js, Python 3, Rust, compilers, or package managers required.
 - **Environment-Aware Code Generation (`system.info` / `/sysinfo`)**: Automatically detects the host OS, CPU, RAM, shell version (Bash vs older Bash 2.05b, BSD vs GNU userland), HTTPS `curl` capabilities, and installed Perl/Python runtimes. It persists the profile to `~/.code-agent/system.info`, injects dynamic `<system_environment>` rules into the system prompt, and displays the summary via `/sysinfo` — so generated scripts and commands actually run on the target machine.
 - **Embedded `MiniJSON` Engine**: Built-in recursive-descent JSON parser and encoder with UTF-16 surrogate pair decoding (`\uD800..\uDBFF\uDC00..\uDFFF`), CRLF line endings, and JSON edge-case hardening without external CPAN modules.
@@ -157,7 +157,7 @@ Available commands:
 
 ## 🛠️ Agent Tools & Capabilities
 
-Code Agent is equipped with 9 native tools (plus optional remote MCP tools) that let it act as an autonomous coding and system assistant on your machine:
+PPCodeAgent is equipped with 9 native tools (plus optional remote MCP tools) that let it act as an autonomous coding and system assistant on your machine:
 
 - **`read_file`**: Read file contents with automatic UTF-8 decoding, optionally slicing a specific line range via `start_line` and `end_line` (1-based, inclusive).
 - **`write_file`**: Create or overwrite files on the filesystem.
@@ -243,7 +243,7 @@ Conversation state is tracked in a structured in-memory session (`$CURRENT_SESSI
 
 ### Context & Token Budgeting (`/compact`)
 
-On low-power and vintage processors (PowerPC G3/G4/G5, Raspberry Pi, old laptops), pure-Perl JSON re-serialization of large conversation histories with verbose tool outputs can cause noticeable CPU latency. Code Agent solves this with two-tiered compaction:
+On low-power and vintage processors (PowerPC G3/G4/G5, Raspberry Pi, old laptops), pure-Perl JSON re-serialization of large conversation histories with verbose tool outputs can cause noticeable CPU latency. PPCodeAgent solves this with two-tiered compaction:
 
 - **Automatic Compaction**: Before dispatching requests to LLM providers, `auto_compact_session_if_needed()` evaluates conversation volume against configured thresholds (defaults: 100,000 characters or 10 user turns). When exceeded, older tool results are truncated, preserving the initial lines and concluding summary while omitting intermediate lines.
 - **Manual Compaction**: Run `/compact` at the prompt anytime to immediately compress older tool results.
@@ -315,7 +315,7 @@ graph TD
 
 ## 🖥️ Compatibility & Hardware Tiers
 
-Code Agent treats **Mac OS X 10.4 Tiger (Perl 5.8.6)** as its strict compatibility floor so that it runs reliably anywhere a POSIX shell, Perl 5.8.6+, and TLS-capable `curl` exist.
+PPCodeAgent treats **Mac OS X 10.4 Tiger (Perl 5.8.6)** as its strict compatibility floor so that it runs reliably anywhere a POSIX shell, Perl 5.8.6+, and TLS-capable `curl` exist.
 
 ### Hardware & RAM Tiers
 
@@ -338,7 +338,7 @@ Code Agent treats **Mac OS X 10.4 Tiger (Perl 5.8.6)** as its strict compatibili
 | **Raspberry Pi** | Supported via Debian/Raspberry Pi OS or Alpine ARM with system `perl` and `curl`. |
 | **OpenWrt** | Experimental target (requires installing `perl` and `curl` packages). |
 
-> **Resource Footprint Note**: The main Code Agent Perl process typically uses **~9–15 MB RAM**. LLM inference executes remotely (cloud API or a LAN server), while child commands launched via `run_shell` and any connected MCP servers consume memory separately from the agent process.
+> **Resource Footprint Note**: The main PPCodeAgent Perl process typically uses **~9–15 MB RAM**. LLM inference executes remotely (cloud API or a LAN server), while child commands launched via `run_shell` and any connected MCP servers consume memory separately from the agent process.
 
 ---
 
@@ -395,7 +395,7 @@ If you prefer to run private models without internet access, you can run [Ollama
 Lines can use standard shell assignment (`export KEY="VALUE"` or `KEY=VALUE`). Blank lines and comments (`#`) are ignored:
 
 ```bash
-# ~/.code-agent/env - Code Agent Configuration
+# ~/.code-agent/env - PPCodeAgent Configuration
 
 # Default provider: "gemini", "anthropic", or "openai"
 export CODE_PROVIDER="gemini"
