@@ -13,7 +13,7 @@ This directory provides structured technical documentation about the system arch
 ## Quick Facts
 - **Distribution Script**: [`code-agent.pl`](../code-agent.pl)
 - **Build Tool**: [`build.pl`](../build.pl)
-- **Source Modules**: 16 modules in [`src/`](../src/)
+- **Source Modules**: 17 modules in [`src/`](../src/)
 - **Installers**: [`Install.command`](../Install.command) (PowerPC Tiger), [`modern-install.command`](../modern-install.command) (Modern macOS & Linux)
 - **Primary Languages**: Perl 5.8.6, Bash / POSIX Shell
 - **Target Platform**: Portable Unix / constrained hardware — PowerPC Macs (Mac OS X 10.4 Tiger / 10.5 Leopard), minimal & legacy Linux (Alpine, Debian Minimal, Raspberry Pi, etc.), and modern macOS/Linux (Perl 5.8.6 baseline, ~9–15 MB RAM)

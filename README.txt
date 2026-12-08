@@ -139,18 +139,19 @@ WHAT'S INSIDE
 -------------
 - code-agent.pl         : Standalone single-file Perl 5.8.6 agent (no CPAN)
 - build.pl              : Pure-Perl build script assembling src/ into agent
-- src/                  : 16 modular source files (header.pl,
+- src/                  : 17 modular source files (header.pl,
                           system_info.pl, prompts.pl, json.pl, transport.pl,
                           providers.pl, models_menu.pl, session_store.pl,
-                          session.pl, sessions_menu.pl, tools.pl, mcp.pl,
-                          terminal.pl, markdown.pl, ui.pl, main.pl)
+                          session.pl, sessions_menu.pl, hooks.pl, tools.pl,
+                          mcp.pl, terminal.pl, markdown.pl, ui.pl, main.pl)
+- examples/hooks/      : Example lifecycle hook scripts (see LIFECYCLE HOOKS)
 - scripts/              : Verification & utility scripts
                           (check_minimum_version.pl, detect_system_info.pl)
 - Install.command       : Installer for PowerPC Mac OS X Tiger / Leopard
 - modern-install.command: Installer for Linux & modern macOS (Intel / ARM)
 - curl                  : Prebuilt TLS 1.2/1.3 curl for PowerPC Tiger
 - cacert.pem            : Current Mozilla CA certificate bundle
-- t/                    : 44 automated unit and integration test suites
+- t/                    : 49 automated unit and integration test suites
 
 CONFIGURATION & ENVIRONMENT
 ---------------------------
@@ -182,11 +183,73 @@ All CODE_* settings fall back automatically to legacy CLAUDE_* variables:
 - CODE_MCP_CONFIG               : Custom path to MCP JSON config file
 - CODE_MCP_SERVERS              : Inline JSON string of MCP server defs
 - CODE_SYSTEM_INFO_FILE         : Path to detected system.info profile
+- CODE_HOOKS                    : "0" disables all hooks (default: enabled)
+- CODE_HOOKS_DIR                : Hook scripts directory (~/.code-agent/hooks)
+- CODE_HOOK_TIMEOUT             : Per-hook timeout seconds (default: 10)
 
 Edit config: nano ~/.code-agent/env
 Reset setup: rm -rf ~/.code-agent && ./modern-install.command
              (or ./Install.command on PowerPC Tiger / Leopard)
 Legacy ~/.code-agent-env and ~/.claude-agent-env migrate automatically.
+
+LIFECYCLE HOOKS
+---------------
+Hooks are your own Perl scripts, run at fixed events as "perl <script>" with
+a JSON payload on stdin. Put them in ~/.code-agent/hooks/<event>.pl (override
+the directory with CODE_HOOKS_DIR). A missing hook file is a silent skip.
+Copy ready-made examples from examples/hooks/.
+
+Events and what each hook may do:
+- pre-tool-use       : block the tool call, or rewrite its input (updatedInput)
+- user-prompt-submit : block the prompt, or append context (additionalContext)
+- post-tool-use      : rewrite the result (updatedResult) or annotate it
+                       (additionalContext); exit 2 becomes feedback appended
+                       to the result, it does not block
+- session-start      : context injection only (additionalContext, added to
+                       the system prompt); source = startup|resume|new|switch
+- session-end        : no effect; reason = exit|new|switch|delete
+
+Deleting the current session fires session-end("delete") and then
+session-start("new"). session-end("exit") fires on exit, /exit and EOF
+(best-effort; not guaranteed on Ctrl+C). Sub-agents never fire session hooks.
+
+Protocol: payload JSON on stdin (event, session_id, cwd, agent_type,
+hook_version, plus tool_name/tool_input/tool_result/prompt/source/reason as
+relevant). Env vars CODE_AGENT_HOOK_EVENT, _SESSION_ID, _CWD, _TOOL_NAME,
+_AGENT_TYPE are set too, and CODE_AGENT_IN_HOOK=1 (recursion guard: an agent
+started from a hook runs no hooks). Exit 0 = proceed, exit 2 = block (stderr
+is the reason), other = error. Optional JSON on stdout: {"decision":"block",
+"reason":"..."}, "updatedInput" (object), "updatedResult" (string),
+"additionalContext" (string; capped at 8 KB). Keys an event may not use are
+ignored with a warning.
+
+The tool call shown on screen and the saved transcript show the input the
+model sent, not the input rewritten by a pre-tool-use hook.
+
+Safety: a hook runs only if it is under the hooks directory, is a regular
+file (not a symlink), is owned by you and is not group/world-writable, and
+its directory is owned by you and not group/world-writable. Otherwise it is
+skipped with a warning.
+
+Fail-open: a crash, bad exit code, timeout, invalid JSON, oversized output
+or unsafe file prints a "[hook:<event>]" warning and the agent proceeds.
+Timeout is CODE_HOOK_TIMEOUT seconds (default 10); a timeout kills the whole
+process group, but grandchildren left running by a hook that exited normally
+are NOT killed. Output caps (64 KB stdout, 8 KB stderr) are enforced on read;
+the timeout bounds the disk a chatty hook can use.
+
+CODE_HOOKS=0 is the kill switch; any other value counts as enabled.
+
+Perl 5.8.6 has no JSON::PP (it arrived in 5.14), so hooks cannot rely on it:
+use regexes on the stdin JSON and write output JSON by hand. The examples try
+JSON::PP and fall back to regexes.
+
+The examples are best-effort, not a sandbox. pre-tool-use.pl cannot see
+through variable indirection, command substitution or encoded payloads; its
+header lists the known gaps (rm -rf . , rm -rf /usr/local, rm -rf
+/home/user, find / -delete, curl x | python3) and a deliberate false positive
+(echo "curl x | sh"). post-tool-use.pl writes an audit log to
+~/.code-agent/audit.jsonl (override with CODE_AUDIT_LOG).
 
 BUILDING FROM SOURCE
 --------------------
@@ -195,6 +258,6 @@ If modifying source files in src/:
 2. perl build.pl --check        (verify source-to-artifact sync)
 3. perl scripts/check_minimum_version.pl --perl 5.008006 \
        code-agent.pl build.pl src/*.pl scripts/*.pl
-4. prove -I. t/*.t              (run all 44 test suites)
+4. prove -I. t/*.t              (run all 49 test suites)
 
 More details are in README.md and the project Wiki.
