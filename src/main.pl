@@ -203,6 +203,8 @@ sub init_application {
         format_session_resume_summary($CURRENT_SESSION);
     }
 
+    hook_session_start($resumed_from_cli ? 'resume' : 'startup');
+
     return (1, $cli_opts);
 }
 
@@ -329,6 +331,13 @@ while (1) {
         next;
     }
 
+    my ($prompt_ok, $prompt_text) = hook_user_prompt_submit($input);
+    if (!$prompt_ok) {
+        print "\nPrompt blocked by user-prompt-submit hook: $prompt_text\n";
+        next;
+    }
+    $input = $prompt_text;
+
     my $session = get_current_session();
     push @{$session->{messages}}, { role => 'user', content => $input };
 
@@ -404,6 +413,7 @@ while (1) {
 }
 
 save_session($CURRENT_SESSION) if defined $CURRENT_SESSION;
+hook_session_end('exit');
 
 print "\nGoodbye.\n";
 cursor_show();

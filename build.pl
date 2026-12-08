@@ -16,6 +16,7 @@ my @MODULES = (
     'src/session_store.pl',
     'src/session.pl',
     'src/sessions_menu.pl',
+    'src/hooks.pl',
     'src/tools.pl',
     'src/mcp.pl',
     'src/terminal.pl',

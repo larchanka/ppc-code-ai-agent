@@ -194,6 +194,15 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `mcp_init_all()`: Discovers and initiates connections to all configured servers at agent startup.
 - `handle_mcp_command($in_fh, $out_fh, $args)`: Subcommand dispatcher for `/mcp` (`list`, `add`, `remove`, `refresh`).
 
+#### Lifecycle Hooks (`src/hooks.pl`)
+- `run_hook($event, $data)`: Runs the hook script for `$event` (if any) and returns a result hash (`status` = `skipped|ok|block|error`, `reason`, `updated_input`, `updated_result`, `additional_context`, `warning`). Never dies; fail-open.
+- `hook_pre_tool_use($name, $input)`: Returns `($blocked_reason_or_undef, $input)` with the possibly rewritten input; called from `run_tool`.
+- `hook_post_tool_use($name, $input, $result)`: Applies `updatedResult` / `additionalContext` (or exit-2 feedback) to a tool result; a hook error leaves the original result.
+- `hook_user_prompt_submit($text)`: Returns `(1, $text_with_context)` or `(0, $reason)` when blocked; never fires for slash commands.
+- `hook_session_start($source)` / `hook_session_end($reason)`: Session hooks (`startup|resume|new|switch` / `exit|new|switch|delete`); skipped inside sub-agents; session-end never disturbs `$?`. Context from session-start is stored in `$HOOK_SESSION_CONTEXT` and appended to the system prompt by `src/prompts.pl`.
+- `get_hooks_dir()`, `hook_script_path($event)`, `hook_path_is_safe($path)`: Hook location and safety checks (regular file, no symlink, owner-only, same for directory).
+- Internals: `_hook_run_process` (fork/exec with private temp files, process-group kill on `CODE_HOOK_TIMEOUT`), `_hook_parse_result` (capability tiers via `%HOOK_TIERS`), `_hook_clean_context` (fence neutralizing, 8 KB cap). Output caps 64 KB stdout / 8 KB stderr are enforced on read. Env: `CODE_HOOKS`, `CODE_HOOKS_DIR`, `CODE_HOOK_TIMEOUT`, `CODE_AGENT_*`, `CODE_AGENT_IN_HOOK`.
+
 #### Prompts & Context Loading (`src/prompts.pl`)
 - `$SYSTEM_PROMPT`: Default system prompt for the primary agent loop.
 - `$SUBAGENT_PLAN_PROMPT`: Default prompt for the read-only planning sub-agent.
@@ -211,7 +220,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 ## 2. Module: `build.pl`
 
 ### Overview
-A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN dependencies. It concatenates the 16 domain modules from `src/` into the standalone `code-agent.pl` distribution artifact, applies `chmod 0755`, and validates syntax via `perl -c`.
+A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN dependencies. It concatenates the 17 domain modules from `src/` into the standalone `code-agent.pl` distribution artifact, applies `chmod 0755`, and validates syntax via `perl -c`.
 
 ### Command Line Interface
 - `perl build.pl`: Concatenates `src/*.pl` in manifest order, writes `code-agent.pl`, and verifies syntax.
@@ -230,12 +239,13 @@ A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN depe
 8. `src/session_store.pl`: Session persistence (schema v1), atomic JSON file writes (`0600`), rebuildable index (`index.json`), retention pruning, and exact/prefix ID resolution.
 9. `src/session.pl`: Session management, state accessors, slash command handlers.
 10. `src/sessions_menu.pl`: Interactive curses-like terminal session switcher (`/sessions`, `/sessions all`), non-TTY fallback, and recent session query helpers.
-11. `src/tools.pl`: Tool definitions (`@TOOLS`), confirmation helpers, Gemini setup helpers, `run_tool` dispatcher.
-12. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
-13. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
-14. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
-15. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
-16. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+11. `src/hooks.pl`: Lifecycle hook runner (`run_hook`, `hook_pre_tool_use`, `hook_post_tool_use`, `hook_user_prompt_submit`, `hook_session_start`, `hook_session_end`): runs `~/.code-agent/hooks/<event>.pl` with a JSON payload on stdin, fail-open, safety checks (regular file, no symlink, owner-only), `CODE_HOOK_TIMEOUT` with process-group kill, capability tiers per event.
+12. `src/tools.pl`: Tool definitions (`@TOOLS`), confirmation helpers, Gemini setup helpers, `run_tool` dispatcher.
+13. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
+14. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
+15. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
+16. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
+17. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
 
 ---
 

@@ -796,6 +796,15 @@ sub run_tool {
         return "Error: tool arguments for '$name' were truncated or invalid JSON ($err). Please retry the tool call with valid JSON and more concise arguments or smaller chunks.";
     }
 
+    my ($blocked, $hooked_input) = hook_pre_tool_use($name, $input);
+    return "Blocked by pre-tool-use hook: $blocked" if defined $blocked;
+
+    my $result = _dispatch_tool($name, $hooked_input);
+    return hook_post_tool_use($name, $hooked_input, $result);
+}
+
+sub _dispatch_tool {
+    my ($name, $input) = @_;
     if (my $handler = $BUILTIN_TOOL_HANDLERS{$name}) {
         return $handler->($input);
     }

@@ -162,7 +162,9 @@ sub handle_new_command {
     $session = $CURRENT_SESSION unless defined $session;
 
     archive_session($session);
+    hook_session_end('new');
     my $new_session = init_session();
+    hook_session_start('new');
 
     print $out_fh "Started a new conversation. Chat history cleared.\n";
     return $new_session;
@@ -671,6 +673,8 @@ sub switch_to_session {
         return $CURRENT_SESSION;
     }
 
+    my $had_session = (defined $CURRENT_SESSION && ref($CURRENT_SESSION) eq 'HASH') ? 1 : 0;
+
     # Auto-save current session before switching if non-empty
     if (defined $CURRENT_SESSION && ref($CURRENT_SESSION) eq 'HASH') {
         my $msgs = $CURRENT_SESSION->{messages};
@@ -688,8 +692,10 @@ sub switch_to_session {
     # Ensure stats and structure are initialized
     get_session_stats($loaded);
 
+    hook_session_end('switch') if $had_session;
     # Preserve current active provider & model
     $CURRENT_SESSION = $loaded;
+    hook_session_start('switch');
 
     format_session_resume_summary($CURRENT_SESSION, $out_fh);
     return $CURRENT_SESSION;
@@ -718,7 +724,9 @@ sub delete_session_command {
     print $out_fh "Deleted session '$resolved_id'.\n";
 
     if ($is_current) {
+        hook_session_end('delete');
         my $new_session = init_session();
+        hook_session_start('new');
         print $out_fh "Started a fresh session ($new_session->{id}).\n";
     }
 

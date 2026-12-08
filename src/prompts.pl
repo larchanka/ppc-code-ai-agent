@@ -492,6 +492,11 @@ sub get_effective_system_prompt {
         }
     }
 
+    # session-start hook output (already sanitized and capped by the hook runner)
+    if (defined $HOOK_SESSION_CONTEXT && length $HOOK_SESSION_CONTEXT) {
+        $prompt .= "\n<hook_context>\n$HOOK_SESSION_CONTEXT\n</hook_context>\n";
+    }
+
     return $prompt;
 }
 

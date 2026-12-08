@@ -73,6 +73,7 @@ Credentials and runtime settings are placed in `~/.code-agent/env` (`chmod 0600`
   - Tool execution & safety: `CODE_AUTO_MODE` (legacy `CLAUDE_AUTO_MODE`), `CODE_SHELL_TIMEOUT` (legacy `CLAUDE_SHELL_TIMEOUT`), `CODE_SHELL_MAX_OUTPUT` (legacy `CLAUDE_SHELL_MAX_OUTPUT`), `CODE_FETCH_MAX_OUTPUT` (legacy `CLAUDE_FETCH_MAX_OUTPUT`).
   - Terminal & Retries: `CODE_TYPE_DELAY` (legacy `CLAUDE_TYPE_DELAY`), `CODE_MAX_RETRIES` (legacy `CLAUDE_MAX_RETRIES`), `CODE_RETRY_DELAY` (legacy `CLAUDE_RETRY_DELAY`).
   - Compaction & Sessions: `CODE_AUTO_COMPACT` (legacy `CLAUDE_AUTO_COMPACT`), `CODE_COMPACT_THRESHOLD_CHARS` (legacy `CLAUDE_COMPACT_THRESHOLD_CHARS`), `CODE_COMPACT_THRESHOLD_TURNS` (legacy `CLAUDE_COMPACT_THRESHOLD_TURNS`), `CODE_SESSIONS_DIR` (legacy `CLAUDE_SESSIONS_DIR`), `CODE_MAX_SESSIONS` (legacy `CLAUDE_MAX_SESSIONS`), `CODE_SESSION_AUTO_TITLE` (legacy `CLAUDE_SESSION_AUTO_TITLE`).
+  - Lifecycle hooks: `CODE_HOOKS` (`0` = kill switch, any other value enabled), `CODE_HOOKS_DIR` (default `~/.code-agent/hooks`), `CODE_HOOK_TIMEOUT` (default `10` seconds). Hooks receive `CODE_AGENT_HOOK_EVENT`, `CODE_AGENT_SESSION_ID`, `CODE_AGENT_CWD`, `CODE_AGENT_TOOL_NAME`, `CODE_AGENT_AGENT_TYPE` and the recursion guard `CODE_AGENT_IN_HOOK=1`. The `examples/hooks/post-tool-use.pl` audit log defaults to `~/.code-agent/audit.jsonl` (`CODE_AUDIT_LOG`).
   - Environment & Toolchain: `CODE_SYSTEM_INFO_FILE` (legacy `CLAUDE_SYSTEM_INFO_FILE`), `CODE_CURL` (legacy `CLAUDE_CURL`), `CODE_CACERT` (legacy `CLAUDE_CACERT`), `CODE_MCP_CONFIG` (legacy `CLAUDE_MCP_CONFIG`), `CODE_MCP_SERVERS` (legacy `CLAUDE_MCP_SERVERS`).
 - Interactive `/openai` (and `/local`) switching automatically normalizes base URLs (via `normalize_openai_endpoint()`) and can persist them to `~/.code-agent/env` via `save_env_vars()`.
 - Remote MCP server configuration is discovered from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables.
@@ -104,7 +105,7 @@ perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scr
 prove -I. t/*.t
 
 # Verify context documentation integrity
-python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .
+python3 ~/.claude/skills/codebase-context-generator/scripts/verify_context.py --root .
 ```
 
 ---
@@ -125,7 +126,7 @@ For in-depth architectural details, refer to the documentation in the [`context/
 | :--- | :--- | :--- |
 | [`code-agent.pl`](./code-agent.pl) | Standalone interactive CLI agent loop, JSON engine, API adapters, and tool executors | Entrypoint / Distribution Artifact |
 | [`build.pl`](./build.pl) | Pure Perl 5.8.6 manifest-driven build script that compiles `src/*.pl` into `code-agent.pl` | Build Tool |
-| [`src/`](./src/) | Modular source files (16 functional modules, see breakdown below) | Source Tree |
+| [`src/`](./src/) | Modular source files (17 functional modules, see breakdown below) | Source Tree |
 | [`scripts/check_minimum_version.pl`](./scripts/check_minimum_version.pl) | Perl 5.8.6 static syntax checker and compatibility verification tool | Verification Tool |
 | [`scripts/detect_system_info.pl`](./scripts/detect_system_info.pl) | Standalone CLI hardware/software detection and ASCII table formatter | Utility / CLI |
 | [`Install.command`](./Install.command) | Interactive setup script for PowerPC Tiger (Finder and terminal, toolchain deployment, API key setup) | Installer Entrypoint |
@@ -135,7 +136,7 @@ For in-depth architectural details, refer to the documentation in the [`context/
 | [`README.txt`](./README.txt) | User installation and operational manual | Documentation |
 
 ### Modular Source Layout (`src/*.pl`) & Build System
-`code-agent.pl` is generated from 16 modular files in `src/` concatenated in an explicit manifest order:
+`code-agent.pl` is generated from 17 modular files in `src/` concatenated in an explicit manifest order:
 1. `src/header.pl`: Pragmas, config, colors, cursor, env helpers, globals, `configure_provider`.
 2. `src/system_info.pl`: Hardware and environment detection, `system.info` persistence, ASCII table formatter, and dynamic environment prompt generator.
 3. `src/prompts.pl`: System prompts (`$SYSTEM_PROMPT`), sub-agent instructions (`$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`), AGENTS.md discovery and prompt composition helpers.
@@ -146,12 +147,23 @@ For in-depth architectural details, refer to the documentation in the [`context/
 8. `src/session_store.pl`: Session persistence (schema v1), atomic JSON file writes (`0600`), rebuildable index (`index.json`), retention pruning, and exact/prefix ID resolution.
 9. `src/session.pl`: Session lifecycle, state accessors, slash command handlers (`/new`, `/compact`, `/stats`, `/ctx`, `/session`, `/sessions`, `/sysinfo` / `/system`, LLM auto-titling).
 10. `src/sessions_menu.pl`: Interactive curses-like terminal session switcher (`/sessions`, `/sessions all`), non-TTY fallback, and recent session query helpers.
-11. `src/tools.pl`: Tool definitions (`@TOOLS`, including `invoke_subagent`), sub-agent runner (`run_subagent`), confirmation helpers, Gemini setup helpers, `run_tool`.
-12. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC 2.0 protocol engine, dynamic tool discovery and registration, curl transport, and `/mcp` command handler.
-13. `src/terminal.pl`: Pure-Perl interactive readline implementation with history and ANSI cursor positioning.
-14. `src/markdown.pl`: Pure-Perl 5.8.6 Markdown renderer tailored for Mac OS X 10.4 Tiger `Terminal.app` (`render_markdown`, `format_inline_markdown`, ASCII tables, and standalone CLI preview mode).
-15. `src/ui.pl`: Formatting helpers for tool calls, session resume summaries, sub-agent tree visuals, summaries, thinking status, and ANSI-aware `slow_print`.
-16. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI argument parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+11. `src/hooks.pl`: Lifecycle hook runner (`run_hook`, `hook_pre_tool_use`, `hook_post_tool_use`, `hook_user_prompt_submit`, `hook_session_start`, `hook_session_end`): runs `~/.code-agent/hooks/<event>.pl` with a JSON payload on stdin, fail-open, safety checks (regular file, no symlink, owner-only), `CODE_HOOK_TIMEOUT` with process-group kill, capability tiers per event.
+12. `src/tools.pl`: Tool definitions (`@TOOLS`, including `invoke_subagent`), sub-agent runner (`run_subagent`), confirmation helpers, Gemini setup helpers, `run_tool`.
+13. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC 2.0 protocol engine, dynamic tool discovery and registration, curl transport, and `/mcp` command handler.
+14. `src/terminal.pl`: Pure-Perl interactive readline implementation with history and ANSI cursor positioning.
+15. `src/markdown.pl`: Pure-Perl 5.8.6 Markdown renderer tailored for Mac OS X 10.4 Tiger `Terminal.app` (`render_markdown`, `format_inline_markdown`, ASCII tables, and standalone CLI preview mode).
+16. `src/ui.pl`: Formatting helpers for tool calls, session resume summaries, sub-agent tree visuals, summaries, thinking status, and ANSI-aware `slow_print`.
+17. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI argument parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+
+### Lifecycle Hooks (`src/hooks.pl`)
+Optional user scripts `~/.code-agent/hooks/<event>.pl` (events: `pre-tool-use`, `user-prompt-submit`, `post-tool-use`, `session-start`, `session-end`) run as `perl <script>` with a JSON payload on stdin. See the README "Lifecycle Hooks" section for the full protocol; key invariants:
+- Fail-open: any hook failure is a visible warning and the agent proceeds. Missing hook file = silent skip, no fork.
+- Capability tiers: `pre-tool-use` block + rewrite input (`updatedInput`); `user-prompt-submit` block + append context; `post-tool-use` rewrite/annotate result (exit 2 becomes feedback, not a block); `session-start` context injection only; `session-end` no effect.
+- Session-end reasons: `exit|new|switch|delete` (deleting the current session fires `session-end('delete')` then `session-start('new')`). Session-start sources: `startup|resume|new|switch`. Sub-agents never fire session hooks.
+- Safety: only files under the hooks dir, regular, not a symlink, owned by the user, not group/world-writable (same for the directory). Timeout (`CODE_HOOK_TIMEOUT`, default 10s) kills the whole process group; grandchildren left by a normally exiting hook are not killed. Output caps (64 KB stdout / 8 KB stderr) are enforced on read.
+- The displayed tool call and the saved transcript show the input the model sent, not the `updatedInput` rewrite.
+- Hooks cannot rely on `JSON::PP` (absent on Perl 5.8.6); examples in `examples/hooks/` fall back to regexes. They are best-effort, not a sandbox.
+- `src/tools.pl` is at the 1000-line limit: hook logic belongs in `src/hooks.pl`, not `tools.pl`.
 
 #### Build Tool Usage (`build.pl`)
 - `perl build.pl`: Concatenates `src/*.pl`, applies `chmod 0755`, runs `perl -c code-agent.pl`.
@@ -184,13 +196,13 @@ Run the following update sequence:
 
 ```bash
 # 1. Rescan AST and update symbol/call graphs
-python3 ~/.gemini/config/skills/codebase-context-generator/scripts/ast_scanner.py --root .
-python3 ~/.gemini/config/skills/codebase-context-generator/scripts/dependency_graph.py --manifest .context_cache/ast_manifest.json
-python3 ~/.gemini/config/skills/codebase-context-generator/scripts/symbol_graph.py \
+python3 ~/.claude/skills/codebase-context-generator/scripts/ast_scanner.py --root .
+python3 ~/.claude/skills/codebase-context-generator/scripts/dependency_graph.py --manifest .context_cache/ast_manifest.json
+python3 ~/.claude/skills/codebase-context-generator/scripts/symbol_graph.py \
   --manifest .context_cache/ast_manifest.json \
   --save-graph .context_cache/symbol_graph.json \
   --export-signatures context/signatures.md
 
 # 2. Verify documentation integrity
-python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .
+python3 ~/.claude/skills/codebase-context-generator/scripts/verify_context.py --root .
 ```

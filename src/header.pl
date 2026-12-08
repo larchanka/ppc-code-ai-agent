@@ -310,6 +310,9 @@ our $SESSION_COUNTER = 0;
 our $LAST_API_ELAPSED = 0;
 our $CURRENT_SUBAGENT_TYPE = undef;
 
+# additionalContext returned by the session-start hook; appended to the system prompt.
+our $HOOK_SESSION_CONTEXT = '';
+
 # Remote MCP and tool output tracking globals
 our (%MCP_SERVERS, %MCP_TOOLS, %UNTRUSTED_OUTPUT_TOOLS);
 
