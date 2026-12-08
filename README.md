@@ -1,10 +1,8 @@
 # PPCodeAgent
 
 <p align="center">
-  <pre>
-█·█·█  PPCodeAgent
- ▀ ▀   AI everywhere
-  </pre>
+  <img src="assets/logo.svg" alt="PPCodeAgent Mascot Logo" width="120" height="120">
+  <br>
   <b>Lightweight, Portable, Environment-Aware AI Coding Agent</b>
   <br>
   <i>Lightweight. Portable. Environment-aware. — Modern AI. Vintage Hardware. Minimal Footprint.</i>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>PPCodeAgent Mascot Logo</title>
+  <rect x="0" y="0" width="128" height="128" rx="24" fill="#0d1117"/>
+  <rect x="1" y="1" width="126" height="126" rx="23" fill="none" stroke="#232a38" stroke-width="2"/>
+  <rect x="24" y="40" width="16" height="32" fill="#60a5fa"/>
+  <rect x="45" y="53" width="6" height="6" fill="#60a5fa"/>
+  <rect x="56" y="40" width="16" height="32" fill="#60a5fa"/>
+  <rect x="77" y="53" width="6" height="6" fill="#60a5fa"/>
+  <rect x="88" y="40" width="16" height="32" fill="#60a5fa"/>
+  <rect x="40" y="72" width="16" height="16" fill="#3b82f6"/>
+  <rect x="72" y="72" width="16" height="16" fill="#3b82f6"/>
+</svg>
