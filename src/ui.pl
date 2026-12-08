@@ -155,6 +155,12 @@ sub format_tool_call {
     return $summary;
 }
 
+# Blank-line separator before a tool call: only needed after model text.
+sub tool_call_gap {
+    my ($prev_kind) = @_;
+    return (defined $prev_kind && $prev_kind eq 'text') ? "\n" : '';
+}
+
 sub format_thinking_status {
     my ($elapsed) = @_;
     $elapsed = 1 if !defined $elapsed || $elapsed < 1;

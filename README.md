@@ -34,7 +34,7 @@ Agent> I'll delegate this survey to a read-only plan sub-agent.
   │ [Turn 2/50] read_file      src/header.pl   L1-40
   └── [Sub-agent: plan] Completed in 2 turn(s)
 
-The codebase contains 16 modular Perl 5.8.6 source components in `src/`, compiled
+The codebase contains 17 modular Perl 5.8.6 source components in `src/`, compiled
 by `build.pl` into a standalone, zero-dependency distribution agent.
 ```
 
@@ -259,6 +259,77 @@ Inspect live session health and token economics at any time during an interactiv
 
 ---
 
+## 🪝 Lifecycle Hooks
+
+Hooks are user-written Perl scripts that PPCodeAgent runs at fixed lifecycle events, so you can block risky tool calls, rewrite tool input or output, screen prompts, inject context, or keep an audit trail. They live in `~/.code-agent/hooks/<event>.pl` (override the directory with `CODE_HOOKS_DIR`). A hook is run as `perl <script>` with a JSON payload on stdin, and it is optional: a missing hook file is a silent skip (one `lstat`, no fork).
+
+### Events
+
+| Event | Fires | Payload keys (besides `event`, `session_id`, `cwd`, `agent_type`, `hook_version`) | What the hook may do |
+| :--- | :--- | :--- | :--- |
+| `pre-tool-use` | Before a tool runs (main agent and sub-agents; before the manual `confirm_tool` prompt) | `tool_name`, `tool_input` | **Block** the call; **rewrite the input** (`updatedInput`) |
+| `user-prompt-submit` | After you type a normal prompt (never for slash commands) | `prompt` | **Block** the prompt; **append context** (`additionalContext`) |
+| `post-tool-use` | After a tool returns | `tool_name`, `tool_input`, `tool_result` | **Rewrite** the result (`updatedResult`); **annotate** it (`additionalContext`). Exit 2 becomes feedback appended to the result, not a block |
+| `session-start` | `startup`, `resume`, `new`, `switch` | `source` (`startup`\|`resume`\|`new`\|`switch`) | Context injection only (`additionalContext`, added to the system prompt) |
+| `session-end` | `exit`, `new`, `switch`, `delete` | `reason` (`exit`\|`new`\|`switch`\|`delete`) | No effect: output and exit code are ignored |
+
+Notes on the session events:
+- Session-end reasons are `exit`, `new`, `switch` and `delete`. Deleting the *current* session fires `session-end('delete')` followed by `session-start('new')`.
+- Session-start sources are `startup`, `resume`, `new` and `switch`. Every start replaces the context stored by the previous one.
+- `session-end('exit')` fires on `exit`, `/exit` and EOF. It is best-effort: Ctrl+C or a killed process is not guaranteed to fire it.
+- Sub-agents never fire session hooks. Tool hooks fire for sub-agent tool calls too (`agent_type` tells you which agent).
+
+### Protocol
+
+- **Input**: one JSON object on stdin, e.g. `{"event":"pre-tool-use","session_id":"1128-a1b2","cwd":"/work","agent_type":"main","hook_version":1,"tool_name":"run_shell","tool_input":{"command":"ls"}}`. The environment also carries flat copies: `CODE_AGENT_HOOK_EVENT`, `CODE_AGENT_SESSION_ID`, `CODE_AGENT_CWD`, `CODE_AGENT_TOOL_NAME`, `CODE_AGENT_AGENT_TYPE`, and `CODE_AGENT_IN_HOOK=1`.
+- **Exit code**: `0` = proceed; `2` = block (stderr is the reason); any other code = hook error (warning, agent proceeds).
+- **Output**: optional JSON object on stdout (empty stdout is fine). `{"decision":"block","reason":"..."}` is the same as exit 2. Other keys depend on the event (table above): `updatedInput` (object, replaces the tool input), `updatedResult` (string), `additionalContext` (string). Keys an event is not allowed to use are ignored with a warning.
+- **Blocking semantics per event**: `pre-tool-use` blocks the tool and the model sees `Blocked by pre-tool-use hook: <reason>`; `user-prompt-submit` blocks the prompt (it is not sent); `post-tool-use` cannot block, so exit 2 / `decision:block` text is appended to the result as `[post-tool-use hook feedback]`; `session-start` and `session-end` cannot block (warning only).
+- **Injected context** is sanitized (closing `</untrusted_tool_output>` / `</hook_context>` tags are neutralized) and capped at 8 KB.
+- **Displayed vs. executed input**: the tool-call line shown in the terminal and the saved session transcript show the tool input the *model sent*, not the input rewritten by a `pre-tool-use` hook (`updatedInput`). The rewritten input is what actually runs (and what `confirm_tool` and the post-tool-use hook see).
+
+### Safety rules
+
+Hooks are trusted code, so the runner refuses to execute anything that could have been tampered with. A hook is **skipped with a warning** unless:
+- it is under the hooks directory (`~/.code-agent/hooks/` by default), never the current working directory;
+- it is a regular file and **not a symlink**;
+- it is owned by the current user and **not group- or world-writable**;
+- its directory is owned by the current user and not group- or world-writable.
+
+### Fail-open, timeouts and limits
+
+- Hooks are **fail-open**: a crash, non-0/2 exit, timeout, invalid JSON, oversized output or unsafe file prints `[hook:<event>] <warning>` to stderr and the agent carries on as if the hook did not exist (a `post-tool-use` error leaves the original result untouched).
+- **Timeout**: `CODE_HOOK_TIMEOUT` seconds (default `10`). On timeout the whole process group is killed. A hook that exits normally but leaves grandchildren running does **not** get them killed; only a timeout kills the whole group.
+- **Output caps** are enforced when the output is read: 64 KB stdout, 8 KB stderr. Stdout over the cap is an error (fail-open). The timeout is what bounds the disk space a chatty hook can use (output goes to private temp files, always removed afterwards).
+- **Recursion guard**: hooks run with `CODE_AGENT_IN_HOOK=1`; an agent started from inside a hook runs no hooks.
+
+### Environment variables
+
+| Variable | Meaning | Default |
+| :--- | :--- | :--- |
+| `CODE_HOOKS` | Kill switch: `0` disables all hooks. Any other value counts as enabled | enabled |
+| `CODE_HOOKS_DIR` | Directory holding `<event>.pl` scripts | `~/.code-agent/hooks` |
+| `CODE_HOOK_TIMEOUT` | Per-hook timeout in seconds (positive integer) | `10` |
+| `CODE_AGENT_*` | Set *for* the hook (see Protocol): `HOOK_EVENT`, `SESSION_ID`, `CWD`, `TOOL_NAME`, `AGENT_TYPE`, and the recursion guard `CODE_AGENT_IN_HOOK` | -- |
+
+### Perl 5.8.6 caveat
+
+The agent's floor is Perl 5.8.6, where **`JSON::PP` is not available** (it ships with Perl 5.14+). A hook cannot rely on it: read the few fields you need from the stdin JSON with regexes, and write output JSON by hand. The bundled examples try `JSON::PP` and fall back to regexes.
+
+### Examples (`examples/hooks/`)
+
+Copy what you want into `~/.code-agent/hooks/` (owner-writable only):
+
+- `pre-tool-use.pl`: refuses obviously destructive `run_shell` commands (`rm -rf /`, pipe-to-shell, `mkfs`, `shutdown`, ...).
+- `user-prompt-submit.pl`: blocks prompts that contain credentials.
+- `post-tool-use.pl`: appends one JSON line per tool call to an audit log (default `~/.code-agent/audit.jsonl`, override with `CODE_AUDIT_LOG`; created `0600`).
+- `session-start.pl`: adds today's date and the session source to the system prompt.
+- `session-end.pl`: minimal cleanup/notification template.
+
+These are best-effort examples, **not a sandbox**. The `pre-tool-use` example cannot see through variable indirection, command substitution or encoded payloads. Its header lists known gaps (allowed on purpose, patterns not widened): `rm -rf .`, `rm -rf /usr/local`, `rm -rf /home/user`, `find / -delete`, `curl x | python3`. It also has a known false positive kept deliberately so `bash -c "curl x | sh"` cannot hide in quotes: the pipe-to-shell rule also fires on quoted text such as `echo "curl x | sh"`. `shutdown`/`reboot`/`halt`/`poweroff`/`mkfs` only count at the command position (or after a wrapper such as `sudo`/`env`/`nice`/`timeout`/`sh -c`), so `git commit -m "reboot"` is fine while `sudo -u root reboot` is refused.
+
+---
+
 ## 🏗️ Architecture
 
 ```mermaid
@@ -374,6 +445,7 @@ If you prefer to run private models without internet access, you can run [Ollama
 - `~/.code-agent/system.info`: Detected host hardware and OS environment profile (used to synthesize `<system_environment>` prompt rules).
 - `~/.code-agent/sessions/`: Persisted conversation sessions (`<id>.json`, `chmod 0600`) and rebuildable `index.json`.
 - `~/.code-agent/mcp.json`: Remote MCP server configurations.
+- `~/.code-agent/hooks/`: Optional lifecycle hook scripts (`<event>.pl`); see Lifecycle Hooks.
 - `~/.code-agent/build/`: Installed agent script (`code-agent.pl`) and CA bundle (`src/cacert.pem`).
 - `~/.code-agent/toolchain/`: Prebuilt TLS 1.2/1.3 curl binary (`bin/curl`, on PowerPC Tiger/Leopard).
 
@@ -463,6 +535,9 @@ export GEMINI_API_KEY="AIzaSy..."
 | `CODE_MCP_CONFIG` | Custom path to MCP server configuration JSON file | Discovered automatically | `CLAUDE_MCP_CONFIG` |
 | `CODE_MCP_SERVERS` | Inline JSON string containing MCP server definitions | None | `CLAUDE_MCP_SERVERS` |
 | `CODE_SYSTEM_INFO_FILE` | Custom path to detected hardware/software environment profile | `~/.code-agent/system.info` | `CLAUDE_SYSTEM_INFO_FILE` |
+| `CODE_HOOKS` | Lifecycle hooks kill switch: `0` disables all hooks; any other value enables them (see Lifecycle Hooks) | enabled | — |
+| `CODE_HOOKS_DIR` | Directory holding lifecycle hook scripts (`<event>.pl`) | `~/.code-agent/hooks` | — |
+| `CODE_HOOK_TIMEOUT` | Per-hook timeout in seconds before the process group is killed | `10` | — |
 | `NO_COLOR` | Disable ANSI color codes when set to `1` | None | — |
 
 ### Managing Your Credentials
@@ -501,13 +576,14 @@ perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl src
 prove -I. t/*.t
 ```
 
-Test coverage includes **44 automated test suites** in `t/*.t`:
+Test coverage includes **49 automated test suites** in `t/*.t`:
 - **Build, Compatibility & Core Engine**: `t/build.t`, `t/minimum_version.t`, `t/json.t`, `t/call_api.t`, `t/retry.t`.
 - **Configuration & Environment Detection**: `t/env_config.t`, `t/header_config.t`, `t/low_level_runtime_config.t`, `t/providers_and_mcp_config.t`, `t/session_and_repl_config.t`, `t/tools_and_prompts_config.t`, `t/system_info.t`, `t/system_info_prompts.t`, `t/sysinfo_command.t`, `t/installer_sysinfo.t`.
 - **Providers, Models & MCP**: `t/fetch_models.t`, `t/models_command.t`, `t/select_model_interactive.t`, `t/openai_switch.t`, `t/mcp.t`.
 - **Sessions, Compaction & Commands**: `t/session_store.t`, `t/session_persistence.t`, `t/session_commands.t`, `t/session_cli.t`, `t/session_title.t`, `t/sessions_menu.t`, `t/new_command.t`, `t/compact_context.t`, `t/ctx_command.t`, `t/stats_command.t`, `t/auto_manual_commands.t`.
 - **Tools, Sub-Agents & Security**: `t/tool_read_edit_file.t`, `t/tool_search.t`, `t/tool_fetch_url.t`, `t/shell_timeout_truncation.t`, `t/subagents.t`, `t/prompt_injection.t`, `t/agents_context.t`, `t/skills_context.t`.
-- **Terminal UI & Rendering**: `t/banner.t`, `t/startup_status.t`, `t/markdown.t`, `t/thinking_visuals.t`, `t/tool_call_visuals.t`.
+- **Terminal UI & Rendering**: `t/banner.t`, `t/startup_status.t`, `t/markdown.t`, `t/thinking_visuals.t`, `t/tool_call_visuals.t`, `t/terminal_size_probe.t`.
+- **Lifecycle Hooks**: `t/hooks.t`, `t/hooks_tools.t`, `t/hooks_session.t`, `t/hooks_examples.t`.
 
 ---
 
@@ -515,13 +591,13 @@ Test coverage includes **44 automated test suites** in `t/*.t`:
 
 - **`code-agent.pl`**: The standalone, self-contained distribution agent script (JSON engine, API adapters, terminal line editor, tool executor) assembled by `build.pl`.
 - **`build.pl`**: Zero-dependency build script that compiles `src/*.pl` into `code-agent.pl` and verifies syntax.
-- **`src/`**: Modular source files (16 functional components: `header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
+- **`src/`**: Modular source files (17 functional components: `header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `hooks.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
 - **`scripts/`**: Development, verification, and utility scripts (`scripts/check_minimum_version.pl` for Perl 5.8.6 static compatibility checking, `scripts/detect_system_info.pl` for standalone environment detection).
 - **`Install.command`**: Interactive double-click setup wizard for Mac OS X Tiger / Leopard PowerPC (deploys bundled TLS `curl` and automatically rebuilds from `src/` if present).
 - **`modern-install.command`**: Setup wizard for Linux (minimal, legacy, and modern) and modern macOS (Intel/Apple Silicon) using system `curl`.
 - **`curl`**: Precompiled PowerPC Tiger binary (statically linked against OpenSSL 1.0.2u with TLS 1.2/1.3 support).
 - **`cacert.pem`**: Mozilla root CA certificate bundle for TLS verification.
-- **`t/`**: Test suite with 44 automated unit and integration test files.
+- **`t/`**: Test suite with 49 automated unit and integration test files.
 - **`context/`**: Codebase context maps and architectural documentation.
 
 ---

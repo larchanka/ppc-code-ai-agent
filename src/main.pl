@@ -203,6 +203,8 @@ sub init_application {
         format_session_resume_summary($CURRENT_SESSION);
     }
 
+    hook_session_start($resumed_from_cli ? 'resume' : 'startup');
+
     return (1, $cli_opts);
 }
 
@@ -329,8 +331,17 @@ while (1) {
         next;
     }
 
+    my ($prompt_ok, $prompt_text) = hook_user_prompt_submit($input);
+    if (!$prompt_ok) {
+        print "\nPrompt blocked by user-prompt-submit hook: $prompt_text\n";
+        next;
+    }
+    $input = $prompt_text;
+
     my $session = get_current_session();
     push @{$session->{messages}}, { role => 'user', content => $input };
+
+    print "\n";
 
     while (1) {
         auto_compact_session_if_needed($session);
@@ -353,9 +364,11 @@ while (1) {
             last;
         }
 
+        my $prev_kind = 'prompt';
         if (-t STDOUT) {
             if (has_thinking_block(\@content_blocks)) {
                 print finalize_thinking_line($LAST_API_ELAPSED);
+                $prev_kind = 'thinking';
             }
             else {
                 print clear_thinking_line();
@@ -373,10 +386,12 @@ while (1) {
                 my $rendered = render_markdown($block->{text});
                 slow_print("$rendered\n");
                 print $COLOR_RESET;
+                $prev_kind = 'text';
             }
             elsif ($block->{type} eq 'tool_use') {
                 $printed_code_ai_prompt = 0;
-                print "\n" . format_tool_call($block->{name}, $block->{input}) . "\n";
+                print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
+                $prev_kind = 'tool';
                 record_session_tool_call($block->{name}, $session);
                 my $result = run_tool($block->{name}, $block->{input});
                 push @tool_results, {
@@ -404,6 +419,7 @@ while (1) {
 }
 
 save_session($CURRENT_SESSION) if defined $CURRENT_SESSION;
+hook_session_end('exit');
 
 print "\nGoodbye.\n";
 cursor_show();

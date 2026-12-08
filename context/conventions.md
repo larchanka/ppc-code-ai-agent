@@ -72,6 +72,12 @@ Any action that alters disk contents or executes arbitrary system instructions M
 - Outputs from all tools returning unverified external data (`read_file`, `list_dir`, `run_shell`, `invoke_subagent`, and all remote MCP tools) are wrapped via `format_tool_result()` in `<untrusted_tool_output tool="$name">...</untrusted_tool_output>` fences.
 - Embedded `</untrusted_tool_output>` strings within tool outputs are escaped to `<\/untrusted_tool_output>` to prevent fence escape.
 
+### Lifecycle Hooks Are Fail-Open and Trusted-Only
+- Hook scripts (`~/.code-agent/hooks/<event>.pl`) run only if they are a regular file (not a symlink), owned by the user, not group/world-writable, in a directory with the same properties; otherwise they are skipped with a warning. Never load hooks from the current directory.
+- Any hook failure (crash, bad exit code, timeout, invalid JSON, oversized output) is a visible `[hook:<event>]` warning and the agent proceeds. Only exit 2 / `"decision":"block"` blocks, and only where the event's capability tier allows it (`pre-tool-use`, `user-prompt-submit`).
+- Hook code must not use `JSON::PP` (not on Perl 5.8.6); use `MiniJSON` inside the agent and regex/hand-written JSON in example scripts.
+- All hook logic lives in `src/hooks.pl`; `src/tools.pl` is at its 1000-line limit and only holds the thin `run_tool` call sites.
+
 ### Sub-Agent Safety & Context Isolation
 - **Role Permissions**: `plan` sub-agents are strictly read-only (`read_file`, `list_dir`) and must never be granted mutation tools (`write_file`, `edit_file`, `run_shell`) or remote MCP tools. Attempts to invoke mutation tools under `plan` are rejected at runtime. `build` sub-agents have access to full tools including remote MCP tools.
 - **Recursion Guard**: Sub-agents cannot invoke further sub-agents (`invoke_subagent` is excluded from sub-agent toolsets).
@@ -87,5 +93,5 @@ Any action that alters disk contents or executes arbitrary system instructions M
    ```
 2. **Context & Link Verification**:
    ```bash
-   python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .
+   python3 ~/.claude/skills/codebase-context-generator/scripts/verify_context.py --root .
    ```

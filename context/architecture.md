@@ -140,11 +140,23 @@ graph TD
 ### 8. Build & Modular Assembly Layer
 - **Location**: [`build.pl`](../build.pl), [`src/`](../src/), [`Install.command`](../Install.command), [`modern-install.command`](../modern-install.command)
 - **Responsibilities**:
-  - Modular decomposition of the monolithic codebase into 16 focused modules in `src/` (`header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
+  - Modular decomposition of the monolithic codebase into 17 focused modules in `src/` (`header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `hooks.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
   - `build.pl`: Pure Perl 5.8.6 manifest-driven assembly script concatenating `src/*.pl` into the single-file distribution executable `code-agent.pl`, applying `chmod 0755`, and verifying syntax (`perl -c`).
   - Supports `--check` for CI/CD synchronization checks, and custom `--src-dir` and `--output` paths.
   - `Install.command`: Integrates automated `perl build.pl` rebuild when `build.pl` and `src/` are detected before deploying to `$BUILD_DIR/code-agent.pl` on PowerPC Tiger.
   - `modern-install.command`: Automates modern macOS / Linux deployment utilizing system curl, perl, and shell profile path configuration.
+
+### 9. Lifecycle Hooks Layer
+- **Location**: [`src/hooks.pl`](../src/hooks.pl), with thin call sites in [`src/tools.pl`](../src/tools.pl) (`run_tool`), [`src/main.pl`](../src/main.pl) (startup, REPL, exit), [`src/session.pl`](../src/session.pl) (`/new`, `/session`, delete) and [`src/prompts.pl`](../src/prompts.pl) (session-start context)
+- **Responsibilities**:
+  - Runs optional user scripts `~/.code-agent/hooks/<event>.pl` (`CODE_HOOKS_DIR`) as `perl <script>` in a forked child (own process group) with a JSON payload on stdin; stdout/stderr/stdin go through private temp files that are always removed. Missing file = silent skip, no fork. `CODE_HOOKS=0` is the kill switch (any other value is enabled); `CODE_AGENT_IN_HOOK` is the recursion guard.
+  - Events and capability tiers (`%HOOK_TIERS`): `pre-tool-use` (block, `updatedInput`), `user-prompt-submit` (block, `additionalContext`), `post-tool-use` (`updatedResult`, `additionalContext`; exit 2 becomes feedback, not a block), `session-start` (`additionalContext` only), `session-end` (no effect). Session-start sources: `startup|resume|new|switch`; session-end reasons: `exit|new|switch|delete` (deleting the current session fires `session-end('delete')` then `session-start('new')`). Sub-agents never fire session hooks.
+  - Fail-open: crash, exit other than 0/2, timeout, invalid JSON, oversized output or unsafe file produces a `[hook:<event>]` warning and the agent proceeds.
+  - Safety (`hook_path_is_safe`): regular file, not a symlink, owned by the current user, not group/world-writable, same for its directory.
+  - Limits: `CODE_HOOK_TIMEOUT` (default 10s; a timeout kills the whole process group, but grandchildren left by a normally exiting hook are not killed); stdout cap 64 KB and stderr cap 8 KB enforced on read; injected context capped at 8 KB with closing fence tags neutralized.
+  - Entry points: `hook_pre_tool_use`, `hook_post_tool_use`, `hook_user_prompt_submit`, `hook_session_start`, `hook_session_end`, all built on `run_hook`.
+  - The displayed tool call and saved transcript show the tool input the model sent, not the `pre-tool-use` rewrite.
+  - Examples (best-effort, not a sandbox) live in [`examples/hooks/`](../examples/hooks/).
 
 ## Data Flow & Lifecycle
 

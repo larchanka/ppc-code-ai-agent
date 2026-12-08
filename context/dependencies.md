@@ -19,6 +19,7 @@ This document inventories internal module relationships, system toolchains, bund
   - `$HOME/.code-agent/env`: Persistent credentials and preferences file (`0600` permissions). Sourced by wrapper scripts and parsed by `src/header.pl`. Legacy files are migrated on installation.
   - `$HOME/.code-agent/system.info`: Persistent system environment profile (`0644` permissions). Created during installation or on demand; read by `src/system_info.pl` to build dynamic system prompts (overridable via `CODE_SYSTEM_INFO_FILE` / `CLAUDE_SYSTEM_INFO_FILE`).
   - `$HOME/.code-agent/mcp.json` / `mcp_servers.json`: Persistent MCP server configuration file discovered by `src/mcp.pl` (or configured via `CODE_MCP_CONFIG` / `CLAUDE_MCP_CONFIG` / `CODE_MCP_SERVERS` / `CLAUDE_MCP_SERVERS`).
+  - `$HOME/.code-agent/hooks/<event>.pl`: Optional user lifecycle hook scripts run by `src/hooks.pl` (`CODE_HOOKS_DIR`, `CODE_HOOKS`, `CODE_HOOK_TIMEOUT`); examples in [`examples/hooks/`](../examples/hooks/). The example audit hook writes `~/.code-agent/audit.jsonl` (`CODE_AUDIT_LOG`).
   - `$HOME/.code-agent/sessions/`: Persistent session storage directory containing `<id>.json` files (`0600` permissions, schema version 1) and cached `index.json`.
 
 ---
