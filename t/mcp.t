@@ -1801,4 +1801,47 @@ sub read_test_file {
     ok(!ref($schema->{additionalProperties}),           "Original input_schema is not mutated");
 }
 
+# Test 56: Gemini schema cleaner unwraps JSON Schema array `type` (e.g. ["string", "null"])
+{
+    my $schema = {
+        type       => 'object',
+        properties => {
+            title => {
+                type        => ['string', 'null'],
+                description => 'Optional title',
+            },
+            limit => {
+                type => ['null', 'integer'],
+            },
+            flag => {
+                type     => 'boolean',
+                nullable => 0,
+            },
+            only_null => {
+                type => ['null'],
+            },
+        },
+    };
+
+    my $cleaned = _clean_gemini_schema($schema);
+    is($cleaned->{properties}{title}{type}, 'string', "Array type ['string','null'] unwrapped to 'string'");
+    ok($cleaned->{properties}{title}{nullable}, "Array type with 'null' sets nullable");
+    is($cleaned->{properties}{limit}{type}, 'integer', "Array type ['null','integer'] unwrapped to 'integer'");
+    ok($cleaned->{properties}{limit}{nullable}, "Array type ['null','integer'] sets nullable");
+    ok(!exists $cleaned->{properties}{only_null}{type}, "Array type ['null'] omits type");
+    ok($cleaned->{properties}{only_null}{nullable}, "Array type ['null'] sets nullable");
+    is(ref($schema->{properties}{title}{type}), 'ARRAY', "Original input_schema array type is not mutated");
+
+    my $test_tool = {
+        name         => 'mcp__test__nullable_tool',
+        description  => 'Tool with array type fields',
+        input_schema => $schema,
+    };
+    my $gemini_req = build_request_gemini([{ role => 'user', content => 'hi' }], [$test_tool], 'sys', 100);
+    my $json_out = MiniJSON::encode($gemini_req);
+    unlike($json_out, qr/"type":\[/, "Gemini request JSON has no array type fields");
+    like($json_out,   qr/"nullable":true/,  "Gemini request encodes nullable as true");
+    like($json_out,   qr/"nullable":false/, "Gemini request encodes nullable as false");
+}
+
 done_testing();
