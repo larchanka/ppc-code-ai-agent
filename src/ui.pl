@@ -96,12 +96,17 @@ sub _summary_pattern_and_path {
 sub _summary_grep { return _summary_pattern_and_path($_[0], [qw(pattern regex query)], [qw(path dir file)]); }
 sub _summary_glob { return _summary_pattern_and_path($_[0], [qw(pattern glob)], [qw(path dir)]); }
 
+sub _format_subagent_tag {
+    my ($label, $model) = @_;
+    return (defined $model && $model =~ /^\s*(\S.*?)\s*$/) ? "$label ($1)" : $label;
+}
+
 sub _summary_invoke_subagent {
     my ($input) = @_;
     my $type = (defined $input->{subagent_type} && length $input->{subagent_type})
              ? $input->{subagent_type}
              : 'build';
-    my @out = ("[$type]");
+    my @out = ('[' . _format_subagent_tag($type, $input->{model}) . ']');
     push @out, truncate_text($input->{task}, 30) if defined $input->{task} && length $input->{task};
     return @out;
 }
@@ -238,12 +243,13 @@ sub format_retry_status {
 }
 
 sub format_subagent_start {
-    my ($subagent_type, $task) = @_;
+    my ($subagent_type, $task, $model) = @_;
     my $c_sub   = defined $COLOR_SUBAGENT ? $COLOR_SUBAGENT : '';
     my $c_reset = defined $COLOR_RESET    ? $COLOR_RESET    : '';
     my $c_dim   = defined $COLOR_DIM      ? $COLOR_DIM      : '';
     my $clean_task = truncate_text($task, 50);
-    return "\n${c_sub}  ┌── [Sub-agent: $subagent_type]${c_reset} ${c_dim}$clean_task${c_reset}\n";
+    my $header = _format_subagent_tag("Sub-agent: $subagent_type", $model);
+    return "\n${c_sub}  ┌── [$header]${c_reset} ${c_dim}$clean_task${c_reset}\n";
 }
 
 sub format_subagent_tool_call {

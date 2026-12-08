@@ -18,6 +18,7 @@ my @MODULES = (
     'src/sessions_menu.pl',
     'src/hooks.pl',
     'src/tools.pl',
+    'src/subagents.pl',
     'src/mcp.pl',
     'src/terminal.pl',
     'src/markdown.pl',

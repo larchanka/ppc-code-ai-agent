@@ -274,7 +274,7 @@ END {
 # Provider switching. CODE_PROVIDER=gemini (or legacy CLAUDE_PROVIDER=gemini) uses the
 # Gemini API free tier with no credit card required (default is Anthropic). Can also be
 # switched during conversation via /anthropic or /gemini (see configure_provider below).
-my ($PROVIDER, $API_KEY, $MODEL, $API_URL, $ANTHROPIC_VERSION);
+our ($PROVIDER, $API_KEY, $MODEL, $API_URL, $ANTHROPIC_VERSION);
 
 # Application version.
 our $VERSION = '1.4.6';
