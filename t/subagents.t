@@ -19,7 +19,7 @@ delete $ENV{CLAUDE_AUTO_MODE};
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
 require "$root_dir/code-agent.pl";
 
-our (@TOOLS, $AUTO_MODE, $CURRENT_SUBAGENT_TYPE, $COLOR_SUBAGENT, $COLOR_RESET, $COLOR_DIM);
+our (@TOOLS, $AUTO_MODE, $CURRENT_SUBAGENT_TYPE, $COLOR_SUBAGENT, $COLOR_RESET, $COLOR_DIM, $PROVIDER, $MODEL, $API_URL);
 
 # ==================================================================
 # 1. Tool schema in @TOOLS
@@ -30,6 +30,8 @@ is_deeply($sub_tool->{input_schema}{required}, ['task'], "invoke_subagent requir
 ok($sub_tool->{input_schema}{properties}{task}, "has 'task' property");
 is($sub_tool->{input_schema}{properties}{task}{type}, 'string', "'task' is string");
 ok($sub_tool->{input_schema}{properties}{subagent_type}, "has 'subagent_type' property");
+ok($sub_tool->{input_schema}{properties}{model}, "has 'model' property");
+is($sub_tool->{input_schema}{properties}{model}{type}, 'string', "'model' is string");
 
 # ==================================================================
 # 2. Subagent Tool Permissions (plan vs build)
@@ -61,6 +63,33 @@ like($summary_plan, qr/invoke_subagent\s+\[plan\]\s+Analyze tests/, "format_tool
 my $summary_build = format_tool_summary('invoke_subagent', { task => 'Fix formatting in README.md' });
 like($summary_build, qr/invoke_subagent\s+\[build\]\s+Fix formatting/, "format_tool_summary defaults to [build]");
 
+my $summary_model = format_tool_summary('invoke_subagent', {
+    task          => 'Analyze tests',
+    subagent_type => 'plan',
+    model         => 'claude-haiku-4-5-20251001',
+});
+like($summary_model, qr/invoke_subagent\s+\[plan \(claude-haiku-4-5-20251001\)\]\s+Analyze tests/, "format_tool_summary includes custom model");
+
+my $summary_blank_model = format_tool_summary('invoke_subagent', {
+    task          => 'Analyze tests',
+    subagent_type => 'plan',
+    model         => '   ',
+});
+like($summary_blank_model, qr/invoke_subagent\s+\[plan\]\s+Analyze tests/, "format_tool_summary ignores whitespace-only model");
+
+my $summary_empty_model = format_tool_summary('invoke_subagent', {
+    task          => 'Analyze tests',
+    subagent_type => 'plan',
+    model         => '',
+});
+like($summary_empty_model, qr/invoke_subagent\s+\[plan\]\s+Analyze tests/, "format_tool_summary ignores empty model");
+
+my $summary_default_with_model = format_tool_summary('invoke_subagent', {
+    task  => 'Fix bug',
+    model => 'gpt-4o-mini',
+});
+like($summary_default_with_model, qr/invoke_subagent\s+\[build \(gpt-4o-mini\)\]\s+Fix bug/, "format_tool_summary defaults to build with custom model");
+
 # format_subagent_start / finish / tool_call
 {
     local $COLOR_SUBAGENT = '';
@@ -69,6 +98,15 @@ like($summary_build, qr/invoke_subagent\s+\[build\]\s+Fix formatting/, "format_t
     my $tree_start = format_subagent_start('plan', 'Inspect structure');
     like($tree_start, qr/┌── \[Sub-agent: plan\]/, "format_subagent_start includes tree header");
     like($tree_start, qr/Inspect structure/, "format_subagent_start includes task text");
+
+    my $tree_start_model = format_subagent_start('plan', 'Inspect structure', 'claude-haiku-4-5-20251001');
+    like($tree_start_model, qr/┌── \[Sub-agent: plan \(claude-haiku-4-5-20251001\)\]/, "format_subagent_start includes custom model");
+
+    my $tree_start_blank = format_subagent_start('plan', 'Inspect structure', '   ');
+    like($tree_start_blank, qr/┌── \[Sub-agent: plan\]/, "format_subagent_start ignores whitespace-only model");
+
+    my $tree_start_empty = format_subagent_start('build', 'Inspect structure', '');
+    like($tree_start_empty, qr/┌── \[Sub-agent: build\]/, "format_subagent_start ignores empty model");
 
     my $tree_call = format_subagent_tool_call('plan', 1, 50, 'read_file', { path => 'foo.txt' });
     like($tree_call, qr/│.*\[Turn 1\/50\]\s+read_file\s+foo\.txt/, "format_subagent_tool_call formats turn and tool");
@@ -826,6 +864,226 @@ close $tf;
     is($call_count, 48, "Subagent executed 48 turns through turn 47-48 warning");
     like($turn48_payload, qr/GRACEFUL EXIT WARNING/, "Turn 48 request payload contained GRACEFUL EXIT WARNING pushed at turn 47");
     like($summary, qr/Final summary: task complete before budget exhaustion/, "Subagent completed gracefully with summary");
+}
+
+# ==================================================================
+# 11. Custom Model Support for Sub-Agents
+# ==================================================================
+{
+    local $ENV{ANTHROPIC_API_KEY} = 'test-key';
+    local $ENV{CODE_MODEL};
+    local $ENV{CLAUDE_MODEL};
+    configure_provider('anthropic');
+    my $main_model = $MODEL;
+    my $main_url   = $API_URL;
+
+    my ($captured_url, $captured_payload);
+    no warnings 'redefine';
+    local *call_api = sub {
+        my ($url, $headers, $payload_json) = @_;
+        $captured_url     = $url;
+        $captured_payload = $payload_json;
+        return {
+            id      => 'msg_custom_1',
+            type    => 'message',
+            role    => 'assistant',
+            content => [ { type => 'text', text => 'Done with custom model.' } ],
+        };
+    };
+    use warnings 'redefine';
+
+    my $printed = '';
+    my $res;
+    {
+        local *STDOUT;
+        open STDOUT, '>', \$printed or die "Cannot capture STDOUT: $!";
+        $res = run_subagent('Check code', 'plan', 'claude-haiku-4-5-20251001');
+    }
+    utf8::decode($printed);
+    like($printed, qr/┌── \[Sub-agent: plan \(claude-haiku-4-5-20251001\)\]/, 'run_subagent start banner includes custom model');
+    is($res, 'Done with custom model.', 'run_subagent with custom model returns response');
+    my $decoded = MiniJSON::decode($captured_payload);
+    is($decoded->{model}, 'claude-haiku-4-5-20251001', 'Anthropic payload uses custom sub-agent model');
+    is($MODEL, $main_model, 'Main $MODEL restored after run_subagent returns');
+    is($API_URL, $main_url, 'Main $API_URL restored after run_subagent returns');
+
+    # Error path restoration
+    no warnings 'redefine';
+    local *call_api = sub { die "Simulated network failure\n"; };
+    use warnings 'redefine';
+    my $err_res = run_subagent('Fail check', 'plan', 'claude-haiku-4-5-20251001');
+    like($err_res, qr/API error in sub-agent:/, 'run_subagent returns error string on API failure');
+    is($MODEL, $main_model, 'Main $MODEL restored after run_subagent error');
+
+    # Fallback on undef, empty, and whitespace-only model
+    for my $blank (undef, '', '   ') {
+        $captured_payload = '';
+        no warnings 'redefine';
+        local *call_api = sub {
+            my ($url, $headers, $payload_json) = @_;
+            $captured_payload = $payload_json;
+            return {
+                id      => 'msg_blank',
+                type    => 'message',
+                role    => 'assistant',
+                content => [ { type => 'text', text => 'Fallback ok.' } ],
+            };
+        };
+        use warnings 'redefine';
+        run_subagent('Fallback check', 'plan', $blank);
+        my $d = MiniJSON::decode($captured_payload);
+        is($d->{model}, $main_model, 'Blank/undef model falls back to main $MODEL');
+    }
+
+    # Gemini provider: updates $API_URL (and strips leading models/ prefix),
+    # switches thinkingConfig by model generation, and restores afterward
+    local $ENV{GEMINI_API_KEY} = 'test-gemini-key';
+    configure_provider('gemini');
+    my $gem_main_model = $MODEL;
+    my $gem_main_url   = $API_URL;
+    {
+        my ($gem_url, $gem_payload);
+        no warnings 'redefine';
+        local *call_api = sub {
+            my ($url, $headers, $payload_json) = @_;
+            $gem_url     = $url;
+            $gem_payload = $payload_json;
+            return {
+                candidates => [ { content => { parts => [ { text => 'Gemini ok.' } ] } } ],
+            };
+        };
+        use warnings 'redefine';
+
+        run_subagent('Gemini task', 'plan', 'models/gemini-2.5-flash');
+        is($gem_url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+            'Gemini subagent updates $API_URL and strips models/ prefix');
+        my $gem_decoded = MiniJSON::decode($gem_payload);
+        is($gem_decoded->{generationConfig}{thinkingConfig}{thinkingBudget}, 0,
+            'Gemini 2.5 subagent uses thinkingBudget => 0');
+        ok(!exists $gem_decoded->{generationConfig}{thinkingConfig}{thinkingLevel},
+            'Gemini 2.5 subagent does not send thinkingLevel');
+        is($MODEL, $gem_main_model, 'Gemini main $MODEL restored');
+        is($API_URL, $gem_main_url, 'Gemini main $API_URL restored');
+
+        for my $bad_gem ('models/', 'models/   ', 'gemini-2.5-flash?alt=sse', 'gemini-2.5-flash#frag', '../other', 'foo/bar', 'bad model') {
+            $gem_url = '';
+            run_subagent('Gemini bad model', 'plan', $bad_gem);
+            is($gem_url, $gem_main_url, "Gemini rejects malformed model '$bad_gem' and falls back to main \$API_URL");
+        }
+
+        # Reverse direction: Gemini 2.5 main -> Gemini 3 subagent uses thinkingLevel
+        local $ENV{CODE_MODEL} = 'gemini-2.5-flash';
+        configure_provider('gemini');
+        my $gem25_main_model = $MODEL;
+        my $gem25_main_url   = $API_URL;
+        $gem_url = '';
+        $gem_payload = '';
+        run_subagent('Gemini 3 task', 'plan', 'gemini-3-flash-preview');
+        is($gem_url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent',
+            'Gemini 3 subagent updates $API_URL');
+        my $gem3_decoded = MiniJSON::decode($gem_payload);
+        is($gem3_decoded->{generationConfig}{thinkingConfig}{thinkingLevel}, 'LOW',
+            'Gemini 3 subagent uses thinkingLevel => LOW');
+        is($MODEL, $gem25_main_model, 'Gemini 2.5 main $MODEL restored after Gemini 3 subagent');
+        is($API_URL, $gem25_main_url, 'Gemini 2.5 main $API_URL restored after Gemini 3 subagent');
+
+        # Gemini error path restoration
+        no warnings 'redefine';
+        local *call_api = sub { die "Simulated Gemini failure\n"; };
+        use warnings 'redefine';
+        my $gem_err = run_subagent('Gemini fail', 'plan', 'gemini-3-pro-preview');
+        like($gem_err, qr/API error in sub-agent:/, 'Gemini subagent returns error string on API failure');
+        is($MODEL, $gem25_main_model, 'Gemini main $MODEL restored after API error');
+        is($API_URL, $gem25_main_url, 'Gemini main $API_URL restored after API error');
+    }
+
+    # OpenAI provider: custom model routing via configure_provider('openai') / OPENAI_BASE_URL
+    {
+        local $ENV{OPENAI_BASE_URL} = 'http://localhost:11434/v1';
+        local $ENV{OPENAI_API_KEY}  = 'test-openai-key';
+        local $ENV{CODE_MODEL}      = 'main-local-model';
+        configure_provider('openai');
+        my $oai_main_model = $MODEL;
+        my $oai_main_url   = $API_URL;
+
+        my ($oai_url, $oai_payload);
+        no warnings 'redefine';
+        local *call_api = sub {
+            my ($url, $headers, $payload_json) = @_;
+            $oai_url     = $url;
+            $oai_payload = $payload_json;
+            return {
+                choices => [
+                    {
+                        finish_reason => 'stop',
+                        message       => { content => 'OpenAI custom model ok.' },
+                    },
+                ],
+            };
+        };
+        use warnings 'redefine';
+
+        my $oai_res = run_subagent('OpenAI custom task', 'build', 'qwen2.5-coder:7b');
+        is($oai_res, 'OpenAI custom model ok.', 'OpenAI subagent with custom model returns response');
+        is($oai_url, 'http://localhost:11434/v1/chat/completions', 'OpenAI subagent keeps configured OPENAI_BASE_URL endpoint');
+        my $oai_decoded = MiniJSON::decode($oai_payload);
+        is($oai_decoded->{model}, 'qwen2.5-coder:7b', 'OpenAI payload uses custom sub-agent model');
+        is($MODEL, $oai_main_model, 'OpenAI main $MODEL restored after run_subagent returns');
+        is($API_URL, $oai_main_url, 'OpenAI main $API_URL restored after run_subagent returns');
+
+        # OpenAI fallback on undef, empty, and whitespace-only model
+        for my $blank (undef, '', '   ') {
+            $oai_payload = '';
+            run_subagent('OpenAI fallback', 'plan', $blank);
+            my $d = MiniJSON::decode($oai_payload);
+            is($d->{model}, $oai_main_model, 'OpenAI blank/undef model falls back to main $MODEL');
+        }
+
+        # OpenAI error path restoration
+        no warnings 'redefine';
+        local *call_api = sub { die "Simulated OpenAI failure\n"; };
+        use warnings 'redefine';
+        my $oai_err = run_subagent('OpenAI fail', 'build', 'qwen2.5-coder:7b');
+        like($oai_err, qr/API error in sub-agent:/, 'OpenAI subagent returns error string on API failure');
+        is($MODEL, $oai_main_model, 'OpenAI main $MODEL restored after API error');
+        is($API_URL, $oai_main_url, 'OpenAI main $API_URL restored after API error');
+    }
+
+    # run_tool('invoke_subagent', ...) trims and forwards model, and falls back when blank
+    configure_provider('anthropic');
+    {
+        my $tool_payload;
+        no warnings 'redefine';
+        local *call_api = sub {
+            my ($url, $headers, $payload_json) = @_;
+            $tool_payload = $payload_json;
+            return {
+                id      => 'msg_tool_1',
+                type    => 'message',
+                role    => 'assistant',
+                content => [ { type => 'text', text => 'Tool ok.' } ],
+            };
+        };
+        use warnings 'redefine';
+
+        my $tool_res = run_tool('invoke_subagent', {
+            task          => 'Check via tool',
+            subagent_type => 'plan',
+            model         => '  claude-haiku-4-5-20251001  ',
+        });
+        is($tool_res, 'Tool ok.', 'run_tool invoke_subagent returns subagent result');
+        my $d = MiniJSON::decode($tool_payload);
+        is($d->{model}, 'claude-haiku-4-5-20251001', 'run_tool invoke_subagent forwards trimmed model');
+
+        $tool_payload = '';
+        run_tool('invoke_subagent', {
+            task          => 'Check blank via tool',
+            subagent_type => 'plan',
+            model         => '   ',
+        });
+        my $d_blank = MiniJSON::decode($tool_payload);
+        is($d_blank->{model}, $main_model, 'run_tool invoke_subagent with whitespace model falls back to main $MODEL');
+    }
 }
 
 done_testing();
