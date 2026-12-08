@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
-use Test::More tests => 50;
+use Test::More tests => 61;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
@@ -197,4 +197,34 @@ is(format_tool_summary('write_file', { _arg_parse_error => 'Unexpected EOF', _ra
 
     my $formatted = format_tool_call('read_file', { path => 'foo.txt' });
     is($formatted, 'read_file   foo.txt', 'format_tool_call returns plain summary when COLOR_DIM is empty');
+}
+
+# ==================================================================
+# 5. tool_call_gap tests
+# ==================================================================
+is(tool_call_gap('text'),     "\n", 'tool_call_gap: blank line after model text');
+is(tool_call_gap('prompt'),   '',   'tool_call_gap: no gap after user prompt');
+is(tool_call_gap('thinking'), '',   'tool_call_gap: no gap after thinking line');
+is(tool_call_gap('tool'),     '',   'tool_call_gap: no gap between consecutive tool calls');
+is(tool_call_gap(undef),      '',   'tool_call_gap: undef returns empty string');
+is(tool_call_gap('bogus'),    '',   'tool_call_gap: unknown kind returns empty string');
+
+# ==================================================================
+# 6. Blank line after the user request (source-level regression)
+# ==================================================================
+{
+    open(my $fh, '<', "$root_dir/src/main.pl") or die "cannot read src/main.pl: $!";
+    local $/;
+    my $src = <$fh>;
+    close $fh;
+    like($src,
+        qr/push \@\{\$session->\{messages\}\}, \{ role => 'user', content => \$input \};\s*\n\s*print "\\n";\s*\n\s*while \(1\) \{/,
+        'main loop prints one blank line after the user message, before the agent while(1) loop');
+    unlike($src, qr/print "\\n" \. format_tool_call/,
+        'main loop no longer prints an unconditional blank line before each tool call');
+    like($src, qr/print tool_call_gap\(\$prev_kind\) \. format_tool_call\(/,
+        'main loop prints tool_call_gap($prev_kind) before each tool call');
+    like($src, qr/my \$prev_kind = 'prompt';/, 'main loop initialises $prev_kind to prompt');
+    like($src, qr/\$prev_kind = 'thinking';.*\$prev_kind = 'text';.*\$prev_kind = 'tool';/s,
+        'main loop tracks thinking, text and tool kinds');
 }

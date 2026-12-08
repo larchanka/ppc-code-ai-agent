@@ -341,6 +341,8 @@ while (1) {
     my $session = get_current_session();
     push @{$session->{messages}}, { role => 'user', content => $input };
 
+    print "\n";
+
     while (1) {
         auto_compact_session_if_needed($session);
         my $body = build_request($session->{messages}, \@TOOLS, get_effective_system_prompt());
@@ -362,9 +364,11 @@ while (1) {
             last;
         }
 
+        my $prev_kind = 'prompt';
         if (-t STDOUT) {
             if (has_thinking_block(\@content_blocks)) {
                 print finalize_thinking_line($LAST_API_ELAPSED);
+                $prev_kind = 'thinking';
             }
             else {
                 print clear_thinking_line();
@@ -382,10 +386,12 @@ while (1) {
                 my $rendered = render_markdown($block->{text});
                 slow_print("$rendered\n");
                 print $COLOR_RESET;
+                $prev_kind = 'text';
             }
             elsif ($block->{type} eq 'tool_use') {
                 $printed_code_ai_prompt = 0;
-                print "\n" . format_tool_call($block->{name}, $block->{input}) . "\n";
+                print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
+                $prev_kind = 'tool';
                 record_session_tool_call($block->{name}, $session);
                 my $result = run_tool($block->{name}, $block->{input});
                 push @tool_results, {
