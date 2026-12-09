@@ -34,7 +34,7 @@ unlike(
 
 like(
     $content,
-    qr/```text\s*\r?\n\Q█·█·█  PPCodeAgent v1.4.6\E/,
+    qr/```text\s*\r?\n\Q█·█·█  PPCodeAgent v\E\d+\.\d+\.\d+/,
     'Terminal demo code block remains intact'
 );
 
