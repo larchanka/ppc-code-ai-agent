@@ -88,7 +88,7 @@ graph TD
   - Automatic retry mechanism (`call_api` wrapping `_call_api_once`) that retries failed or transient HTTP/JSON/provider API calls up to 3 times (`CODE_MAX_RETRIES` / `CLAUDE_MAX_RETRIES`, default `3`) with a 5-second interval (`CODE_RETRY_DELAY` / `CLAUDE_RETRY_DELAY`, default `5`).
 
 ### 4. Autonomous Tool Execution & Safety Layer
-- **Location**: [`code-agent.pl`](../code-agent.pl), [`src/tools.pl`](../src/tools.pl)
+- **Location**: [`code-agent.pl`](../code-agent.pl), [`src/tools.pl`](../src/tools.pl), [`src/subagents.pl`](../src/subagents.pl)
 - **Responsibilities**:
   - `read_file`: Reads file content in UTF-8, with optional 1-based inclusive `start_line` and `end_line` line slicing and bounds clamping.
   - `write_file`: Overwrites whole file content on local disk with permission checked via `confirm_tool()`.
@@ -98,7 +98,7 @@ graph TD
   - `glob`: Discovers files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
   - `run_shell`: Executes shell commands with process group isolation, configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway processes and out-of-memory errors on vintage Macs. Permission checked via `confirm_tool()`.
   - `fetch_url`: Downloads web pages or API endpoints over TLS 1.2/1.3 using bundled `curl` and `cacert.pem`, with strict URL scheme validation (`http://`, `https://`), user confirmation via `confirm_tool()`, and 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, `FETCH_MAX_OUTPUT`, or `max_bytes` param).
-  - `invoke_subagent`: Delegates specialized tasks to an isolated sub-agent loop (up to 50 turns) with turn countdown tracking, supporting `plan` (strictly read-only `read_file`, `list_dir`, `grep`, and `glob`) and `build` (full implementation tools, including remote MCP tools).
+  - `invoke_subagent`: Delegates specialized tasks to an isolated sub-agent loop (up to 50 turns) with turn countdown tracking and optional custom `model` override (via `src/subagents.pl`), supporting `plan` (strictly read-only `read_file`, `list_dir`, `grep`, and `glob`) and `build` (full implementation tools, including remote MCP tools).
   - Remote MCP Tools: Dispatched through `mcp_execute_tool()` when tool name matches remote registry, prompting `confirm_tool("Call remote MCP tool '$tool_name'?")` in manual mode and executing immediately in auto mode.
   - Prompt Injection Defense: `format_tool_result()` encloses outputs from untrusted-data tools (`read_file`, `list_dir`, `grep`, `glob`, `run_shell`, `fetch_url`, `invoke_subagent`, and all remote MCP tools) in `<untrusted_tool_output tool="$name">...</untrusted_tool_output>` fences after escaping closing tags.
   - `confirm_tool($prompt)`: Permission wrapper that returns `1` immediately when `$AUTO_MODE` is active; delegates to interactive `confirm($prompt)` when manual mode is active (prefixed with `[Sub-agent: $type]` when invoked under a sub-agent).
@@ -140,7 +140,7 @@ graph TD
 ### 8. Build & Modular Assembly Layer
 - **Location**: [`build.pl`](../build.pl), [`src/`](../src/), [`Install.command`](../Install.command), [`modern-install.command`](../modern-install.command)
 - **Responsibilities**:
-  - Modular decomposition of the monolithic codebase into 17 focused modules in `src/` (`header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `hooks.pl`, `tools.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
+  - Modular decomposition of the monolithic codebase into 18 focused modules in `src/` (`header.pl`, `system_info.pl`, `prompts.pl`, `json.pl`, `transport.pl`, `providers.pl`, `models_menu.pl`, `session_store.pl`, `session.pl`, `sessions_menu.pl`, `hooks.pl`, `tools.pl`, `subagents.pl`, `mcp.pl`, `terminal.pl`, `markdown.pl`, `ui.pl`, `main.pl`).
   - `build.pl`: Pure Perl 5.8.6 manifest-driven assembly script concatenating `src/*.pl` into the single-file distribution executable `code-agent.pl`, applying `chmod 0755`, and verifying syntax (`perl -c`).
   - Supports `--check` for CI/CD synchronization checks, and custom `--src-dir` and `--output` paths.
   - `Install.command`: Integrates automated `perl build.pl` rebuild when `build.pl` and `src/` are detected before deploying to `$BUILD_DIR/code-agent.pl` on PowerPC Tiger.

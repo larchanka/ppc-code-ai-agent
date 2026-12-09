@@ -34,7 +34,7 @@ Agent> I'll delegate this survey to a read-only plan sub-agent.
   │ [Turn 2/50] read_file      src/header.pl   L1-40
   └── [Sub-agent: plan] Completed in 2 turn(s)
 
-The codebase contains 17 modular Perl 5.8.6 source components in `src/`, compiled
+The codebase contains 18 modular Perl 5.8.6 source components in `src/`, compiled
 by `build.pl` into a standalone, zero-dependency distribution agent.
 ```
 
@@ -165,7 +165,7 @@ PPCodeAgent is equipped with 9 native tools (plus optional remote MCP tools) tha
 - **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
 - **`run_shell`**: Execute Unix commands in the host shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on constrained hardware.
 - **`fetch_url`**: Fetch web pages and API responses directly using system `curl` or the bundled modern TLS 1.2/1.3 PowerPC `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, or `FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
-- **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget and conversation history.
+- **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget, conversation history, and optional `model` override (defaults to the main agent's active model).
 
 ### Sub-Agent Delegation & Context Isolation
 
@@ -175,10 +175,14 @@ When dealing with large codebases or exploratory analysis, running multiple tool
 2. **Specialized Roles**:
    - **`plan`**: Strictly **read-only** mode (`read_file`, `list_dir`, `grep`, `glob`). File modification, shell execution, and external web requests are blocked, so it never prompts for destructive confirmation. Perfect for codebase survey and planning.
    - **`build`** (default): Full implementation mode (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep`, `glob`, `run_shell`, `fetch_url`). To prevent runaway recursion, sub-agents cannot invoke further sub-agents.
-3. **Turn Budget & Loop Safety**:
+3. **Custom Model Override**:
+   - Pass an optional `model` string to `invoke_subagent` to run a sub-agent on a different model (e.g., a faster/cheaper model for `plan` surveys) while leaving the main agent's active model and endpoint untouched.
+   - When `model` is omitted or blank, the sub-agent inherits the main agent's current model.
+   - When a custom model is active, the start banner and tool summary display it inline: `[Sub-agent: plan (<model>)]`.
+4. **Turn Budget & Loop Safety**:
    - Sub-agents are capped at **50 turns** maximum.
    - In both the initial prompt and every tool result, the remaining turn countdown is injected into the context (`[Turn X of 50. Turns remaining: Y]`), ensuring the sub-agent plans within its budget.
-4. **Visual Tree Rendering**:
+5. **Visual Tree Rendering**:
    Sub-agent actions are visually nested with 2-space indentation and Cyan ANSI connectors:
    ```text
      ┌── [Sub-agent: plan] Inspect codebase structure
@@ -186,7 +190,7 @@ When dealing with large codebases or exploratory analysis, running multiple tool
      │ [Turn 2/50] read_file   src/tools.pl   L1-40
      └── [Sub-agent: plan] Completed in 2 turn(s)
    ```
-5. **Confirmation Transparency**: In manual mode, destructive actions by a build sub-agent are explicitly labeled:
+6. **Confirmation Transparency**: In manual mode, destructive actions by a build sub-agent are explicitly labeled:
    ```text
    [Confirm] [Sub-agent: build] Edit file 'src/tools.pl' (lines 10-20)?
    Proceed? [y/N]

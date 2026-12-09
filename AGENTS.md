@@ -136,7 +136,7 @@ For in-depth architectural details, refer to the documentation in the [`context/
 | [`README.txt`](./README.txt) | User installation and operational manual | Documentation |
 
 ### Modular Source Layout (`src/*.pl`) & Build System
-`code-agent.pl` is generated from 17 modular files in `src/` concatenated in an explicit manifest order:
+`code-agent.pl` is generated from 18 modular files in `src/` concatenated in an explicit manifest order:
 1. `src/header.pl`: Pragmas, config, colors, cursor, env helpers, globals, `configure_provider`.
 2. `src/system_info.pl`: Hardware and environment detection, `system.info` persistence, ASCII table formatter, and dynamic environment prompt generator.
 3. `src/prompts.pl`: System prompts (`$SYSTEM_PROMPT`), sub-agent instructions (`$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`), AGENTS.md discovery and prompt composition helpers.
@@ -148,12 +148,13 @@ For in-depth architectural details, refer to the documentation in the [`context/
 9. `src/session.pl`: Session lifecycle, state accessors, slash command handlers (`/new`, `/compact`, `/stats`, `/ctx`, `/session`, `/sessions`, `/sysinfo` / `/system`, LLM auto-titling).
 10. `src/sessions_menu.pl`: Interactive curses-like terminal session switcher (`/sessions`, `/sessions all`), non-TTY fallback, and recent session query helpers.
 11. `src/hooks.pl`: Lifecycle hook runner (`run_hook`, `hook_pre_tool_use`, `hook_post_tool_use`, `hook_user_prompt_submit`, `hook_session_start`, `hook_session_end`): runs `~/.code-agent/hooks/<event>.pl` with a JSON payload on stdin, fail-open, safety checks (regular file, no symlink, owner-only), `CODE_HOOK_TIMEOUT` with process-group kill, capability tiers per event.
-12. `src/tools.pl`: Tool definitions (`@TOOLS`, including `invoke_subagent`), sub-agent runner (`run_subagent`), confirmation helpers, Gemini setup helpers, `run_tool`.
-13. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC 2.0 protocol engine, dynamic tool discovery and registration, curl transport, and `/mcp` command handler.
-14. `src/terminal.pl`: Pure-Perl interactive readline implementation with history and ANSI cursor positioning.
-15. `src/markdown.pl`: Pure-Perl 5.8.6 Markdown renderer tailored for Mac OS X 10.4 Tiger `Terminal.app` (`render_markdown`, `format_inline_markdown`, ASCII tables, and standalone CLI preview mode).
-16. `src/ui.pl`: Formatting helpers for tool calls, session resume summaries, sub-agent tree visuals, summaries, thinking status, and ANSI-aware `slow_print`.
-17. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI argument parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+12. `src/tools.pl`: Tool definitions (`@TOOLS`, including `invoke_subagent`), confirmation helpers, Gemini setup helpers, `run_tool`.
+13. `src/subagents.pl`: Sub-agent orchestration (`run_subagent`), custom model resolution (`_resolve_subagent_model`), turn budgeting, and sub-agent tool-call loop.
+14. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC 2.0 protocol engine, dynamic tool discovery and registration, curl transport, and `/mcp` command handler.
+15. `src/terminal.pl`: Pure-Perl interactive readline implementation with history and ANSI cursor positioning.
+16. `src/markdown.pl`: Pure-Perl 5.8.6 Markdown renderer tailored for Mac OS X 10.4 Tiger `Terminal.app` (`render_markdown`, `format_inline_markdown`, ASCII tables, and standalone CLI preview mode).
+17. `src/ui.pl`: Formatting helpers for tool calls, session resume summaries, sub-agent tree visuals, summaries, thinking status, and ANSI-aware `slow_print`.
+18. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI argument parsing (`--session`), session auto-saving, REPL loop, and turnaround.
 
 ### Lifecycle Hooks (`src/hooks.pl`)
 Optional user scripts `~/.code-agent/hooks/<event>.pl` (events: `pre-tool-use`, `user-prompt-submit`, `post-tool-use`, `session-start`, `session-end`) run as `perl <script>` with a JSON payload on stdin. See the README "Lifecycle Hooks" section for the full protocol; key invariants:

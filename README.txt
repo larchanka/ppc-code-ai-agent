@@ -90,7 +90,8 @@ Nine native tools (plus optional remote MCP tools):
 - fetch_url      : Fetch web pages or APIs over TLS 1.2/1.3 (system curl or
                    bundled PPC curl), 32 KB cap, and injection fencing
 - invoke_subagent: Delegate to isolated "plan" (read-only) or "build"
-                   sub-agents with dedicated 50-turn budgets
+                   sub-agents with dedicated 50-turn budgets and optional
+                   custom "model" override (defaults to main agent model)
 
 SESSION PERSISTENCE & RESUMPTION
 --------------------------------
@@ -139,11 +140,12 @@ WHAT'S INSIDE
 -------------
 - code-agent.pl         : Standalone single-file Perl 5.8.6 agent (no CPAN)
 - build.pl              : Pure-Perl build script assembling src/ into agent
-- src/                  : 17 modular source files (header.pl,
+- src/                  : 18 modular source files (header.pl,
                           system_info.pl, prompts.pl, json.pl, transport.pl,
                           providers.pl, models_menu.pl, session_store.pl,
                           session.pl, sessions_menu.pl, hooks.pl, tools.pl,
-                          mcp.pl, terminal.pl, markdown.pl, ui.pl, main.pl)
+                          subagents.pl, mcp.pl, terminal.pl, markdown.pl,
+                          ui.pl, main.pl)
 - examples/hooks/      : Example lifecycle hook scripts (see LIFECYCLE HOOKS)
 - scripts/              : Verification & utility scripts
                           (check_minimum_version.pl, detect_system_info.pl)

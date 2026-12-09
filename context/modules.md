@@ -169,7 +169,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `resolve_command_param($input)`: Resolves command parameter aliases (`command`, `cmd`, `script`, `shell_command`).
 - `run_tool($name, $input)`: Executes requested agent tools (`read_file`, `write_file`, `edit_file`, `list_dir`, `run_shell`, `invoke_subagent`), rejecting malformed tool arguments (`_arg_parse_error`), validating required parameters before `confirm_tool()`, and auto-creating missing parent directories in `write_file`.
 - `get_subagent_tools($type)`: Returns filtered tool list for sub-agents (`plan`: strictly read-only `read_file` and `list_dir`; `build`: full tools excluding recursive `invoke_subagent`).
-- `run_subagent($task, $subagent_type)`: Executes synchronous turn-based sub-agent loop up to 50 turns with isolated conversation session, turn countdown context injection, auto-continuation on truncated or thinking-only turns, and visual tree formatting.
+- `run_subagent($task, $subagent_type, [$model])` (`src/subagents.pl`): Executes synchronous turn-based sub-agent loop up to 50 turns with isolated conversation session, optional custom `model` override (`_resolve_subagent_model`, localizing `$MODEL` and `$API_URL`), turn countdown context injection, auto-continuation on truncated or thinking-only turns, and visual tree formatting.
 
 #### Remote Model Context Protocol (MCP) Client (`src/mcp.pl`)
 - `get_mcp_config_path()`: Discovers configuration file path checking `CODE_MCP_CONFIG` / `CLAUDE_MCP_CONFIG`, `./mcp_servers.json`, and `~/.code-agent/mcp.json`.
@@ -220,7 +220,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 ## 2. Module: `build.pl`
 
 ### Overview
-A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN dependencies. It concatenates the 17 domain modules from `src/` into the standalone `code-agent.pl` distribution artifact, applies `chmod 0755`, and validates syntax via `perl -c`.
+A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN dependencies. It concatenates the 18 domain modules from `src/` into the standalone `code-agent.pl` distribution artifact, applies `chmod 0755`, and validates syntax via `perl -c`.
 
 ### Command Line Interface
 - `perl build.pl`: Concatenates `src/*.pl` in manifest order, writes `code-agent.pl`, and verifies syntax.
@@ -241,11 +241,12 @@ A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN depe
 10. `src/sessions_menu.pl`: Interactive curses-like terminal session switcher (`/sessions`, `/sessions all`), non-TTY fallback, and recent session query helpers.
 11. `src/hooks.pl`: Lifecycle hook runner (`run_hook`, `hook_pre_tool_use`, `hook_post_tool_use`, `hook_user_prompt_submit`, `hook_session_start`, `hook_session_end`): runs `~/.code-agent/hooks/<event>.pl` with a JSON payload on stdin, fail-open, safety checks (regular file, no symlink, owner-only), `CODE_HOOK_TIMEOUT` with process-group kill, capability tiers per event.
 12. `src/tools.pl`: Tool definitions (`@TOOLS`), confirmation helpers, Gemini setup helpers, `run_tool` dispatcher.
-13. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
-14. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
-15. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
-16. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
-17. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+13. `src/subagents.pl`: Sub-agent orchestration (`run_subagent`), custom model resolution (`_resolve_subagent_model`), turn budgeting, and sub-agent tool-call loop.
+14. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
+15. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
+16. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
+17. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
+18. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
 
 ---
 
