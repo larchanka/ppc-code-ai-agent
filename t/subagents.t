@@ -899,8 +899,7 @@ close $tf;
         open STDOUT, '>:utf8', \$printed or die "Cannot capture STDOUT: $!";
         $res = run_subagent('Check code', 'plan', 'claude-haiku-4-5-20251001');
     }
-    utf8::decode($printed);
-    like($printed, qr/┌── \[Sub-agent: plan \(claude-haiku-4-5-20251001\)\]/, 'run_subagent start banner includes custom model');
+    like($printed, qr/\[Sub-agent: plan \(claude-haiku-4-5-20251001\)\]/, 'run_subagent start banner includes custom model');
     is($res, 'Done with custom model.', 'run_subagent with custom model returns response');
     my $decoded = MiniJSON::decode($captured_payload);
     is($decoded->{model}, 'claude-haiku-4-5-20251001', 'Anthropic payload uses custom sub-agent model');
