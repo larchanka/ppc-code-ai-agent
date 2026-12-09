@@ -896,7 +896,7 @@ close $tf;
     my $res;
     {
         local *STDOUT;
-        open STDOUT, '>', \$printed or die "Cannot capture STDOUT: $!";
+        open STDOUT, '>:utf8', \$printed or die "Cannot capture STDOUT: $!";
         $res = run_subagent('Check code', 'plan', 'claude-haiku-4-5-20251001');
     }
     utf8::decode($printed);
