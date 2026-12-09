@@ -5,97 +5,91 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PPCodeAgent — Lightweight, Portable, Environment-Aware AI Coding Agent</title>
 <meta name="description" content="A modern AI coding agent that doesn't need a modern computer. Pure Perl 5.8.6, zero CPAN dependencies, ~9–15 MB RAM, environment-aware — runs on PowerPC Macs, minimal Linux (Alpine, antiX, Tiny Core, Raspberry Pi), and modern Unix.">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
 <style>
 :root{
   --bg:#0a0c10;
-  --bg2:#0e1218;
+  --bg2:#0d1117;
   --panel:#12161f;
   --panel2:#161b26;
   --line:#232a38;
   --txt:#e8ecf4;
-  --dim:#8b94a8;
-  --faint:#5b6376;
+  --dim:#a0a9ba;
+  --faint:#858fa3;
   --green:#4ade80;
   --green-dim:#22c55e;
+  --blue:#60a5fa;
+  --blue-dim:#3b82f6;
   --cyan:#22d3ee;
   --amber:#fbbf24;
   --pink:#f472b6;
   --purple:#a78bfa;
   --mono:"SF Mono","Menlo","Monaco","Consolas","Courier New",monospace;
-  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Inter",Roboto,Helvetica,Arial,sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--txt);font-family:var(--sans);overflow-x:hidden;line-height:1.6}
-::selection{background:rgba(74,222,128,.3)}
-a{color:var(--green);text-decoration:none}
+::selection{background:rgba(96,165,250,.3)}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
 
-/* ---------- ambient background ---------- */
-.bg-grid{position:fixed;inset:0;z-index:-2;background-image:
-  linear-gradient(rgba(74,222,128,.035) 1px,transparent 1px),
-  linear-gradient(90deg,rgba(74,222,128,.035) 1px,transparent 1px);
-  background-size:44px 44px;mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 40%,transparent 100%);
-  -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 40%,transparent 100%)}
-.bg-glow{position:fixed;z-index:-1;border-radius:50%;filter:blur(110px);opacity:.16;pointer-events:none}
-.bg-glow.g1{width:640px;height:640px;background:#22c55e;top:-260px;left:-160px;animation:drift 26s ease-in-out infinite alternate}
-.bg-glow.g2{width:520px;height:520px;background:#22d3ee;top:10%;right:-220px;animation:drift 32s ease-in-out infinite alternate-reverse}
-.bg-glow.g3{width:600px;height:600px;background:#a78bfa;bottom:-320px;left:30%;animation:drift 38s ease-in-out infinite alternate}
-@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(70px,50px) scale(1.12)}}
+/* ---------- focus ---------- */
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
-/* scanline overlay on hero only */
-.crt{position:relative}
-.crt::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;
-  background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);
-  mix-blend-mode:overlay}
+/* ---------- subtle grid ---------- */
+.bg-grid{position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:
+  linear-gradient(rgba(96,165,250,.03) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(96,165,250,.03) 1px,transparent 1px);
+  background-size:44px 44px}
 
 /* ---------- layout ---------- */
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-section{padding:96px 0}
-.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:var(--green);display:inline-flex;align-items:center;gap:10px;margin-bottom:18px}
-.eyebrow::before{content:"";width:28px;height:1px;background:var(--green)}
-h2{font-size:clamp(1.8rem,4vw,2.7rem);font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-bottom:14px}
-.sub{color:var(--dim);max-width:640px;font-size:1.05rem}
+section{padding:88px 0}
+.section-label{font-family:var(--mono);font-size:.85rem;color:var(--green);display:inline-flex;align-items:center;gap:10px;margin-bottom:14px}
+.section-label::before{content:"";width:22px;height:1px;background:var(--green)}
+h2{font-size:clamp(1.75rem,3.8vw,2.55rem);font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-bottom:14px}
+.sub{color:var(--dim);max-width:640px;font-size:1.03rem}
 
 /* ---------- nav ---------- */
-nav{position:fixed;top:0;left:0;right:0;z-index:100;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  background:rgba(10,12,16,.72);border-bottom:1px solid transparent;transition:border-color .3s}
+nav{position:fixed;top:0;left:0;right:0;z-index:100;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  background:rgba(10,12,16,.86);border-bottom:1px solid transparent;transition:border-color .2s}
 nav.scrolled{border-bottom-color:var(--line)}
 nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
-.logo{font-family:var(--mono);font-weight:700;font-size:1rem;color:var(--txt);display:flex;align-items:center;gap:10px}
-.logo .mark{color:var(--green);text-shadow:0 0 14px rgba(74,222,128,.55)}
-.nav-links{display:flex;gap:26px;align-items:center}
-.nav-links a{color:var(--dim);font-size:.92rem;transition:color .2s}
-.nav-links a:hover{color:var(--txt)}
-.btn{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.85rem;padding:10px 20px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--txt);cursor:pointer;transition:all .25s}
-.btn:hover{border-color:var(--green);box-shadow:0 0 22px rgba(74,222,128,.18)}
-.btn.primary{background:linear-gradient(135deg,#16a34a,#22c55e);border-color:#2ea75b;color:#04110a;font-weight:700}
-.btn.primary:hover{box-shadow:0 0 32px rgba(74,222,128,.45);transform:translateY(-1px)}
-.hamb{display:none;background:none;border:none;color:var(--txt);font-size:1.5rem;cursor:pointer}
+.logo{font-family:var(--mono);font-weight:700;font-size:1rem;color:var(--txt);display:flex;align-items:center;gap:10px;text-decoration:none}
+.logo:hover{text-decoration:none}
+.logo-img{display:block;border-radius:6px;flex-shrink:0}
+.nav-links{display:flex;gap:24px;align-items:center}
+.nav-links a{color:var(--dim);font-size:.92rem;text-decoration:none;transition:color .18s}
+.nav-links a:hover,.nav-links a:focus-visible{color:var(--txt);text-decoration:none}
+.btn{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.85rem;padding:10px 20px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--txt);cursor:pointer;text-decoration:none;transition:border-color .18s,background-color .18s,color .18s}
+.btn:hover,.btn:focus-visible{border-color:var(--blue);background:var(--panel2);text-decoration:none}
+.btn.primary{background:var(--green-dim);border-color:#2ea75b;color:#04110a;font-weight:700}
+.btn.primary:hover,.btn.primary:focus-visible{background:var(--green);border-color:var(--green);color:#04110a}
+.hamb{display:none;background:none;border:1px solid transparent;border-radius:6px;color:var(--txt);font-size:1.4rem;line-height:1;padding:6px 10px;cursor:pointer;min-width:44px;min-height:44px;align-items:center;justify-content:center}
+.hamb:hover,.hamb:focus-visible{border-color:var(--line);background:var(--panel)}
 
 /* ---------- hero ---------- */
-.hero{padding:170px 0 110px;position:relative;text-align:left}
-.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
-.hero-badge{font-family:var(--mono);font-size:.72rem;color:var(--amber);border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);padding:6px 12px;border-radius:99px;display:inline-block;margin-bottom:22px}
-.hero-badge .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;animation:pulse 2s infinite}
-@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(251,191,36,.5)}50%{opacity:.55;box-shadow:0 0 0 6px rgba(251,191,36,0)}}
-.hero h1{font-size:clamp(2.4rem,5.2vw,3.9rem);font-weight:800;letter-spacing:-.03em;line-height:1.06;margin-bottom:22px}
-.hero h1 .accent{background:linear-gradient(92deg,#4ade80,#22d3ee 55%,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p.lead{color:var(--dim);font-size:1.12rem;max-width:520px;margin-bottom:32px}
-.hero-cta{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:38px}
-.hero-meta{display:flex;gap:26px;flex-wrap:wrap;font-family:var(--mono);font-size:.78rem;color:var(--faint)}
+.hero{padding:144px 0 96px;position:relative;text-align:left}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:52px;align-items:center}
+.hero-kicker{font-family:var(--mono);font-size:.82rem;color:var(--blue);margin-bottom:18px}
+.hero h1{font-size:clamp(2.35rem,5vw,3.7rem);font-weight:800;letter-spacing:-.03em;line-height:1.08;margin-bottom:20px}
+.hero p.lead{color:var(--dim);font-size:1.1rem;max-width:520px;margin-bottom:30px}
+.hero-cta{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:34px}
+.hero-meta{display:flex;gap:24px;flex-wrap:wrap;font-family:var(--mono);font-size:.8rem;color:var(--faint)}
 .hero-meta span b{color:var(--green);font-weight:600}
 
 /* ---------- terminal ---------- */
-.term{background:#07090d;border:1px solid var(--line);border-radius:14px;overflow:hidden;
-  box-shadow:0 24px 70px rgba(0,0,0,.55),0 0 0 1px rgba(74,222,128,.06),0 0 60px rgba(34,197,94,.07);
-  transform-style:preserve-3d;transition:transform .3s ease}
+.term{background:#07090d;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .term-bar{display:flex;align-items:center;gap:8px;background:var(--panel2);padding:11px 14px;border-bottom:1px solid var(--line)}
 .term-bar .d{width:12px;height:12px;border-radius:50%}
 .term-bar .d1{background:#ff5f57}.term-bar .d2{background:#febc2e}.term-bar .d3{background:#28c840}
-.term-bar .title{margin-left:8px;font-family:var(--mono);font-size:.72rem;color:var(--faint)}
-.term-controls{margin-left:auto;display:flex;gap:6px}
-.term-controls button{font-family:var(--mono);font-size:.65rem;color:var(--dim);background:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer;transition:all .2s}
-.term-controls button:hover{color:var(--green);border-color:var(--green)}
+.term-bar .title{margin-left:8px;font-family:var(--mono);font-size:.75rem;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.term-controls{margin-left:auto;display:flex;gap:6px;flex-shrink:0}
+.term-controls button{font-family:var(--mono);font-size:.72rem;color:var(--dim);background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap;transition:color .18s,border-color .18s}
+.term-controls button:hover,.term-controls button:focus-visible{color:var(--txt);border-color:var(--blue)}
 .term-body{font-family:var(--mono);font-size:.78rem;line-height:1.75;padding:18px;height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .term-body .c-user{color:var(--cyan)}
 .term-body .c-agent{color:var(--green)}
@@ -104,114 +98,118 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;height:6
 .term-body .c-white{color:var(--txt)}
 .term-body .c-pink{color:var(--pink)}
 .term-body .c-purple{color:var(--purple)}
-.cursor{display:inline-block;width:8px;height:14px;background:var(--green);vertical-align:-2px;animation:blink 1s steps(1) infinite;box-shadow:0 0 8px rgba(74,222,128,.7)}
+.mc{display:inline-grid;grid-template-columns:repeat(5,1.15ch);text-align:center}
+.mc-c{display:block}
+.cursor{display:inline-block;width:8px;height:14px;background:var(--green);vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 
 /* ---------- stats band ---------- */
-.stats{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(18,22,31,.5),rgba(10,12,16,0));padding:44px 0}
+.stats{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg2);padding:40px 0}
 .stats .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;text-align:center}
-.stat .n{font-family:var(--mono);font-size:2.2rem;font-weight:700;color:var(--txt)}
+.stat .n{font-family:var(--mono);font-size:2.1rem;font-weight:700;color:var(--txt)}
 .stat .n em{font-style:normal;color:var(--green)}
-.stat .l{font-size:.8rem;color:var(--faint);font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+.stat .l{font-size:.82rem;color:var(--faint);font-family:var(--mono);margin-top:4px}
 
 /* ---------- idea ---------- */
-.idea .wrap{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:start}
-.pain{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
-.pain .head{padding:16px 20px;font-family:var(--mono);font-size:.8rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.idea .wrap{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:start}
+.pain{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.pain .head{padding:14px 20px;font-family:var(--mono);font-size:.82rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
 .pain .head.bad{color:#f87171}.pain .head.good{color:var(--green)}
-.pain ul{list-style:none;padding:8px 0}
-.pain li{padding:13px 20px;display:flex;gap:12px;font-size:.95rem;color:var(--dim);border-bottom:1px solid rgba(35,42,56,.5)}
+.pain ul{list-style:none;padding:6px 0}
+.pain li{padding:12px 20px;display:flex;gap:12px;font-size:.94rem;color:var(--dim);border-bottom:1px solid rgba(35,42,56,.6)}
 .pain li:last-child{border-bottom:none}
-.pain li .ic{font-family:var(--mono)}
+.pain li .ic{font-family:var(--mono);flex-shrink:0}
 .pain.bad-panel li .ic{color:#f87171}.pain.good-panel li .ic{color:var(--green)}
-.idea-points{margin-top:26px;display:flex;flex-direction:column;gap:14px}
-.idea-point{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-.idea-point .ic{font-size:1.15rem;line-height:1.4}
-.idea-point b{display:block;font-size:.95rem;margin-bottom:2px}
-.idea-point span{color:var(--dim);font-size:.88rem}
+.idea-points{margin-top:26px;display:flex;flex-direction:column;gap:16px}
+.idea-point{padding:14px 18px;border-left:2px solid var(--blue);background:var(--panel);border-radius:0 8px 8px 0}
+.idea-point b{display:block;font-size:.95rem;margin-bottom:4px;color:var(--txt)}
+.idea-point span{color:var(--dim);font-size:.88rem;display:block}
 
 /* ---------- features ---------- */
-.features-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
-.fcard{border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--panel);position:relative;overflow:hidden;transition:transform .3s,border-color .3s,box-shadow .3s}
-.fcard::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,50%),rgba(74,222,128,.07),transparent 45%);opacity:0;transition:opacity .3s}
-.fcard:hover{transform:translateY(-4px);border-color:#33405a;box-shadow:0 14px 40px rgba(0,0,0,.4)}
-.fcard:hover::before{opacity:1}
-.fcard .fic{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;margin-bottom:16px;background:var(--panel2);border:1px solid var(--line)}
+.features-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+.fcard{border:1px solid var(--line);border-radius:10px;padding:22px;background:var(--panel);transition:border-color .18s,background-color .18s}
+.fcard:hover{border-color:#354156;background:var(--panel2)}
+.fcard .fcat{font-family:var(--mono);font-size:.75rem;color:var(--blue);margin-bottom:8px;display:block}
 .fcard h3{font-size:1.02rem;margin-bottom:8px;font-weight:700}
 .fcard p{color:var(--dim);font-size:.88rem}
-.fcard .tag{position:absolute;top:20px;right:20px;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;color:var(--faint);border:1px solid var(--line);border-radius:99px;padding:2px 8px}
 
 /* ---------- providers ---------- */
-.prov-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:34px 0 26px}
-.ptab{font-family:var(--mono);font-size:.82rem;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--dim);cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:9px}
-.ptab .pd{width:8px;height:8px;border-radius:50%}
-.ptab[data-p="anthropic"] .pd{background:#f97362}.ptab[data-p="gemini"] .pd{background:#60a5fa}.ptab[data-p="openai"] .pd{background:var(--purple)}
-.ptab.active{color:var(--txt);border-color:#3b465e;background:var(--panel2);box-shadow:0 0 24px rgba(34,211,238,.08)}
-.ptab.active[data-p="anthropic"]{border-color:rgba(249,115,98,.5)}
-.ptab.active[data-p="gemini"]{border-color:rgba(96,165,250,.5)}
-.ptab.active[data-p="openai"]{border-color:rgba(167,139,250,.5)}
-.prov-panel{display:none;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);animation:fadeUp .45s ease both}
+.prov-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:32px 0 24px}
+.ptab{font-family:var(--mono);font-size:.84rem;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim);cursor:pointer;transition:color .18s,border-color .18s,background-color .18s}
+.ptab:hover,.ptab:focus-visible{color:var(--txt);border-color:#3b465e}
+.ptab.active{color:var(--txt);background:var(--panel2);border-color:var(--blue)}
+.ptab.active[data-p="anthropic"]{border-color:#f97362}
+.ptab.active[data-p="gemini"]{border-color:var(--blue)}
+.ptab.active[data-p="openai"]{border-color:var(--purple)}
+.prov-panel{display:none;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
 .prov-panel.active{display:grid}
-@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.prov-info{padding:30px}
-.prov-info h3{font-size:1.25rem;margin-bottom:6px}
-.prov-info .price{font-family:var(--mono);font-size:.78rem;margin-bottom:18px}
+.prov-info{padding:28px}
+.prov-info h3{font-size:1.22rem;margin-bottom:6px}
+.prov-info .price{font-family:var(--mono);font-size:.8rem;margin-bottom:16px}
 .prov-info p{color:var(--dim);font-size:.93rem}
-.prov-info ul{list-style:none;margin-top:18px}
-.prov-info li{padding:8px 0;color:var(--dim);font-size:.9rem;display:flex;gap:10px;border-bottom:1px solid rgba(35,42,56,.4)}
+.prov-info ul{list-style:none;margin-top:16px}
+.prov-info li{padding:8px 0;color:var(--dim);font-size:.9rem;display:flex;gap:10px;border-bottom:1px solid rgba(35,42,56,.5)}
 .prov-info li:last-child{border-bottom:none}
 .prov-info li::before{content:"▸";color:var(--green)}
-.prov-code{border-left:1px solid var(--line);background:#07090d;font-family:var(--mono);font-size:.78rem;padding:26px;line-height:1.9;color:var(--dim);overflow-x:auto}
-.prov-code .k{color:var(--cyan)}.prov-code .v{color:var(--amber)}.prov-code .c{color:#4b5364}
+.prov-code{border-left:1px solid var(--line);background:#07090d;font-family:var(--mono);font-size:.78rem;padding:26px;line-height:1.9;color:var(--dim);overflow-x:auto;white-space:pre}
+.prov-code .k{color:var(--cyan)}.prov-code .v{color:var(--amber)}.prov-code .c{color:var(--faint)}
 
 /* ---------- subagent flow ---------- */
-.flow-demo{margin-top:40px;border:1px solid var(--line);border-radius:14px;background:#07090d;font-family:var(--mono);font-size:.78rem;padding:26px;line-height:2;min-height:230px}
-.flow-demo .ln{opacity:0;transform:translateX(-8px);transition:all .4s ease;white-space:pre-wrap}
-.flow-demo .ln.show{opacity:1;transform:none}
+.flow-demo{margin-top:36px;border:1px solid var(--line);border-radius:12px;background:#07090d;font-family:var(--mono);font-size:.78rem;padding:24px;line-height:1.95;min-height:220px}
+.flow-demo .ln{white-space:pre-wrap;transition:opacity .3s ease,transform .3s ease}
+.flow-demo.animating .ln{opacity:0;transform:translateX(-6px)}
+.flow-demo.animating .ln.show{opacity:1;transform:none}
 .flow-replay{margin-top:14px}
 
 /* ---------- commands ---------- */
-.cmd-search{margin-top:36px;display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 18px;background:var(--panel);max-width:420px}
+.cmd-search{margin-top:32px;display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;padding:11px 16px;background:var(--panel);max-width:420px}
+.cmd-search:focus-within{border-color:var(--blue);box-shadow:0 0 0 2px rgba(96,165,250,.28)}
 .cmd-search span{color:var(--green);font-family:var(--mono)}
-.cmd-search input{flex:1;background:none;border:none;outline:none;color:var(--txt);font-family:var(--mono);font-size:.88rem}
+.cmd-search input{flex:1;background:none;border:none;color:var(--txt);font-family:var(--mono);font-size:1rem}
+.cmd-search input:focus{outline:none}
 .cmd-search input::placeholder{color:var(--faint)}
-.cmd-table{margin-top:22px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.cmd-row{display:grid;grid-template-columns:210px 1fr;border-bottom:1px solid var(--line);transition:background .2s}
+.cmd-table{margin-top:20px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cmd-row{display:grid;grid-template-columns:210px 1fr;border-bottom:1px solid var(--line);transition:background-color .15s}
 .cmd-row:last-child{border-bottom:none}
-.cmd-row:hover{background:rgba(74,222,128,.04)}
-.cmd-row .cmd{font-family:var(--mono);font-size:.8rem;color:var(--cyan);padding:13px 18px}
+.cmd-row:hover{background:rgba(96,165,250,.05)}
+.cmd-row .cmd{font-family:var(--mono);font-size:.82rem;color:var(--cyan);padding:13px 18px}
 .cmd-row .desc{padding:13px 18px;color:var(--dim);font-size:.88rem;border-left:1px solid var(--line)}
 .cmd-row.hidden{display:none}
-.no-results{display:none;padding:22px;color:var(--faint);font-family:var(--mono);font-size:.8rem}
+.no-results{display:none;padding:22px;color:var(--faint);font-family:var(--mono);font-size:.82rem}
 
 /* ---------- quick start ---------- */
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
-.step{border:1px solid var(--line);border-radius:14px;padding:26px;background:var(--panel);position:relative}
-.step .num{font-family:var(--mono);font-size:2.6rem;font-weight:700;color:transparent;-webkit-text-stroke:1px var(--green);opacity:.7;line-height:1;margin-bottom:14px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+.step{border:1px solid var(--line);border-radius:12px;padding:24px;background:var(--panel)}
+.step .num{font-family:var(--mono);font-size:1.5rem;font-weight:700;color:var(--green);line-height:1;margin-bottom:12px}
 .step h3{font-size:1rem;margin-bottom:8px}
 .step p{color:var(--dim);font-size:.88rem;margin-bottom:14px}
 .step code{display:block;font-family:var(--mono);font-size:.78rem;background:#07090d;border:1px solid var(--line);border-radius:8px;padding:10px 14px;color:var(--green);overflow-x:auto}
 
 /* ---------- compatibility ---------- */
-table.compat{width:100%;margin-top:36px;border-collapse:collapse;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.9rem}
-.compat th{background:var(--panel2);text-align:left;padding:14px 18px;font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+table.compat{width:100%;margin-top:36px;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.9rem}
+.compat th{background:var(--panel2);text-align:left;padding:14px 18px;font-family:var(--mono);font-size:.78rem;color:var(--dim)}
 .compat td{padding:14px 18px;border-top:1px solid var(--line);color:var(--dim)}
 .compat td:first-child{color:var(--txt);font-weight:600}
-.compat tr:hover td{background:rgba(74,222,128,.03)}
+.compat tr:hover td{background:rgba(96,165,250,.04)}
 
 /* ---------- cta ---------- */
-.cta{border:1px solid var(--line);border-radius:20px;padding:70px 40px;text-align:center;background:
-  radial-gradient(600px circle at 50% 0%,rgba(74,222,128,.08),transparent 60%),var(--panel);position:relative;overflow:hidden}
+.cta{border:1px solid var(--line);border-radius:16px;padding:64px 36px;text-align:center;background:var(--panel)}
 .cta h2{margin-bottom:12px}
-.cta p{color:var(--dim);max-width:540px;margin:0 auto 30px}
+.cta p{color:var(--dim);max-width:540px;margin:0 auto 28px}
+.cta-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 
 /* ---------- footer ---------- */
-footer{border-top:1px solid var(--line);padding:36px 0;font-family:var(--mono);font-size:.75rem;color:var(--faint)}
-footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer{border-top:1px solid var(--line);padding:34px 0;font-family:var(--mono);font-size:.78rem;color:var(--faint)}
+footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.footer-brand{display:inline-flex;align-items:center;gap:10px}
 
-/* ---------- reveal ---------- */
-.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
-.reveal.in{opacity:1;transform:none}
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .cursor{animation:none;opacity:1}
+  .flow-demo.animating .ln{opacity:1;transform:none;transition:none}
+  *{transition-duration:0.01ms !important}
+}
 
 /* ---------- responsive ---------- */
 @media(max-width:960px){
@@ -219,27 +217,31 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .features-grid{grid-template-columns:repeat(2,1fr)}
   .prov-panel{grid-template-columns:1fr}
   .prov-code{border-left:none;border-top:1px solid var(--line)}
-  .stats .wrap{grid-template-columns:repeat(2,1fr);gap:28px}
+  .stats .wrap{grid-template-columns:repeat(2,1fr);gap:24px}
   .steps{grid-template-columns:1fr}
 }
 @media(max-width:640px){
   .features-grid{grid-template-columns:1fr}
   .nav-links{display:none}
-  .hamb{display:block}
-  .nav-links.open{display:flex;position:absolute;top:64px;left:0;right:0;flex-direction:column;background:var(--bg2);border-bottom:1px solid var(--line);padding:18px 24px;gap:16px}
+  .hamb{display:inline-flex}
+  .nav-links.open{display:flex;position:absolute;top:64px;left:0;right:0;flex-direction:column;align-items:flex-start;background:var(--bg2);border-bottom:1px solid var(--line);padding:18px 24px;gap:16px}
   section{padding:64px 0}
-  .hero{padding:130px 0 80px}
+  .hero{padding:116px 0 72px}
+  .cmd-row{grid-template-columns:1fr}
+  .cmd-row .desc{border-left:none;border-top:1px solid rgba(35,42,56,.6);padding-top:6px}
 }
 </style>
 </head>
 <body>
 
-<div class="bg-grid"></div>
-<div class="bg-glow g1"></div><div class="bg-glow g2"></div><div class="bg-glow g3"></div>
+<div class="bg-grid" aria-hidden="true"></div>
 
 <nav id="nav">
   <div class="wrap">
-    <a href="#top" class="logo"><span class="mark">█·█·█</span> PPCodeAgent</a>
+    <a href="#top" class="logo">
+      <img src="../assets/logo.svg" alt="" width="32" height="32" class="logo-img">
+      <span>PPCodeAgent</span>
+    </a>
     <div class="nav-links" id="navlinks">
       <a href="#idea">The Idea</a>
       <a href="#features">Features</a>
@@ -247,23 +249,23 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <a href="#agents">Sub-Agents</a>
       <a href="#commands">Commands</a>
       <a href="#start">Quick Start</a>
-      <a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener" title="GitHub repository">GitHub ↗</a>
+      <a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener">GitHub</a>
       <a href="#start" class="btn primary">Get Started</a>
     </div>
-    <button class="hamb" id="hamb" aria-label="menu">☰</button>
+    <button class="hamb" id="hamb" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navlinks">☰</button>
   </div>
 </nav>
 
 <!-- ============ HERO ============ -->
-<header class="hero crt" id="top">
+<header class="hero" id="top">
   <div class="wrap">
     <div>
-      <span class="hero-badge"><span class="dot"></span>LIGHTWEIGHT · PORTABLE · ENVIRONMENT-AWARE · ~9–15 MB RAM</span>
-      <h1>A modern AI coding agent that <span class="accent">doesn't need a modern computer</span>.</h1>
+      <p class="hero-kicker">Pure Perl 5.8.6 — ~9–15 MB RAM — Zero CPAN dependencies</p>
+      <h1>A modern AI coding agent that doesn't need a modern computer.</h1>
       <p class="lead" id="typeline">Modern AI. Vintage Hardware. Minimal Footprint. Pure Perl 5.8.6 with zero CPAN dependencies (~9–15 MB RAM) — bringing environment-aware Claude, Gemini, and local LLMs to PowerPC Macs, minimal Linux, and modern Unix.</p>
       <div class="hero-cta">
-        <a href="#start" class="btn primary">⌘ Launch in 2 minutes</a>
-        <a href="#features" class="btn">Explore features ↓</a>
+        <a href="#start" class="btn primary">Launch in 2 minutes</a>
+        <a href="#features" class="btn">Explore features</a>
       </div>
       <div class="hero-meta">
         <span><b>~9–15 MB</b> RAM footprint</span>
@@ -275,11 +277,11 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 
     <div class="term" id="heroTerm">
       <div class="term-bar">
-        <span class="d d1"></span><span class="d d2"></span><span class="d d3"></span>
-        <span class="title">Terminal — PowerPC G4 · ~12 MB RAM</span>
+        <span class="d d1" aria-hidden="true"></span><span class="d d2" aria-hidden="true"></span><span class="d d3" aria-hidden="true"></span>
+        <span class="title">Terminal — PowerPC G4 (~12 MB RAM)</span>
         <div class="term-controls">
-          <button id="termReplay" title="replay demo">↻ replay</button>
-          <button id="termSpeed" title="toggle speed">≫ speed</button>
+          <button type="button" id="termReplay">Replay</button>
+          <button type="button" id="termSpeed">Speed: 1x</button>
         </div>
       </div>
       <div class="term-body" id="termBody"></div>
@@ -290,46 +292,46 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <!-- ============ STATS ============ -->
 <div class="stats">
   <div class="wrap">
-    <div class="stat reveal"><div class="n"><em>~9–15</em> MB</div><div class="l">Local RAM footprint</div></div>
-    <div class="stat reveal"><div class="n"><em>0</em></div><div class="l">CPAN dependencies</div></div>
-    <div class="stat reveal"><div class="n"><em>9</em>+MCP</div><div class="l">Native &amp; remote tools</div></div>
-    <div class="stat reveal"><div class="n"><em>1</em></div><div class="l">Pure Perl 5.8.6 file</div></div>
+    <div class="stat"><div class="n"><em>~9–15</em> MB</div><div class="l">Local RAM footprint</div></div>
+    <div class="stat"><div class="n"><em>0</em></div><div class="l">CPAN dependencies</div></div>
+    <div class="stat"><div class="n"><em>9</em> + MCP</div><div class="l">Native &amp; remote tools</div></div>
+    <div class="stat"><div class="n"><em>1</em></div><div class="l">Pure Perl 5.8.6 file</div></div>
   </div>
 </div>
 
 <!-- ============ IDEA ============ -->
 <section class="idea" id="idea">
   <div class="wrap">
-    <div class="reveal">
-      <span class="eyebrow">The Idea</span>
+    <div>
+      <span class="section-label">The Idea</span>
       <h2>Modern AI. Vintage Hardware. Minimal Footprint.</h2>
       <p class="sub">Most AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js, Electron, or Python runtimes — and generate code blindly assuming modern bash, GNU utilities, and Python 3.</p>
       <p class="sub" style="margin-top:14px">PPCodeAgent takes a different path: 100% pure Perl&nbsp;5.8.6 with zero CPAN dependencies inside a ~9–15&nbsp;MB RAM process. It inspects your host OS, CPU, RAM, shell, and installed runtimes so the code it writes actually runs — from a 2005 PowerPC Mac to a 512&nbsp;MB Alpine Linux box or a modern workstation.</p>
       <div class="idea-points">
-        <div class="idea-point reveal"><div class="ic">🎮</div><div><b>Flagship proof point — built on a PowerPC G4</b><span>Not a toy demo: on a real PowerPC G4 running Mac OS X Leopard, PPCodeAgent orchestrated autonomous sub-agents to design, implement, and debug a complete playable game end-to-end.</span></div></div>
-        <div class="idea-point reveal"><div class="ic">🧭</div><div><b>Environment-aware code generation</b><span>Detects OS, CPU, RAM, shell, BSD vs GNU userland, and runtimes into ~/.code-agent/system.info — injecting &lt;system_environment&gt; rules into prompts and displaying live tables via /sysinfo.</span></div></div>
-        <div class="idea-point reveal"><div class="ic">⚡</div><div><b>Honest ~9–15 MB resource model</b><span>LLM inference runs remotely (Anthropic Claude, Google Gemini, or LAN Ollama/llama.cpp), keeping local file I/O, Git/shell orchestration, and sub-agents inside ~9–15 MB (child processes and remote MCP servers run independently).</span></div></div>
+        <div class="idea-point"><b>Flagship proof point — built on a PowerPC G4</b><span>On a real PowerPC G4 running Mac OS X Leopard, PPCodeAgent orchestrated autonomous sub-agents to design, implement, and debug a complete playable game end-to-end.</span></div>
+        <div class="idea-point"><b>Environment-aware code generation</b><span>Detects OS, CPU, RAM, shell, BSD vs GNU userland, and runtimes into ~/.code-agent/system.info — injecting &lt;system_environment&gt; rules into prompts and displaying live tables via /sysinfo.</span></div>
+        <div class="idea-point"><b>Honest ~9–15 MB resource model</b><span>LLM inference runs remotely (Anthropic Claude, Google Gemini, or LAN Ollama/llama.cpp), keeping local file I/O, Git/shell orchestration, and sub-agents inside ~9–15 MB (child processes and remote MCP servers run independently).</span></div>
       </div>
     </div>
-    <div class="reveal">
+    <div>
       <div class="pain bad-panel">
         <div class="head bad"><span>✕ Heavyweight Coding Agents</span><span>Node / Electron / Python</span></div>
         <ul>
-          <li><span class="ic">✕</span>Require 500 MB – 2 GB+ RAM just to boot the runtime</li>
-          <li><span class="ic">✕</span>Depend on Node.js, Python 3, Rust, or sprawling package trees</li>
-          <li><span class="ic">✕</span>Fail on legacy CPUs, vintage PowerPC, or minimal Linux boxes</li>
-          <li><span class="ic">✕</span>Generate GNU/Python-3-only code blind to host constraints</li>
-          <li><span class="ic">✕</span>Locked out of older OSes with outdated TLS stacks</li>
+          <li><span class="ic" aria-hidden="true">✕</span>Require 500 MB – 2 GB+ RAM just to boot the runtime</li>
+          <li><span class="ic" aria-hidden="true">✕</span>Depend on Node.js, Python 3, Rust, or sprawling package trees</li>
+          <li><span class="ic" aria-hidden="true">✕</span>Fail on legacy CPUs, vintage PowerPC, or minimal Linux boxes</li>
+          <li><span class="ic" aria-hidden="true">✕</span>Generate GNU/Python-3-only code blind to host constraints</li>
+          <li><span class="ic" aria-hidden="true">✕</span>Locked out of older OSes with outdated TLS stacks</li>
         </ul>
       </div>
       <div class="pain good-panel" style="margin-top:18px">
-        <div class="head good"><span>✓ PPCodeAgent</span><span>~9–15 MB · Pure Perl 5.8.6</span></div>
+        <div class="head good"><span>✓ PPCodeAgent</span><span>~9–15 MB, Pure Perl 5.8.6</span></div>
         <ul>
-          <li><span class="ic">✓</span>~9–15 MB local Perl process with zero CPAN dependencies</li>
-          <li><span class="ic">✓</span>Runs anywhere Perl 5.8.6+ and curl exist (PowerPC, Linux, macOS)</li>
-          <li><span class="ic">✓</span>Environment-aware via system.info &amp; &lt;system_environment&gt;</li>
-          <li><span class="ic">✓</span>Bundled TLS 1.2/1.3 PowerPC curl + system curl on modern Unix</li>
-          <li><span class="ic">✓</span>Claude · Gemini · local LAN models + 9 tools + sub-agents + MCP</li>
+          <li><span class="ic" aria-hidden="true">✓</span>~9–15 MB local Perl process with zero CPAN dependencies</li>
+          <li><span class="ic" aria-hidden="true">✓</span>Runs anywhere Perl 5.8.6+ and curl exist (PowerPC, Linux, macOS)</li>
+          <li><span class="ic" aria-hidden="true">✓</span>Environment-aware via system.info &amp; &lt;system_environment&gt;</li>
+          <li><span class="ic" aria-hidden="true">✓</span>Bundled TLS 1.2/1.3 PowerPC curl + system curl on modern Unix</li>
+          <li><span class="ic" aria-hidden="true">✓</span>Claude, Gemini, and local LAN models + 9 tools + sub-agents + MCP</li>
         </ul>
       </div>
     </div>
@@ -339,22 +341,22 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <!-- ============ FEATURES ============ -->
 <section id="features" style="padding-top:40px">
   <div class="wrap">
-    <span class="eyebrow reveal">Features</span>
-    <h2 class="reveal">Everything a serious agent needs,<br>in ~9–15 MB of pure Perl.</h2>
+    <span class="section-label">Features</span>
+    <h2>Everything a serious agent needs,<br>in ~9–15 MB of pure Perl.</h2>
 
     <div class="features-grid">
-      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🪶</div><h3>~9–15 MB RAM &amp; zero CPAN</h3><p>100% pure Perl 5.8.6 standard library — no Node.js, Python 3, Rust, or compilers. Runs comfortably from vintage PowerPC Macs to 128–512 MB minimal Linux systems.</p></div>
-      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🧭</div><h3>Environment-aware prompts</h3><p>Probes host OS, CPU, RAM, shell, and installed runtimes into ~/.code-agent/system.info, injects &lt;system_environment&gt; rules into prompts, and renders /sysinfo tables.</p></div>
-      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔀</div><h3>Multi-provider switching</h3><p>Anthropic Claude, Google Gemini (free tier, no credit card) or any OpenAI-compatible LAN endpoint like Ollama and llama.cpp — switch at runtime with a single slash command.</p></div>
-      <div class="fcard reveal"><span class="tag">CORE</span><div class="fic">🔐</div><h3>Modern TLS everywhere</h3><p>Uses system curl on modern macOS &amp; Linux, and bundles a prebuilt statically-linked PowerPC curl (OpenSSL 1.0.2u, TLS 1.2/1.3) plus Mozilla cacert.pem for Tiger/Leopard.</p></div>
-      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🛠️</div><h3>9 native tools</h3><p>read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url and invoke_subagent — in-process search with zero fork overhead and strict output caps.</p></div>
-      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🤖</div><h3>Sub-agent delegation</h3><p>Offload exploration to read-only <b>plan</b> sub-agents or implementation to <b>build</b> sub-agents — isolated contexts, 50-turn budgets, proven building a full game on PowerPC G4.</p></div>
-      <div class="fcard reveal"><span class="tag">TOOLS</span><div class="fic">🌐</div><h3>Remote MCP support</h3><p>Connect Model Context Protocol servers over JSON-RPC: dynamically discovered tools, custom headers, /mcp add / remove / refresh — extend the agent without touching code.</p></div>
-      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">💾</div><h3>Sessions &amp; resume</h3><p>Conversations auto-save as 0600-permission JSON under ~/.code-agent/sessions with short IDs, LLM-generated titles, an interactive browser and 100-session retention.</p></div>
-      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">✂️</div><h3>Context compaction</h3><p>Two-tiered automatic + manual /compact truncates old tool output while strictly preserving tool_use/tool_result ID pairs — keeping constrained CPUs responsive in long sessions.</p></div>
-      <div class="fcard reveal"><span class="tag">UX</span><div class="fic">⌨️</div><h3>80-column terminal UX</h3><p>Pure-Perl VT100 line editor with history and arrow keys, terminal-aware Markdown rendering, and optional retro typing tuned for vintage Terminal.app and minimal Linux TTY/SSH.</p></div>
-      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">🛡️</div><h3>Manual &amp; autonomous modes</h3><p>/manual requires y/N confirmation before any write, edit, shell, or remote MCP action; /auto runs uninterrupted. API-key writes always confirm, regardless of mode.</p></div>
-      <div class="fcard reveal"><span class="tag">SAFETY</span><div class="fic">⏱️</div><h3>Hardened &amp; resilient</h3><p>Isolated process groups with 30s timeouts and 8 KB shell caps, 32 KB fetch_url caps with prompt-injection fences, automatic retries with 5s backoff, and Perl 5.8.6 CI checks.</p></div>
+      <div class="fcard"><span class="fcat">Core</span><h3>~9–15 MB RAM &amp; zero CPAN</h3><p>100% pure Perl 5.8.6 standard library — no Node.js, Python 3, Rust, or compilers. Runs comfortably from vintage PowerPC Macs to 128–512 MB minimal Linux systems.</p></div>
+      <div class="fcard"><span class="fcat">Core</span><h3>Environment-aware prompts</h3><p>Probes host OS, CPU, RAM, shell, and installed runtimes into ~/.code-agent/system.info, injects &lt;system_environment&gt; rules into prompts, and renders /sysinfo tables.</p></div>
+      <div class="fcard"><span class="fcat">Core</span><h3>Multi-provider switching</h3><p>Anthropic Claude, Google Gemini (free tier, no credit card) or any OpenAI-compatible LAN endpoint like Ollama and llama.cpp — switch at runtime with a single slash command.</p></div>
+      <div class="fcard"><span class="fcat">Core</span><h3>Modern TLS everywhere</h3><p>Uses system curl on modern macOS &amp; Linux, and bundles a prebuilt statically-linked PowerPC curl (OpenSSL 1.0.2u, TLS 1.2/1.3) plus Mozilla cacert.pem for Tiger/Leopard.</p></div>
+      <div class="fcard"><span class="fcat">Tools</span><h3>9 native tools</h3><p>read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url and invoke_subagent — in-process search with zero fork overhead and strict output caps.</p></div>
+      <div class="fcard"><span class="fcat">Tools</span><h3>Sub-agent delegation</h3><p>Offload exploration to read-only <b>plan</b> sub-agents or implementation to <b>build</b> sub-agents — isolated contexts, 50-turn budgets, proven building a full game on PowerPC G4.</p></div>
+      <div class="fcard"><span class="fcat">Tools</span><h3>Remote MCP support</h3><p>Connect Model Context Protocol servers over JSON-RPC: dynamically discovered tools, custom headers, /mcp add / remove / refresh — extend the agent without touching code.</p></div>
+      <div class="fcard"><span class="fcat">UX</span><h3>Sessions &amp; resume</h3><p>Conversations auto-save as 0600-permission JSON under ~/.code-agent/sessions with short IDs, LLM-generated titles, an interactive browser and 100-session retention.</p></div>
+      <div class="fcard"><span class="fcat">UX</span><h3>Context compaction</h3><p>Two-tiered automatic + manual /compact truncates old tool output while strictly preserving tool_use/tool_result ID pairs — keeping constrained CPUs responsive in long sessions.</p></div>
+      <div class="fcard"><span class="fcat">UX</span><h3>80-column terminal UX</h3><p>Pure-Perl VT100 line editor with history and arrow keys, terminal-aware Markdown rendering, and optional retro typing tuned for vintage Terminal.app and minimal Linux TTY/SSH.</p></div>
+      <div class="fcard"><span class="fcat">Safety</span><h3>Manual &amp; autonomous modes</h3><p>/manual requires y/N confirmation before any write, edit, shell, or remote MCP action; /auto runs uninterrupted. API-key writes always confirm, regardless of mode.</p></div>
+      <div class="fcard"><span class="fcat">Safety</span><h3>Hardened &amp; resilient</h3><p>Isolated process groups with 30s timeouts and 8 KB shell caps, 32 KB fetch_url caps with prompt-injection fences, automatic retries with 5s backoff, and Perl 5.8.6 CI checks.</p></div>
     </div>
   </div>
 </section>
@@ -362,20 +364,20 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <!-- ============ PROVIDERS ============ -->
 <section id="providers">
   <div class="wrap">
-    <span class="eyebrow reveal">Providers</span>
-    <h2 class="reveal">Three brains, one ~9–15 MB terminal client.</h2>
-    <p class="sub reveal">LLM inference runs remotely over HTTPS or your LAN while the local agent stays tiny. Switch any time — provider, model and mode persist in <span style="font-family:var(--mono);color:var(--cyan)">~/.code-agent/env</span> (0600).</p>
+    <span class="section-label">Providers</span>
+    <h2>Three brains, one ~9–15 MB terminal client.</h2>
+    <p class="sub">LLM inference runs remotely over HTTPS or your LAN while the local agent stays tiny. Switch any time — provider, model and mode persist in <span style="font-family:var(--mono);color:var(--cyan)">~/.code-agent/env</span> (0600).</p>
 
-    <div class="prov-tabs reveal">
-      <button class="ptab active" data-p="anthropic"><span class="pd"></span>/claude · Anthropic</button>
-      <button class="ptab" data-p="gemini"><span class="pd"></span>/gemini · Google</button>
-      <button class="ptab" data-p="openai"><span class="pd"></span>/openai · Local LAN</button>
+    <div class="prov-tabs" role="tablist" aria-label="LLM providers">
+      <button type="button" class="ptab active" id="tab-anthropic" role="tab" aria-selected="true" aria-controls="panel-anthropic" data-p="anthropic">/claude — Anthropic</button>
+      <button type="button" class="ptab" id="tab-gemini" role="tab" aria-selected="false" aria-controls="panel-gemini" data-p="gemini">/gemini — Google</button>
+      <button type="button" class="ptab" id="tab-openai" role="tab" aria-selected="false" aria-controls="panel-openai" data-p="openai">/openai — Local LAN</button>
     </div>
 
-    <div class="prov-panel active reveal" data-p="anthropic">
+    <div class="prov-panel active" id="panel-anthropic" role="tabpanel" aria-labelledby="tab-anthropic" data-p="anthropic">
       <div class="prov-info">
         <h3>Anthropic Claude</h3>
-        <div class="price" style="color:#f97362">claude-sonnet-4-5 · pay-as-you-go API</div>
+        <div class="price" style="color:#f97362">claude-sonnet-4-5 — pay-as-you-go API</div>
         <p>Full-strength frontier coding intelligence on vintage PowerPC Macs, minimal Linux boxes, or modern workstations. Best reasoning and tool-use reliability for complex refactors and long agentic chains.</p>
         <ul>
           <li>Usage billed at console.anthropic.com (not a claude.ai subscription)</li>
@@ -391,10 +393,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 User&gt; <span class="k">/claude</span></div>
     </div>
 
-    <div class="prov-panel reveal" data-p="gemini">
+    <div class="prov-panel" id="panel-gemini" role="tabpanel" aria-labelledby="tab-gemini" data-p="gemini">
       <div class="prov-info">
         <h3>Google Gemini</h3>
-        <div class="price" style="color:#60a5fa">gemini-flash family · free tier available</div>
+        <div class="price" style="color:var(--blue)">gemini-flash family — free tier available</div>
         <p>The easiest way in: a free API key from aistudio.google.com with no credit card at all. Fast, capable, and generous — ideal for everyday coding on vintage and low-RAM hardware.</p>
         <ul>
           <li>Free tier — ideal first provider for vintage &amp; minimal hardware</li>
@@ -411,10 +413,10 @@ User&gt; <span class="k">/claude</span></div>
 User&gt; <span class="k">/gemini</span></div>
     </div>
 
-    <div class="prov-panel reveal" data-p="openai">
+    <div class="prov-panel" id="panel-openai" role="tabpanel" aria-labelledby="tab-openai" data-p="openai">
       <div class="prov-info">
         <h3>Local / LAN Models</h3>
-        <div class="price" style="color:var(--purple)">Ollama · llama.cpp · LocalAI · fully offline</div>
+        <div class="price" style="color:var(--purple)">Ollama, llama.cpp, LocalAI — fully offline</div>
         <p>Run models on a faster machine on your network and point your PowerPC Mac or minimal Linux box at it over the LAN — zero cloud, zero API keys, and ~9–15 MB local overhead.</p>
         <ul>
           <li>Any OpenAI-compatible endpoint, endpoint auto-normalization</li>
@@ -437,11 +439,11 @@ User&gt; <span class="k">/gemini</span></div>
 <!-- ============ SUB-AGENTS ============ -->
 <section id="agents" style="padding-top:20px">
   <div class="wrap">
-    <span class="eyebrow reveal">Sub-Agents</span>
-    <h2 class="reveal">Delegate. Isolate. Stay fast.</h2>
-    <p class="sub reveal">Large explorations burn tokens and slow serialization on constrained CPUs. PPCodeAgent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation. This same delegation loop built a complete playable game end-to-end on a PowerPC G4 running Mac OS X Leopard.</p>
+    <span class="section-label">Sub-Agents</span>
+    <h2>Delegate. Isolate. Stay fast.</h2>
+    <p class="sub">Large explorations burn tokens and slow serialization on constrained CPUs. PPCodeAgent spawns specialized sub-agents with isolated context — only their final summary returns to your main conversation. This same delegation loop built a complete playable game end-to-end on a PowerPC G4 running Mac OS X Leopard.</p>
 
-    <div class="flow-demo reveal" id="flowDemo">
+    <div class="flow-demo" id="flowDemo">
       <div class="ln"><span class="c-dim">User&gt;</span> <span class="c-white">Survey the codebase and summarize the core modules</span></div>
       <div class="ln"><span class="c-agent">Agent&gt;</span> <span class="c-dim">I'll delegate this to a read-only</span> <span class="c-agent">plan</span> <span class="c-dim">sub-agent.</span></div>
       <div class="ln"> </div>
@@ -451,21 +453,25 @@ User&gt; <span class="k">/gemini</span></div>
       <div class="ln"><span class="c-purple">  │</span> <span class="c-dim">[Turn 3/50]</span> <span class="c-cyan">grep</span>        <span class="c-dim">"^[a-z_]+ sub" src/*.pl</span></div>
       <div class="ln"><span class="c-purple">  └── [Sub-agent: plan]</span> <span class="c-dim">Completed in 3 turn(s)</span></div>
       <div class="ln"> </div>
-      <div class="ln"><span class="c-agent">Agent&gt;</span> <span class="c-white">The codebase contains 17 modular Perl 5.8.6 source files in</span></div>
+      <div class="ln"><span class="c-agent">Agent&gt;</span> <span class="c-white">The codebase contains 18 modular Perl 5.8.6 source files in</span></div>
       <div class="ln"><span class="c-white">src/</span><span class="c-dim">, compiled by build.pl into a standalone, zero-dependency agent.</span></div>
     </div>
-    <button class="btn flow-replay reveal" id="flowReplay">↻ Replay animation</button>
+    <button type="button" class="btn flow-replay" id="flowReplay">Replay animation</button>
   </div>
 </section>
 
 <!-- ============ COMMANDS ============ -->
 <section id="commands">
   <div class="wrap">
-    <span class="eyebrow reveal">Interactive Commands</span>
-    <h2 class="reveal">A full cockpit of slash commands.</h2>
-    <div class="cmd-search reveal"><span>&gt;</span><input type="text" id="cmdFilter" placeholder="filter commands… (try: session, mcp, mode)"></div>
+    <span class="section-label">Interactive Commands</span>
+    <h2>A full cockpit of slash commands.</h2>
+    <div class="cmd-search">
+      <span aria-hidden="true">&gt;</span>
+      <label for="cmdFilter" class="sr-only">Filter slash commands</label>
+      <input type="text" id="cmdFilter" placeholder="filter commands… (try: session, mcp, mode)">
+    </div>
 
-    <div class="cmd-table reveal" id="cmdTable">
+    <div class="cmd-table" id="cmdTable">
       <div class="cmd-row"><div class="cmd">/new</div><div class="desc">Start a fresh conversation without restarting the agent or re-authenticating.</div></div>
       <div class="cmd-row"><div class="cmd">/session &lt;id&gt;</div><div class="desc">Switch to or delete a saved session by exact ID or unique prefix.</div></div>
       <div class="cmd-row"><div class="cmd">/sessions [all]</div><div class="desc">Interactive full-screen browser to resume recent sessions — current dir or everywhere.</div></div>
@@ -477,7 +483,7 @@ User&gt; <span class="k">/gemini</span></div>
       <div class="cmd-row"><div class="cmd">/mcp</div><div class="desc">Manage remote MCP servers: list, add, remove, refresh — tools auto-discovered.</div></div>
       <div class="cmd-row"><div class="cmd">/claude</div><div class="desc">Switch active provider to Anthropic Claude.</div></div>
       <div class="cmd-row"><div class="cmd">/gemini</div><div class="desc">Switch active provider to Google Gemini.</div></div>
-      <div class="cmd-row"><div class="cmd">/openai · /local</div><div class="desc">Switch to an OpenAI-compatible endpoint with interactive URL prompt and persistence.</div></div>
+      <div class="cmd-row"><div class="cmd">/openai, /local</div><div class="desc">Switch to an OpenAI-compatible endpoint with interactive URL prompt and persistence.</div></div>
       <div class="cmd-row"><div class="cmd">/auto</div><div class="desc">Autonomous mode — tools execute without confirmation for long multi-step runs.</div></div>
       <div class="cmd-row"><div class="cmd">/manual</div><div class="desc">Manual mode — every write, edit and shell action asks [y/N] first. Default.</div></div>
       <div class="cmd-row"><div class="cmd">/help</div><div class="desc">Interactive command cheatsheet and usage tips.</div></div>
@@ -489,26 +495,30 @@ User&gt; <span class="k">/gemini</span></div>
 <!-- ============ QUICK START ============ -->
 <section id="start">
   <div class="wrap">
-    <span class="eyebrow reveal">Quick Start</span>
-    <h2 class="reveal">Two minutes. One folder. Runs anywhere.</h2>
-    <p class="sub reveal">No Node.js, Python 3, Xcode, MacPorts, Homebrew, or CPAN. All you need is <b>Perl 5.8.6+</b> and <b>curl</b>. Grab a release archive from <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener">GitHub Releases ↗</a> or clone the repository.</p>
+    <span class="section-label">Quick Start</span>
+    <h2>Two minutes. One folder. Runs anywhere.</h2>
+    <p class="sub">No Node.js, Python 3, Xcode, MacPorts, Homebrew, or CPAN. All you need is <b>Perl 5.8.6+</b> and <b>curl</b>. Grab a release archive from <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener">GitHub Releases</a> or clone the repository.</p>
 
     <div class="steps">
-      <div class="step reveal"><div class="num">01</div><h3>Linux &amp; modern macOS</h3><p>Uses system perl and curl. On ultra-minimal images such as <b>Alpine Linux</b>, run <span style="font-family:var(--mono);color:var(--cyan)">apk add perl curl bash</span> first (or execute <span style="font-family:var(--mono);color:var(--cyan)">perl code-agent.pl</span> directly).</p><code>./modern-install.command</code></div>
-      <div class="step reveal"><div class="num">02</div><h3>PowerPC Tiger / Leopard</h3><p>Copy the folder over USB, AFP/SMB share, FTP, or Target Disk Mode and run the PowerPC installer — it deploys the bundled TLS 1.2/1.3 curl and Mozilla cacert.pem.</p><code>./Install.command</code></div>
-      <div class="step reveal"><div class="num">03</div><h3>Pick a provider &amp; chat</h3><p>Choose Anthropic or Gemini (free tier, no credit card) — or connect LAN Ollama via <span style="font-family:var(--mono);color:var(--cyan)">/openai</span>. Resume saved sessions with <span style="font-family:var(--mono);color:var(--cyan)">code --session 1128-a1b2</span>.</p><code>code</code></div>
+      <div class="step"><div class="num">01</div><h3>Linux &amp; modern macOS</h3><p>Uses system perl and curl. On ultra-minimal images such as <b>Alpine Linux</b>, run <span style="font-family:var(--mono);color:var(--cyan)">apk add perl curl bash</span> first (or execute <span style="font-family:var(--mono);color:var(--cyan)">perl code-agent.pl</span> directly).</p><code>./modern-install.command</code></div>
+      <div class="step"><div class="num">02</div><h3>PowerPC Tiger / Leopard</h3><p>Copy the folder over USB, AFP/SMB share, FTP, or Target Disk Mode and run the PowerPC installer — it deploys the bundled TLS 1.2/1.3 curl and Mozilla cacert.pem.</p><code>./Install.command</code></div>
+      <div class="step"><div class="num">03</div><h3>Pick a provider &amp; chat</h3><p>Choose Anthropic or Gemini (free tier, no credit card) — or connect LAN Ollama via <span style="font-family:var(--mono);color:var(--cyan)">/openai</span>. Resume saved sessions with <span style="font-family:var(--mono);color:var(--cyan)">code --session 1128-a1b2</span>.</p><code>code</code></div>
     </div>
 
-    <div class="reveal" style="margin-top:44px;overflow-x:auto">
+    <div style="margin-top:44px;overflow-x:auto">
       <table class="compat">
-        <tr><th>Tier / Platform</th><th>Representative Hardware &amp; OS</th><th>RAM Budget</th><th>Status &amp; Prerequisites</th></tr>
-        <tr><td>PowerPC Flagship (Baseline)</td><td>PowerPC G3/G4/G5 · Mac OS X 10.4.11 Tiger &amp; 10.5 Leopard (iBook, PowerBook, iMac, Power Mac)</td><td>512 MB – 1.5 GB</td><td><b>Verified</b> — stock Perl 5.8.6+ + bundled TLS 1.2/1.3 curl (full game built on G4 Leopard)</td></tr>
-        <tr><td>Modern Desktop / Server</td><td>macOS (Intel / Apple Silicon) &amp; modern Linux</td><td>4 GB+</td><td><b>Verified</b> — system perl + curl via ./modern-install.command</td></tr>
-        <tr><td>Standard Legacy</td><td>Older x86/x64 laptop or PC running Linux (Debian Minimal, antiX)</td><td>2 GB</td><td><b>Target tier</b> — standard Linux perl 5.8.6+ and curl</td></tr>
-        <tr><td>Constrained</td><td>Raspberry Pi, older PC, or <b>Alpine Linux</b></td><td>512 MB</td><td><b>Primary minimal-Linux target</b> — minimal Alpine needs apk add perl curl</td></tr>
-        <tr><td>Extreme</td><td>Minimal Linux (Tiny Core, Puppy Linux, Alpine, OpenWrt experimental)</td><td>128–256 MB</td><td><b>Target benchmark tier</b> — ~9–15 MB main agent + remote LLM inference</td></tr>
+        <thead>
+          <tr><th scope="col">Tier / Platform</th><th scope="col">Representative Hardware &amp; OS</th><th scope="col">RAM Budget</th><th scope="col">Status &amp; Prerequisites</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>PowerPC Flagship (Baseline)</td><td>PowerPC G3/G4/G5, Mac OS X 10.4.11 Tiger &amp; 10.5 Leopard (iBook, PowerBook, iMac, Power Mac)</td><td>512 MB – 1.5 GB</td><td><b>Verified</b> — stock Perl 5.8.6+ + bundled TLS 1.2/1.3 curl (full game built on G4 Leopard)</td></tr>
+          <tr><td>Modern Desktop / Server</td><td>macOS (Intel / Apple Silicon) &amp; modern Linux</td><td>4 GB+</td><td><b>Verified</b> — system perl + curl via ./modern-install.command</td></tr>
+          <tr><td>Standard Legacy</td><td>Older x86/x64 laptop or PC running Linux (Debian Minimal, antiX)</td><td>2 GB</td><td><b>Target tier</b> — standard Linux perl 5.8.6+ and curl</td></tr>
+          <tr><td>Constrained</td><td>Raspberry Pi, older PC, or <b>Alpine Linux</b></td><td>512 MB</td><td><b>Primary minimal-Linux target</b> — minimal Alpine needs apk add perl curl</td></tr>
+          <tr><td>Extreme</td><td>Minimal Linux (Tiny Core, Puppy Linux, Alpine, OpenWrt experimental)</td><td>128–256 MB</td><td><b>Target benchmark tier</b> — ~9–15 MB main agent + remote LLM inference</td></tr>
+        </tbody>
       </table>
-      <p style="margin-top:14px;color:var(--faint);font-family:var(--mono);font-size:.76rem">Resource note: The main PPCodeAgent Perl process uses ~9–15 MB RAM. LLM inference runs remotely (cloud API or LAN server); child shell processes and remote MCP servers consume memory separately.</p>
+      <p style="margin-top:14px;color:var(--faint);font-family:var(--mono);font-size:.78rem">Resource note: The main PPCodeAgent Perl process uses ~9–15 MB RAM. LLM inference runs remotely (cloud API or LAN server); child shell processes and remote MCP servers consume memory separately.</p>
     </div>
   </div>
 </section>
@@ -516,19 +526,24 @@ User&gt; <span class="k">/gemini</span></div>
 <!-- ============ CTA ============ -->
 <section style="padding-top:20px">
   <div class="wrap">
-    <div class="cta reveal">
+    <div class="cta">
       <h2>A coding agent that runs anywhere.</h2>
       <p>One self-contained Perl 5.8.6 script, ~9–15 MB of RAM, and environment-aware prompts — whether you're reviving a 2005 PowerPC G4 or deploying on a 512 MB Alpine Linux box.</p>
-      <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener" class="btn primary" style="font-size:.95rem">⌘ Download from Releases</a>
-      <a href="#start" class="btn" style="font-size:.95rem">Re-read quick start</a>
+      <div class="cta-actions">
+        <a href="https://github.com/larchanka/ppc-code-ai-agent/releases" target="_blank" rel="noopener" class="btn primary" style="font-size:.95rem">Download from Releases</a>
+        <a href="#start" class="btn" style="font-size:.95rem">Re-read quick start</a>
+      </div>
     </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    <span>█·█·█ PPCodeAgent — Lightweight. Portable. Environment-aware. · MIT License</span>
-    <span><a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener">github.com/larchanka/ppc-code-ai-agent ↗</a> · Perl 5.8.6 · ~9–15 MB RAM · PowerPC · Minimal Linux · macOS</span>
+    <span class="footer-brand">
+      <img src="../assets/logo.svg" alt="" width="20" height="20" class="logo-img">
+      <span>PPCodeAgent — Lightweight, Portable, Environment-aware (MIT License)</span>
+    </span>
+    <span><a href="https://github.com/larchanka/ppc-code-ai-agent" target="_blank" rel="noopener">github.com/larchanka/ppc-code-ai-agent</a> — Perl 5.8.6, ~9–15 MB RAM</span>
   </div>
 </footer>
 
@@ -536,22 +551,18 @@ User&gt; <span class="k">/gemini</span></div>
 /* ---------- nav ---------- */
 var nav=document.getElementById('nav');
 addEventListener('scroll',function(){nav.classList.toggle('scrolled',scrollY>10)},{passive:true});
-document.getElementById('hamb').addEventListener('click',function(){
-  document.getElementById('navlinks').classList.toggle('open');
+var hamb=document.getElementById('hamb');
+var navlinks=document.getElementById('navlinks');
+hamb.addEventListener('click',function(){
+  var open=navlinks.classList.toggle('open');
+  hamb.setAttribute('aria-expanded',open?'true':'false');
 });
-
-/* ---------- reveal on scroll ---------- */
-var io=new IntersectionObserver(function(es){
-  es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})
-},{threshold:.12});
-document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
-
-/* ---------- feature card glow follows cursor ---------- */
-document.querySelectorAll('.fcard').forEach(function(c){
-  c.addEventListener('mousemove',function(e){
-    var r=c.getBoundingClientRect();
-    c.style.setProperty('--mx',(e.clientX-r.left)+'px');
-    c.style.setProperty('--my',(e.clientY-r.top)+'px');
+navlinks.querySelectorAll('a').forEach(function(a){
+  a.addEventListener('click',function(){
+    if(navlinks.classList.contains('open')){
+      navlinks.classList.remove('open');
+      hamb.setAttribute('aria-expanded','false');
+    }
   });
 });
 
@@ -559,13 +570,15 @@ document.querySelectorAll('.fcard').forEach(function(c){
 var ptabs=document.querySelectorAll('.ptab');
 ptabs.forEach(function(t){
   t.addEventListener('click',function(){
-    ptabs.forEach(function(x){x.classList.remove('active')});
+    ptabs.forEach(function(x){
+      x.classList.remove('active');
+      x.setAttribute('aria-selected','false');
+    });
     document.querySelectorAll('.prov-panel').forEach(function(p){p.classList.remove('active')});
     t.classList.add('active');
+    t.setAttribute('aria-selected','true');
     var p=document.querySelector('.prov-panel[data-p="'+t.getAttribute('data-p')+'"]');
     p.classList.add('active');
-    /* restart entrance animation */
-    p.style.animation='none';p.offsetHeight;p.style.animation='';
   });
 });
 
@@ -581,41 +594,24 @@ if(cf){cf.addEventListener('input',function(){
   document.getElementById('noResults').style.display=any?'none':'block';
 });}
 
-/* ---------- shared demo speed (hero typewriter + terminal) ---------- */
+/* ---------- shared demo speed ---------- */
 var fastMode=false;
-function fast(){return fastMode}
-
-/* ---------- hero typewriter ---------- */
-(function(){
-  var el=document.getElementById('typeline');
-  var full=el.textContent;
-  var h=el.offsetHeight;
-  el.textContent='';
-  el.style.minHeight=h+'px';
-  var i=0;
-  function tick(){
-    if(i<=full.length){
-      el.textContent=full.slice(0,i);
-      i++;
-      setTimeout(tick,fast()?9:18);
-    }
-  }
-  setTimeout(tick,500);
-})();
+var reducedMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fast(){return fastMode||reducedMotion}
 
 /* ---------- terminal demo ---------- */
 (function(){
   var body=document.getElementById('termBody');
   var script=[
-    {t:'c-dim',s:'█·█·█  PPCodeAgent v1.4.6'},
-    {t:'c-dim',s:' ▀ ▀   AI everywhere'},
+    {t:'c-dim',html:'<span class="mc"><span class="mc-c">█</span><span class="mc-c">·</span><span class="mc-c">█</span><span class="mc-c">·</span><span class="mc-c">█</span></span>  PPCodeAgent v1.4.6'},
+    {t:'c-dim',html:'<span class="mc"><span class="mc-c">&nbsp;</span><span class="mc-c">▀</span><span class="mc-c">&nbsp;</span><span class="mc-c">▀</span><span class="mc-c">&nbsp;</span></span>  AI everywhere'},
     {t:'c-dim',s:' '},
     {t:'c-dim',s:' [gemini / gemini-2.5-flash]  mode: manual'},
     {t:'c-dim',s:' Type /help for commands, /models to switch model.'},
     {t:'c-dim',s:' '},
     {type:'user',s:'/sysinfo'},
-    {t:'c-amber',s:' OS: Mac OS X 10.5 (PowerPC G4) · RAM: 1024 MB · Perl 5.8.8'},
-    {t:'c-amber',s:' Shell: bash · Profile injected via <system_environment>'},
+    {t:'c-amber',s:' OS: Mac OS X 10.5 (PowerPC G4) | RAM: 1024 MB | Perl 5.8.8'},
+    {t:'c-amber',s:' Shell: bash | Profile injected via <system_environment>'},
     {t:'c-dim',s:' '},
     {type:'user',s:'Inspect codebase structure and summarize core modules'},
     {type:'agent',s:"I'll delegate this survey to a read-only plan sub-agent."},
@@ -627,24 +623,49 @@ function fast(){return fastMode}
       ['c-purple','  └── [Sub-agent: plan] Completed in 2 turn(s)']
     ]},
     {t:'c-dim',s:' '},
-    {type:'agent',s:'The codebase contains 17 modular Perl 5.8.6 source'},
+    {type:'agent',s:'The codebase contains 18 modular Perl 5.8.6 source'},
     {type:'agent',s:'components in src/, compiled by build.pl into a'},
     {type:'agent',s:'standalone, ~12 MB zero-dependency agent.'},
     {t:'c-dim',s:' '},
     {type:'user',s:'/stats'},
-    {t:'c-amber',s:' Session: 00:14:22  ·  turns: 8  ·  tokens: 12,404'},
+    {t:'c-amber',s:' Session: 00:14:22  |  turns: 8  |  tokens: 12,404'},
     {t:'c-amber',s:' tools: list_dir(1) read_file(2) invoke_subagent(1)'},
     {t:'c-dim',s:' '},
     {prompt:true}
   ];
   function delay(normalMs,fastMs){return fast()?fastMs:normalMs}
-  function line(cls,text){
+  function line(cls,text,html){
     var d=document.createElement('div');
     d.className=cls;
-    d.textContent=text;
+    if(html)d.innerHTML=html;else d.textContent=text;
     body.appendChild(d);
     body.scrollTop=body.scrollHeight;
     return d;
+  }
+  function renderInstant(){
+    body.innerHTML='';
+    script.forEach(function(item){
+      if(item.prompt){
+        var d=document.createElement('div');
+        d.innerHTML='<span class="c-user">User> </span><span class="cursor"></span>';
+        body.appendChild(d);
+      } else if(item.type==='tree'){
+        item.lines.forEach(function(l){line(l[0],l[1])});
+      } else if(item.type==='user'){
+        var du=document.createElement('div');
+        du.innerHTML='<span class="c-user">User&gt; </span><span class="c-white"></span>';
+        du.querySelector('.c-white').textContent=item.s;
+        body.appendChild(du);
+      } else if(item.type==='agent'){
+        var da=document.createElement('div');
+        da.innerHTML='<span class="c-agent">Agent&gt; </span><span class="c-white"></span>';
+        da.querySelector('.c-white').textContent=item.s;
+        body.appendChild(da);
+      } else {
+        line(item.t,item.s,item.html);
+      }
+    });
+    body.scrollTop=body.scrollHeight;
   }
   function typeInto(el,text,done){
     var i=0;
@@ -666,6 +687,7 @@ function fast(){return fastMode}
   }
   var running=false;
   function run(){
+    if(reducedMotion){renderInstant();return}
     if(running)return;running=true;
     body.innerHTML='';
     var q=script.slice(0);
@@ -685,7 +707,7 @@ function fast(){return fastMode}
       } else if(item.type==='agent'){
         typedLine('c-agent','Agent> ',item.s,260,next);
       } else {
-        line(item.t,item.s);
+        line(item.t,item.s,item.html);
         setTimeout(next,delay(120,20));
       }
     })();
@@ -693,16 +715,19 @@ function fast(){return fastMode}
   document.getElementById('termReplay').addEventListener('click',run);
   document.getElementById('termSpeed').addEventListener('click',function(){
     fastMode=!fastMode;
-    this.textContent=fastMode?'≫ fast: on':'≫ speed';
+    this.textContent=fastMode?'Speed: 2x':'Speed: 1x';
   });
-  /* start when visible */
-  var started=false;
-  var tio=new IntersectionObserver(function(es){
-    es.forEach(function(e){
-      if(e.isIntersecting&&!started){started=true;run();tio.disconnect()}
-    })
-  },{threshold:.3});
-  tio.observe(document.getElementById('heroTerm'));
+  if(reducedMotion){
+    renderInstant();
+  } else {
+    var started=false;
+    var tio=new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if(e.isIntersecting&&!started){started=true;run();tio.disconnect()}
+      })
+    },{threshold:.3});
+    tio.observe(document.getElementById('heroTerm'));
+  }
 })();
 
 /* ---------- sub-agent flow animation ---------- */
@@ -711,22 +736,19 @@ function fast(){return fastMode}
   var lines=box.querySelectorAll('.ln');
   var t;
   function play(){
+    if(reducedMotion)return;
     clearTimeout(t);
+    box.classList.add('animating');
     lines.forEach(function(l){l.classList.remove('show')});
     var i=0;
     (function step(){
       if(i<lines.length){
         lines[i].classList.add('show');
         i++;
-        t=setTimeout(step,520);
+        t=setTimeout(step,480);
       }
     })();
   }
-  var started=false;
-  var fio=new IntersectionObserver(function(es){
-    es.forEach(function(e){if(e.isIntersecting&&!started){started=true;play();fio.disconnect()}})
-  },{threshold:.25});
-  fio.observe(box);
   document.getElementById('flowReplay').addEventListener('click',play);
 })();
 </script>
