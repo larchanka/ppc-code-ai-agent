@@ -141,4 +141,57 @@ our ($STARTUP_STATUS_LINES, %MCP_SERVERS, %MCP_TOOLS);
     %MCP_SERVERS = ();
 }
 
+# ------------------------------------------------------------------
+# Test 6: init_application buffers MCP warnings until after show_banner
+# ------------------------------------------------------------------
+{
+    local $ENV{CLAUDE_TEST_TTY} = 1;
+    local $ENV{CODE_PROVIDER}   = 'gemini';
+    local $ENV{GEMINI_API_KEY}  = 'test-key';
+    $STARTUP_STATUS_LINES = 0;
+
+    local %MCP_SERVERS = (
+        failing => {
+            name    => 'failing',
+            url     => 'http://localhost:8080/mcp-fail',
+            status  => 'disconnected',
+            headers => [],
+        },
+    );
+
+    my @events;
+    no warnings qw(redefine once);
+    local *load_env_file        = sub {};
+    local *init_startup_session = sub { 1 };
+    local *configure_provider   = sub { 1 };
+    local *hook_session_start   = sub {};
+    local *show_banner          = sub { push @events, "banner:$STARTUP_STATUS_LINES"; };
+    local *mcp_connect_server   = sub {
+        warn "[MCP] Failed to connect to failing\n";
+        return 0;
+    };
+    use warnings qw(redefine once);
+
+    local $SIG{__WARN__} = sub {
+        push @events, "warn:$_[0]";
+    };
+
+    my $out = '';
+    local *STDOUT;
+    open STDOUT, '>', \$out or die "Cannot redirect STDOUT: $!";
+    my ($ok) = init_application([]);
+
+    is($ok, 1, 'init_application succeeds even when MCP server fails');
+    is($STARTUP_STATUS_LINES, 0, 'STARTUP_STATUS_LINES is 0 after init_application');
+    my $line_count  = () = $out =~ /\n/g;
+    my $erase_count = () = $out =~ /\033\[1A\r\033\[K/g;
+    is($line_count, 4, 'init_application emitted 4 status lines (including MCP update)');
+    is($erase_count, $line_count, 'exact erase sequence count matches emitted status lines');
+    is_deeply(
+        \@events,
+        ['banner:0', "warn:[MCP] Failed to connect to failing\n"],
+        'MCP warning is buffered during startup and emitted after show_banner'
+    );
+}
+
 done_testing();

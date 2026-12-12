@@ -187,7 +187,9 @@ sub init_application {
 
     load_mcp_config() unless keys %MCP_SERVERS;
     my @mcp_names = sort keys %MCP_SERVERS;
+    my @mcp_warnings;
     if (@mcp_names) {
+        local $SIG{__WARN__} = sub { push @mcp_warnings, $_[0]; };
         startup_status_step("connecting MCPs");
         mcp_init_all(sub {
             my ($server_name) = @_;
@@ -198,6 +200,9 @@ sub init_application {
     startup_status_clear();
 
     show_banner();
+    for my $w (@mcp_warnings) {
+        warn $w;
+    }
 
     if ($resumed_from_cli && defined $CURRENT_SESSION && ref($CURRENT_SESSION) eq 'HASH') {
         format_session_resume_summary($CURRENT_SESSION);
