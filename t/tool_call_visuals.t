@@ -187,7 +187,7 @@ is(format_tool_summary('write_file', { _arg_parse_error => 'Unexpected EOF', _ra
     local $main::COLOR_RESET = "\x1b[0m";
 
     my $formatted = format_tool_call('read_file', { path => 'foo.txt' });
-    is($formatted, "\x1b[2mread_file   foo.txt\x1b[0m", 'format_tool_call wraps summary in DIM and RESET');
+    is($formatted, " \x1b[2mread_file   foo.txt\x1b[0m", 'format_tool_call wraps summary in DIM and RESET with 1-space left margin');
 }
 
 {
@@ -196,7 +196,7 @@ is(format_tool_summary('write_file', { _arg_parse_error => 'Unexpected EOF', _ra
     local $main::COLOR_RESET = '';
 
     my $formatted = format_tool_call('read_file', { path => 'foo.txt' });
-    is($formatted, 'read_file   foo.txt', 'format_tool_call returns plain summary when COLOR_DIM is empty');
+    is($formatted, ' read_file   foo.txt', 'format_tool_call returns 1-space indented summary when COLOR_DIM is empty');
 }
 
 # ==================================================================
@@ -227,6 +227,6 @@ is(tool_call_gap('bogus'),    '',   'tool_call_gap: unknown kind returns empty s
     like($src, qr/my \$prev_kind = 'prompt';/, 'main loop initialises $prev_kind to prompt');
     like($src, qr/\$prev_kind = has_thinking_block\(\\\@content_blocks\) \? 'thinking' : 'prompt';/,
         'main loop tracks thinking kind');
-    like($src, qr/\$prev_kind = 'text';.*\$prev_kind = 'tool';/s,
+    like($src, qr/\$prev_kind = 'text';.*\$prev_kind = .*'tool'/s,
         'main loop tracks text and tool kinds');
 }
