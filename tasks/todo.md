@@ -1,133 +1,165 @@
-# Implementation Checklist: CLI `-c` (`--continue`) and `-p` (`--print`)
+# Task Checklist: Animated Dark-Theme SVG Interface Examples (Issue #39)
 
-## Task 1: Extract `src/cli.pl` and extend `parse_cli_args`
-**Description:** Create `src/cli.pl` by moving `parse_cli_args` and `init_startup_session` out of `src/main.pl`, register `src/cli.pl` in `build.pl` (before `src/main.pl`) and `t/build.t`, and extend `parse_cli_args` to support `-c`, `--continue`, `-p <text>`, `-p=<text>`, `--print <text>`, and `--print=<text>`.
+## Task 1: Define shared SVG terminal template & create `assets/screenshots/start-screen.svg`
+**Description:** Establish the shared dark-theme terminal SVG structure (`#0d1117` background, `#161b26` title bar, `#232a38` border, traffic lights, `#e6edf3` default text, and `src/header.pl` ANSI color classes) and create `assets/screenshots/start-screen.svg` matching `show_banner()` in `src/ui.pl` (mascot `█·█·█` / ` ▀ ▀ `, `PPCodeAgent v1.4.9`, `AI everywhere`, provider/model/mode line, MCP status line, `/help` hint, and animated typing prompt with blinking cursor).
 
 **Acceptance criteria:**
-- [x] `parse_cli_args(['-c'])` and `parse_cli_args(['--continue'])` return `{ continue => 1 }`
-- [x] `parse_cli_args(['-p', 'hello'])`, `parse_cli_args(['-p=hello'])`, `parse_cli_args(['--print', 'hello'])`, and `parse_cli_args(['--print=hello'])` return `{ prompt => 'hello' }`
-- [x] `-p` / `--print` at end of args without a value yields `{ prompt => '' }`
-- [x] Combined flags (e.g. `['-c', '-p', 'follow up']`) parse both `continue => 1` and `prompt => 'follow up'`
-- [x] `src/main.pl` and `src/cli.pl` remain under 500 lines each
+- [x] `assets/screenshots/start-screen.svg` exists, is valid XML, and has explicit `viewBox`, `width`, and `height`
+- [x] Uses dark `#0d1117` background, `#e6edf3` default font, and exact `src/ui.pl` / `src/header.pl` colors
+- [x] Includes pure CSS `@keyframes` animation (banner reveal + blinking cursor) with no `<script>` tags
 
 **Verification:**
-- [x] Unit tests in `t/session_cli.t` pass for all `parse_cli_args` cases
-- [x] `perl build.pl && perl build.pl --check` succeeds
-- [x] `prove -I. t/build.t t/file_line_limit.t` passes
+- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/start-screen.svg')"`
+- [x] Manual check: Verify no `<script>` or external URLs and all text lines fit within `viewBox`
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `src/cli.pl` (new)
-- `src/main.pl`
-- `build.pl`
-- `t/build.t`
-- `t/session_cli.t`
+- `assets/screenshots/start-screen.svg`
 
-**Estimated scope:** Medium (5 files)
+**Estimated scope:** Small (1 file)
 
 ---
 
-## Task 2: Implement `-c` / `--continue` in `init_startup_session`
-**Description:** Update `init_startup_session` in `src/cli.pl` to handle `$opts->{continue}` by querying `list_sessions({ cwd => $cwd, limit => 1 })` using `eval { cwd() }`. If a matching session exists and loads cleanly, set `$CURRENT_SESSION`, initialize stats, and mark `$opts->{_resumed} = 1`. If no session exists for the current directory (or it cannot be loaded), start a new session via `get_current_session()` with `$opts->{_resumed} = 0` and return `1`. Reject conflicting `--session` + `-c`/`--continue` flags with an explicit `STDERR` error and return `0`.
+## Task 2: Create `assets/screenshots/sub-agents.svg`
+**Description:** Create `assets/screenshots/sub-agents.svg` depicting a `User>` prompt delegating a task to a `plan` sub-agent, matching `format_subagent_start()`, `format_subagent_tool_call()`, and `format_subagent_finish()` in `src/ui.pl` with cyan (`#22d3ee`) tree connectors (`┌──`, `│`, `└──`), amber (`#fbbf24`) turn counters (`[Turn 1/50]`..`[Turn 3/50]`) and status, plus staggered line-by-line CSS animation.
 
 **Acceptance criteria:**
-- [x] `code -c` resumes the most recently updated session whose `cwd` matches the current working directory
-- [x] Sessions from other directories are ignored when selecting the session to resume
-- [x] If no session exists for the current directory, `init_startup_session` starts a new session, sets `$opts->{_resumed} = 0`, and returns `1`
-- [x] If both `--session` and `-c`/`--continue` are provided, `init_startup_session` prints an error to `$err_fh` and returns `0`
-- [x] Interactive startup uses `$opts->{_resumed}` so resume summary and `hook_session_start('resume')` only run when an existing session was actually resumed (`'startup'` when a new session was started)
+- [x] `assets/screenshots/sub-agents.svg` is valid XML with explicit `viewBox`, `width`, `height`
+- [x] Matches `src/ui.pl` sub-agent tree formatting and colors (`#22d3ee` cyan, `#fbbf24` amber, `#e6edf3` default)
+- [x] Animates turn progression cleanly in a loop without `<script>`
 
 **Verification:**
-- [x] Unit tests in `t/session_cli.t` cover `cwd` matching, ignoring other `cwd`s, starting a new session when project has no history, and `--session` + `-c` conflict
-- [x] `prove -I. t/session_cli.t` passes
+- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/sub-agents.svg')"`
+- [x] Manual check: Verify tree connectors align cleanly and fit within `viewBox`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
-- `src/cli.pl`
-- `src/main.pl`
-- `t/session_cli.t`
+- `assets/screenshots/sub-agents.svg`
 
-**Estimated scope:** Small (3 files)
+**Estimated scope:** Small (1 file)
 
 ---
 
-## Task 3: Implement `-p` / `--print` one-shot execution mode
-**Description:** Extract a shared `execute_user_turn($session, $input)` helper (running `hook_user_prompt_submit`, appending the user message, calling `run_request_loop`, auto-titling, and `save_session`), update `run_request_loop` to return `1` on normal completion and `0` on error/interrupt, and add `run_prompt_mode($prompt)` in `src/cli.pl`. When `exists $cli_opts->{prompt}`, `init_application` suppresses `startup_status_*`, `show_banner()`, and `format_session_resume_summary()`, and `main.pl` runs `run_prompt_mode`, calls `hook_session_end('exit')`, and exits `0` (or `1` on empty prompt, blocked hook, API error, or interrupt) without entering the REPL or printing `"Goodbye.\n"`.
+## Checkpoint: After Tasks 1–2
+- [x] Both `start-screen.svg` and `sub-agents.svg` parse cleanly as XML
+- [x] Consistent terminal chrome, font stack, and color palette across both files
+
+---
+
+## Task 3: Create `assets/screenshots/models-selection.svg`
+**Description:** Create `assets/screenshots/models-selection.svg` showing the interactive `/models` selection menu matching `_render_menu_lines()` in `src/models_menu.pl` (`Select Model [1-6] ...`, numbered model rows, `(current)` tag, reverse-video `\x1b[1;7m` highlight bar stepping across options via CSS `@keyframes`, and confirmation message).
 
 **Acceptance criteria:**
-- [x] `code -p 'prompt text'` executes the prompt, prints the LLM response, saves the session, and exits `0` without banner, REPL `> `, or `Goodbye.`
-- [x] `code -p` with empty/missing prompt prints an error to `STDERR` and exits `1`
-- [x] `code -c -p 'follow up'` resumes the last session for the current project (or starts a new one if none exists) and executes the follow-up prompt in one-shot mode
-- [x] `hook_user_prompt_submit` blocking or `run_request_loop` error/interrupt results in exit code `1`
-- [x] Interactive REPL mode continues to behave identically to before
+- [x] `assets/screenshots/models-selection.svg` is valid XML with explicit `viewBox`, `width`, `height`
+- [x] Matches `src/models_menu.pl` header, numbering, `(current)` indicator, and reverse-video selection bar
+- [x] Animates cursor selection movement across rows cleanly using pure CSS
 
 **Verification:**
-- [x] End-to-end / unit tests in `t/session_cli.t` (using `t/mock_curl.pl`) verify `-p` output, exit codes, session persistence, and `-c -p` combination
-- [x] `prove -I. t/session_cli.t t/session_persistence.t t/hooks_session.t` pass
+- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/models-selection.svg')"`
+- [x] Manual check: Verify highlight bar aligns with text rows and loops cleanly
 
-**Dependencies:** Task 1, Task 2
+**Dependencies:** Task 1
 
 **Files likely touched:**
-- `src/cli.pl`
-- `src/main.pl`
-- `t/session_cli.t`
+- `assets/screenshots/models-selection.svg`
 
-**Estimated scope:** Small (3 files)
+**Estimated scope:** Small (1 file)
 
 ---
 
-## Checkpoint: After Tasks 1-3
-- [ ] `perl build.pl && perl build.pl --check` passes
-- [ ] `prove -I. t/session_cli.t t/build.t` passes
-- [ ] `code-agent.pl -c` and `code-agent.pl -p '...'` work cleanly
-
----
-
-## Task 4: Update documentation (`README.md`, `README.txt`, `AGENTS.md`, `context/modules.md`)
-**Description:** Document the new CLI flags (`-c` / `--continue`, `-p` / `--print`, and combined `-c -p` usage, including the fallback to a new session when no project session exists and `CODE_AUTO_MODE=1` note for headless tool runs) across `README.md`, `README.txt`, `AGENTS.md`, and `context/modules.md` (adding `src/cli.pl` to the module catalog and manifest list).
+## Task 4: Create `assets/screenshots/systeminfo-screen.svg`
+**Description:** Create `assets/screenshots/systeminfo-screen.svg` showing the `/sysinfo` command and ASCII table output matching `format_system_info_table()` in `src/system_info.pl` (`OS`, `Host`, `CPU`, `RAM`, `Bash`, `Perl`, `Python` rows for a PowerPC Mac OS X Tiger/Leopard host) with staggered row-reveal CSS animation.
 
 **Acceptance criteria:**
-- [x] `README.md` documents CLI flags (`--session`, `-c`/`--continue`, `-p`/`--print`) with usage examples
-- [x] `README.txt` updates its CLI usage section with `-c` / `--continue` and `-p` / `--print`
-- [x] `AGENTS.md` updates its execution command line (`perl code-agent.pl ...`)
-- [x] `context/modules.md` documents `src/cli.pl` functions and assembly manifest order
+- [x] `assets/screenshots/systeminfo-screen.svg` is valid XML with explicit `viewBox`, `width`, `height`
+- [x] Matches `src/system_info.pl` `+--------+---...---+` table borders and `Item` / `Value` columns
+- [x] Table columns and borders align cleanly with `xml:space="preserve"` and animate smoothly
 
 **Verification:**
-- [x] `grep -n "\-\-continue\|\-\-print\|src/cli\.pl" README.md README.txt AGENTS.md context/modules.md` shows all updated sections
-- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .` passes after Task 5
+- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/systeminfo-screen.svg')"`
+- [x] Manual check: Verify ASCII table borders align vertically without wrapping or clipping
 
-**Dependencies:** Task 3
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `assets/screenshots/systeminfo-screen.svg`
+
+**Estimated scope:** Small (1 file)
+
+---
+
+## Checkpoint: After Tasks 3–4
+- [x] `models-selection.svg` and `systeminfo-screen.svg` parse cleanly as XML
+- [x] Both match their respective `src/*.pl` output formats
+
+---
+
+## Task 5: Create `assets/screenshots/sessions-example.svg`
+**Description:** Create `assets/screenshots/sessions-example.svg` showing the `/sessions` interactive switcher matching `_render_session_menu_lines()` in `src/sessions_menu.pl` (recent sessions with `*` current marker, title, `[id]`, timestamp, message count, reverse-video cursor highlight) transitioning to the resumed session summary (`=== Resumed Session: ... ===` from `src/ui_session.pl`).
+
+**Acceptance criteria:**
+- [x] `assets/screenshots/sessions-example.svg` is valid XML with explicit `viewBox`, `width`, `height`
+- [x] Matches `src/sessions_menu.pl` row format and `src/ui_session.pl` resume summary colors (`#e879f9` header, `#fbbf24` dim notes)
+- [x] Animates cursor selection and resumed session summary reveal via pure CSS
+
+**Verification:**
+- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/sessions-example.svg')"`
+- [x] Manual check: Verify columns and resume summary fit within `viewBox`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `assets/screenshots/sessions-example.svg`
+
+**Estimated scope:** Small (1 file)
+
+---
+
+## Task 6: Create `assets/screenshots/stats-example.svg`
+**Description:** Create `assets/screenshots/stats-example.svg` showing `/stats` output matching `format_session_stats()` in `src/ui_session.pl` (`=== Session Statistics ===`, `Activity:`, `Token Usage:`, `Tool Invocations:`, and `Context Compaction:` sections) with bold magenta header (`#e879f9`), bold section titles, light `#e6edf3` metrics, and staggered section reveal animation.
+
+**Acceptance criteria:**
+- [x] `assets/screenshots/stats-example.svg` is valid XML with explicit `viewBox`, `width`, `height`
+- [x] Matches `src/ui_session.pl` section names, field labels, and comma-formatted numbers
+- [x] Animates section-by-section reveal cleanly using pure CSS
+
+**Verification:**
+- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/stats-example.svg')"`
+- [x] Manual check: Verify alignment and bounds within `viewBox`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `assets/screenshots/stats-example.svg`
+
+**Estimated scope:** Small (1 file)
+
+---
+
+## Task 7: Embed SVGs in `README.md` and run repository verification
+**Description:** Add `<img src="assets/screenshots/..." ...>` embeds for all six SVGs into the appropriate sections of `README.md` (Overview/Start, Sub-Agents, Interactive Slash Commands / Models / Sessions / Sysinfo, and Session Statistics), and run repository checks to confirm no regressions.
+
+**Acceptance criteria:**
+- [x] All 6 SVGs in `assets/screenshots/` are referenced with valid relative paths in `README.md`
+- [x] Every SVG passes XML parsing and contains zero `<script>` elements
+- [x] Repository test suite and line-limit check pass
+
+**Verification:**
+- [x] XML check on all `assets/screenshots/*.svg`
+- [x] `prove -I. t/*.t`
+- [x] `perl scripts/check_line_limit.pl`
+
+**Dependencies:** Tasks 1, 2, 3, 4, 5, 6
 
 **Files likely touched:**
 - `README.md`
-- `README.txt`
-- `AGENTS.md`
-- `context/modules.md`
 
-**Estimated scope:** Small (4 files)
+**Estimated scope:** Small (1 file)
 
 ---
 
-## Task 5: Full Verification & Context Graph Refresh
-**Description:** Run the full test suite, Perl 5.8.6 minimum-version check, 500-line file limit check, and regenerate `code-agent.pl` and `context/` symbol/dependency artifacts.
-
-**Acceptance criteria:**
-- [x] `perl build.pl --check` and `perl -c code-agent.pl` pass
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
-- [x] `perl scripts/check_line_limit.pl` passes
-- [x] `prove -I. t/*.t` passes with zero failures
-- [x] `context/signatures.md` and `.context_cache/` pass `verify_context.py`
-
-**Verification:**
-- [x] All commands above exit `0`
-
-**Dependencies:** Task 4
-
-**Files likely touched:**
-- `code-agent.pl`
-- `context/signatures.md`
-- `.context_cache/*`
-
-**Estimated scope:** Small (generated files)
+## Checkpoint: Complete
+- [x] All 6 SVG files created in `assets/screenshots/` and embedded in `README.md`
+- [x] All acceptance criteria and verification checks pass

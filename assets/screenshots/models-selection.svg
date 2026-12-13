@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 308" width="760" height="308" role="img" aria-labelledby="title desc">
+  <title id="title">PPCodeAgent Model Selection Menu</title>
+  <desc id="desc">Dark-theme terminal screenshot showing the interactive /models selection menu with numbered options, current model tag, animated reverse-video highlight bar stepping across options, and model switch confirmation.</desc>
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="0" y="0" width="760" height="308" rx="12"/>
+    </clipPath>
+    <style>
+      .term-bg { fill: #0d1117; }
+      .title-bar { fill: #161b26; }
+      .term-border { fill: none; stroke: #232a38; stroke-width: 1; }
+      .title-divider { stroke: #232a38; stroke-width: 1; }
+      .title-text {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 12px;
+        fill: #8b949e;
+        font-variant-ligatures: none;
+      }
+      text.term {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 13.5px;
+        fill: #e6edf3;
+        font-variant-ligatures: none;
+      }
+      /* ANSI color classes matching src/header.pl */
+      .c-default { fill: #e6edf3; }
+      .c-gray, .c-user { fill: #8b949e; }
+      .c-model { fill: #d2a8ff; }
+      .c-bold { font-weight: 700; }
+      .c-rev-bg { fill: #e6edf3; }
+      .c-rev-text { fill: #0d1117; font-weight: 700; }
+
+      .cmd-line { animation: reveal-cmd 10s linear infinite; }
+      .menu-body { animation: reveal-menu 10s linear infinite; }
+      .hl-1 { animation: step-hl-1 10s step-end infinite; }
+      .hl-2 { animation: step-hl-2 10s step-end infinite; }
+      .hl-3 { animation: step-hl-3 10s step-end infinite; }
+      .confirm-line { animation: reveal-confirm 10s linear infinite; }
+      .prompt-end { animation: reveal-end 10s linear infinite; }
+      .cursor-blink {
+        fill: #d2a8ff;
+        animation: blink-cursor 0.9s step-end infinite, cursor-vis 10s linear infinite;
+      }
+
+      @keyframes reveal-cmd {
+        0%, 2% { opacity: 0; }
+        5%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-menu {
+        0%, 8% { opacity: 0; }
+        11%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes step-hl-1 {
+        0%, 100% { opacity: 0; }
+        11% { opacity: 1; }
+        25% { opacity: 0; }
+      }
+      @keyframes step-hl-2 {
+        0%, 100% { opacity: 0; }
+        25% { opacity: 1; }
+        41% { opacity: 0; }
+        57% { opacity: 1; }
+        94% { opacity: 0; }
+      }
+      @keyframes step-hl-3 {
+        0%, 100% { opacity: 0; }
+        41% { opacity: 1; }
+        57% { opacity: 0; }
+      }
+      @keyframes reveal-confirm {
+        0%, 64% { opacity: 0; }
+        67%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-end {
+        0%, 71% { opacity: 0; }
+        74%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes blink-cursor {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes cursor-vis {
+        0%, 72% { visibility: hidden; }
+        74%, 93% { visibility: visible; }
+        97%, 100% { visibility: hidden; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#window-clip)">
+    <rect class="term-bg" x="0" y="0" width="760" height="308"/>
+    <rect class="title-bar" x="0" y="0" width="760" height="36"/>
+    <line class="title-divider" x1="0" y1="36" x2="760" y2="36"/>
+
+    <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
+    <circle cx="42" cy="18" r="6" fill="#febc2e"/>
+    <circle cx="62" cy="18" r="6" fill="#28c840"/>
+    <text class="title-text" x="380" y="22" text-anchor="middle">code-agent — ibook-g4:~/Projects/ppc-claude-agent</text>
+
+    <text class="term cmd-line" x="24" y="66" xml:space="preserve"><tspan class="c-user c-bold">User&gt;</tspan> <tspan class="c-default">/models</tspan></text>
+
+    <g class="menu-body">
+      <text class="term" x="24" y="94" xml:space="preserve">Select Model [1-6] (Up/Down or 1-6, Enter: select, Esc: cancel):</text>
+
+      <text class="term" x="24" y="116" xml:space="preserve">   1) Claude Sonnet 4.6 (claude-sonnet-4-6) (current)</text>
+      <text class="term" x="24" y="138" xml:space="preserve">   2) Claude Opus 4.6 (claude-opus-4-6)</text>
+      <text class="term" x="24" y="160" xml:space="preserve">   3) Claude Haiku 4.5 (claude-haiku-4-5-20251001)</text>
+      <text class="term" x="24" y="182" xml:space="preserve">   4) Gemini 2.5 Pro (gemini-2.5-pro)</text>
+      <text class="term" x="24" y="204" xml:space="preserve">   5) Gemini 2.5 Flash (gemini-2.5-flash)</text>
+      <text class="term" x="24" y="226" xml:space="preserve">   6) GPT-4o (gpt-4o)</text>
+    </g>
+
+    <g class="hl-1">
+      <rect class="c-rev-bg" x="24" y="102" width="712" height="19" rx="2"/>
+      <text class="term c-rev-text" x="24" y="116" xml:space="preserve">&gt;  1) Claude Sonnet 4.6 (claude-sonnet-4-6) (current)</text>
+    </g>
+
+    <g class="hl-2">
+      <rect class="c-rev-bg" x="24" y="124" width="712" height="19" rx="2"/>
+      <text class="term c-rev-text" x="24" y="138" xml:space="preserve">&gt;  2) Claude Opus 4.6 (claude-opus-4-6)</text>
+    </g>
+
+    <g class="hl-3">
+      <rect class="c-rev-bg" x="24" y="146" width="712" height="19" rx="2"/>
+      <text class="term c-rev-text" x="24" y="160" xml:space="preserve">&gt;  3) Claude Haiku 4.5 (claude-haiku-4-5-20251001)</text>
+    </g>
+
+    <text class="term confirm-line" x="24" y="254" xml:space="preserve"><tspan class="c-default">Switched model to: </tspan><tspan class="c-model">claude-opus-4-6</tspan></text>
+
+    <text class="term prompt-end" x="24" y="280" xml:space="preserve"><tspan class="c-user c-bold">User&gt;</tspan> </text>
+    <rect class="cursor-blink" x="72" y="267" width="8" height="16" rx="1"/>
+  </g>
+
+  <rect class="term-border" x="0.5" y="0.5" width="759" height="307" rx="11.5"/>
+</svg>
