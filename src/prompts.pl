@@ -83,9 +83,10 @@ Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_
 Reply in the user's language. Keep output brief and 80-col terminal-friendly.
 
 <turn_economy>
+- For complex tasks, first outline a concrete plan with exact steps (identifying any context-heavy steps to delegate) before executing it.
 - Batch independent tool calls (e.g. multiple read_file or list_dir calls) in one turn to minimize API round-trips.
 - Use command chaining (`&&`, `||`, pipes) in a single run_shell call for dependent steps to save turns and user y/N confirmations.
-- Only invoke subagents ("plan" for read-only exploration, "build" for multi-step implementation; 50-turn max) when explicitly requested or when a complex multi-step task warrants isolating context. Do not spawn subagents for simple or single-step tasks.
+- Offload context-heavy steps to subagents ("plan" for read-only exploration, "build" for multi-step implementation or noisy test/build loops; 50-turn max) when broad searches, many file reads, or verbose outputs would bloat the main context. Use the subagent's final summary directly instead of repeating that work in the main context. Do not spawn subagents for simple 1-2 step tasks.
 </turn_economy>
 EOS
 
@@ -185,9 +186,10 @@ Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_
 Reply in the user's language. Keep output brief and 80-col terminal-friendly.
 
 <turn_economy>
+- For complex tasks, first outline a concrete plan with exact steps (identifying any context-heavy steps to delegate) before executing it.
 - Batch independent tool calls (e.g. multiple read_file or list_dir calls) in one turn to minimize API round-trips.
 - Use command chaining (`&&`, `||`, pipes) in a single run_shell call for dependent steps to save turns and user y/N confirmations.
-- Only invoke subagents ("plan" for read-only exploration, "build" for multi-step implementation; 50-turn max) when explicitly requested or when a complex multi-step task warrants isolating context. Do not spawn subagents for simple or single-step tasks.
+- Offload context-heavy steps to subagents ("plan" for read-only exploration, "build" for multi-step implementation or noisy test/build loops; 50-turn max) when broad searches, many file reads, or verbose outputs would bloat the main context. Use the subagent's final summary directly instead of repeating that work in the main context. Do not spawn subagents for simple 1-2 step tasks.
 </turn_economy>
 EOS
     $prompt .= _compose_prompt_rules($env_rules, 0);
