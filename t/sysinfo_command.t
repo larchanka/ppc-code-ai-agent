@@ -11,6 +11,7 @@ my $root_dir = abs_path(dirname(__FILE__) . '/..');
 
 # Load required source modules
 require "$root_dir/src/header.pl";
+require "$root_dir/src/system_info_detect.pl";
 require "$root_dir/src/system_info.pl";
 require "$root_dir/src/session_store.pl";
 require "$root_dir/src/session.pl";

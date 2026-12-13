@@ -7,11 +7,12 @@ use File::Spec;
 use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 
-my $root_dir = abs_path(dirname(__FILE__) . '/..');
-my $checker_script = File::Spec->catfile($root_dir, 'scripts', 'check_minimum_version.pl');
-my $code_agent_pl  = File::Spec->catfile($root_dir, 'code-agent.pl');
-my $build_pl       = File::Spec->catfile($root_dir, 'build.pl');
-my @src_files      = glob(File::Spec->catfile($root_dir, 'src', '*.pl'));
+my $root_dir          = abs_path(dirname(__FILE__) . '/..');
+my $checker_script    = File::Spec->catfile($root_dir, 'scripts', 'check_minimum_version.pl');
+my $line_limit_script = File::Spec->catfile($root_dir, 'scripts', 'check_line_limit.pl');
+my $code_agent_pl     = File::Spec->catfile($root_dir, 'code-agent.pl');
+my $build_pl          = File::Spec->catfile($root_dir, 'build.pl');
+my @src_files         = glob(File::Spec->catfile($root_dir, 'src', '*.pl'));
 
 # Test 1: scripts/check_minimum_version.pl exists and compiles cleanly
 ok(-f $checker_script, "scripts/check_minimum_version.pl exists");
@@ -96,23 +97,24 @@ is($? >> 8, 0, "scripts/check_minimum_version.pl passes perl -c syntax check")
 
 # Test 3: Actual repository source files verification via checker
 {
-    my @target_files = ($code_agent_pl, $build_pl, $checker_script, @src_files);
+    my @target_files = ($code_agent_pl, $build_pl, $checker_script, $line_limit_script, @src_files);
     my $files_arg = join(' ', map { qq{"$_"} } @target_files);
     my $cmd = qq{$^X "$checker_script" --perl 5.008006 $files_arg 2>&1};
     my $out = `$cmd`;
     my $code = $? >> 8;
 
-    is($code, 0, "All codebase source files (code-agent.pl, build.pl, checker, src/*.pl) satisfy Perl <= 5.8.6")
+    is($code, 0, "All codebase source files (code-agent.pl, build.pl, checkers, src/*.pl) satisfy Perl <= 5.8.6")
         or diag("Compatibility check failure:\n$out");
 }
 
 # Test 4: If Perl::MinimumVersion is available in this environment, verify via CPAN module directly
 SKIP: {
     eval "use Perl::MinimumVersion 1.20; use version; 1;";
-    skip "Perl::MinimumVersion not installed locally (will run in CI)", scalar(@src_files) + 3 if $@;
+    my @pmv_files = ($code_agent_pl, $build_pl, $checker_script, $line_limit_script, @src_files);
+    skip "Perl::MinimumVersion not installed locally (will run in CI)", scalar(@pmv_files) if $@;
 
     my $target_ver = version->parse('5.008006');
-    for my $file ($code_agent_pl, $build_pl, $checker_script, @src_files) {
+    for my $file (@pmv_files) {
         my $bname = File::Basename::basename($file);
         my $pmv = Perl::MinimumVersion->new($file);
         my $ver = $pmv->minimum_version;

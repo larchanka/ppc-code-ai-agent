@@ -265,19 +265,23 @@ subtest '_term_size return values across valid and invalid stty outputs' => sub 
     local $ENV{FAKE_STTY_SIZE} = "45 132\n";
     local $ENV{FAKE_STTY_EXIT} = 0;
     is_deeply([_term_size()], [45, 132], '_term_size parses valid positive rows and cols');
+    is(_is_cached_term_valid(), 1, '_is_cached_term_valid returns 1 for valid stty size');
 
     $SIG{WINCH}->() if ref($SIG{WINCH}) eq 'CODE';
     $ENV{FAKE_STTY_SIZE} = "0 120\n";
     is_deeply([_term_size()], [24, 120], '_term_size falls back row to 24 when rows == 0');
+    is(_is_cached_term_valid(), 0, '_is_cached_term_valid returns 0 when rows == 0');
 
     $SIG{WINCH}->() if ref($SIG{WINCH}) eq 'CODE';
     $ENV{FAKE_STTY_SIZE} = "0 0\n";
     is_deeply([_term_size()], [24, 80], '_term_size falls back to 24x80 when stty reports 0 0');
+    is(_is_cached_term_valid(), 0, '_is_cached_term_valid returns 0 when stty reports 0 0');
 
     $SIG{WINCH}->() if ref($SIG{WINCH}) eq 'CODE';
     $ENV{FAKE_STTY_SIZE} = "";
     $ENV{FAKE_STTY_EXIT} = 1;
     is_deeply([_term_size()], [24, 80], '_term_size falls back to 24x80 when stty fails');
+    is(_is_cached_term_valid(), 0, '_is_cached_term_valid returns 0 when stty fails');
 };
 
 subtest '_is_legacy_darwin boundary checks' => sub {

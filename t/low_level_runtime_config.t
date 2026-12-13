@@ -9,7 +9,7 @@ use File::Temp qw(tempdir);
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
 my $header_file    = "$root_dir/src/header.pl";
 my $transport_file = "$root_dir/src/transport.pl";
-my $terminal_file  = "$root_dir/src/terminal.pl";
+my $terminal_geom_file = "$root_dir/src/terminal_geometry.pl";
 my $ui_file        = "$root_dir/src/ui.pl";
 
 sub run_module_snippet {
@@ -113,7 +113,7 @@ sub run_module_snippet {
 }
 
 # ==================================================================
-# 4. src/terminal.pl: _debug_log() and CODE_DEBUG_INPUT
+# 4. src/terminal_geometry.pl: _debug_log() and CODE_DEBUG_INPUT
 # ==================================================================
 {
     my $tmp = tempdir(CLEANUP => 1);
@@ -124,20 +124,20 @@ sub run_module_snippet {
         _debug_log("hello terminal\\n");
     };
 
-    run_module_snippet([$header_file, $terminal_file], $snippet, CLAUDE_DEBUG_INPUT => $log1);
+    run_module_snippet([$header_file, $terminal_geom_file], $snippet, CLAUDE_DEBUG_INPUT => $log1);
     ok(-f $log1, '_debug_log falls back to CLAUDE_DEBUG_INPUT');
 
-    run_module_snippet([$header_file, $terminal_file], $snippet, CODE_DEBUG_INPUT => $log2);
+    run_module_snippet([$header_file, $terminal_geom_file], $snippet, CODE_DEBUG_INPUT => $log2);
     ok(-f $log2, '_debug_log respects CODE_DEBUG_INPUT');
 
     my $log_legacy = "$tmp/dbg_legacy.log";
     my $log_modern = "$tmp/dbg_modern.log";
-    run_module_snippet([$header_file, $terminal_file], $snippet, CODE_DEBUG_INPUT => $log_modern, CLAUDE_DEBUG_INPUT => $log_legacy);
+    run_module_snippet([$header_file, $terminal_geom_file], $snippet, CODE_DEBUG_INPUT => $log_modern, CLAUDE_DEBUG_INPUT => $log_legacy);
     ok(-f $log_modern, '_debug_log creates modern file when both set');
     ok(!-f $log_legacy, '_debug_log does not touch legacy file when CODE_DEBUG_INPUT is set');
 
     my $log_empty_fb = "$tmp/dbg_empty_fb.log";
-    run_module_snippet([$header_file, $terminal_file], $snippet, CODE_DEBUG_INPUT => '', CLAUDE_DEBUG_INPUT => $log_empty_fb);
+    run_module_snippet([$header_file, $terminal_geom_file], $snippet, CODE_DEBUG_INPUT => '', CLAUDE_DEBUG_INPUT => $log_empty_fb);
     ok(-f $log_empty_fb, '_debug_log falls back to CLAUDE_DEBUG_INPUT when CODE_DEBUG_INPUT is empty');
 }
 

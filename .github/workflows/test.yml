@@ -27,7 +27,7 @@ jobs:
         run: perl build.pl --check
 
       - name: Check Perl 5.8.6 Compatibility (Perl::MinimumVersion)
-        run: perl scripts/check_minimum_version.pl --perl 5.008006 --blame code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl
+        run: perl scripts/check_minimum_version.pl --perl 5.008006 --blame code-agent.pl build.pl scripts/check_minimum_version.pl scripts/check_line_limit.pl src/*.pl
 
       - name: Run test suite with Perl::MinimumVersion
         run: prove -I. t/*.t
