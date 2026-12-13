@@ -58,6 +58,7 @@ sub _run_subagent_tool_calls {
     my @tool_results;
 
     for my $call (@$tool_calls_ref) {
+        die_if_interrupted();
         my $t_name  = $call->{name};
         my $t_input = $call->{input};
 
@@ -76,11 +77,16 @@ sub _run_subagent_tool_calls {
     return \@tool_results;
 }
 
-sub _handle_subagent_error {
-    my ($subagent_type, $turn, $status, $prefix, $err_msg) = @_;
+sub _finish_subagent_with_status {
+    my ($subagent_type, $turn, $status) = @_;
     print clear_thinking_line() if -t STDOUT;
     cursor_show();
     print format_subagent_finish($subagent_type, $turn, $status);
+}
+
+sub _handle_subagent_error {
+    my ($subagent_type, $turn, $status, $prefix, $err_msg) = @_;
+    _finish_subagent_with_status($subagent_type, $turn, $status);
     return "$prefix: $err_msg";
 }
 
@@ -89,6 +95,7 @@ sub _fetch_subagent_turn {
     my $body = build_request($messages_ref, $tools_ref, $effective_prompt);
     my $resp = eval { call_api($API_URL, build_headers(), MiniJSON::encode($body)) };
     if ($@) {
+        die $@ if is_interrupt_error($@);
         return (undef, undef, _handle_subagent_error($subagent_type, $turn, "Failed: API error", "API error in sub-agent", $@));
     }
 
@@ -96,6 +103,7 @@ sub _fetch_subagent_turn {
 
     my @content_blocks = eval { parse_response($resp) };
     if ($@) {
+        die $@ if is_interrupt_error($@);
         return (undef, undef, _handle_subagent_error($subagent_type, $turn, "Failed: parse error", "Response parsing error in sub-agent", $@));
     }
 
@@ -156,44 +164,58 @@ sub run_subagent {
     my $continuation_count = 0;
     my $accumulated_text = '';
     my $final_text = '';
+    my $early_err;
 
-    while ($turn < $max_turns) {
-        $turn++;
-        my $turns_left = $max_turns - $turn;
+    eval {
+        while ($turn < $max_turns) {
+            $turn++;
+            die_if_interrupted();
+            my $turns_left = $max_turns - $turn;
 
-        my ($resp, $blocks_ref, $err) = _fetch_subagent_turn(
-            $subagent_type, $turn, $sub_session->{messages}, $tools_ref, $effective_prompt
-        );
-        return $err if defined $err;
-
-        my ($turn_text, $tool_calls_ref) = _extract_subagent_turn_blocks($blocks_ref);
-
-        if (!@$tool_calls_ref) {
-            $accumulated_text .= $turn_text;
-            if (_can_continue_subagent($turn, $max_turns, $continuation_count, $max_continuations, $resp, $blocks_ref, $turn_text)) {
-                $continuation_count++;
-                my $cont_prompt = _build_subagent_continuation_prompt($turn, $max_turns, $turns_left);
-                push @{$sub_session->{messages}}, { role => 'user', content => $cont_prompt };
-                next;
+            my ($resp, $blocks_ref, $err) = _fetch_subagent_turn(
+                $subagent_type, $turn, $sub_session->{messages}, $tools_ref, $effective_prompt
+            );
+            if (defined $err) {
+                $early_err = $err;
+                last;
             }
-            $final_text = $accumulated_text;
-            print format_subagent_finish($subagent_type, $turn, "Completed");
-            last;
+
+            my ($turn_text, $tool_calls_ref) = _extract_subagent_turn_blocks($blocks_ref);
+
+            if (!@$tool_calls_ref) {
+                $accumulated_text .= $turn_text;
+                if (_can_continue_subagent($turn, $max_turns, $continuation_count, $max_continuations, $resp, $blocks_ref, $turn_text)) {
+                    $continuation_count++;
+                    my $cont_prompt = _build_subagent_continuation_prompt($turn, $max_turns, $turns_left);
+                    push @{$sub_session->{messages}}, { role => 'user', content => $cont_prompt };
+                    next;
+                }
+                $final_text = $accumulated_text;
+                print format_subagent_finish($subagent_type, $turn, "Completed");
+                last;
+            }
+
+            $continuation_count = 0;
+            $accumulated_text = '';
+            my $tool_results_ref = _run_subagent_tool_calls($subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref);
+            push @{$sub_session->{messages}}, { role => 'user', content => $tool_results_ref };
+
+            _inject_subagent_turn_warning($sub_session, $turn, $max_turns, $turns_left);
+
+            if ($turn >= $max_turns) {
+                print format_subagent_finish($subagent_type, $turn, "Reached max turns ($max_turns)");
+                $final_text = _format_subagent_max_turns_summary($max_turns, $turn_text);
+                last;
+            }
         }
-
-        $continuation_count = 0;
-        $accumulated_text = '';
-        my $tool_results_ref = _run_subagent_tool_calls($subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref);
-        push @{$sub_session->{messages}}, { role => 'user', content => $tool_results_ref };
-
-        _inject_subagent_turn_warning($sub_session, $turn, $max_turns, $turns_left);
-
-        if ($turn >= $max_turns) {
-            print format_subagent_finish($subagent_type, $turn, "Reached max turns ($max_turns)");
-            $final_text = _format_subagent_max_turns_summary($max_turns, $turn_text);
-            last;
+    };
+    if (my $eval_err = $@) {
+        if (is_interrupt_error($eval_err)) {
+            _finish_subagent_with_status($subagent_type, $turn, "Interrupted");
         }
+        die $eval_err;
     }
+    return $early_err if defined $early_err;
 
     return _finalize_subagent_text($final_text);
 }

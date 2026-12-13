@@ -74,6 +74,27 @@ sub _execute_shell_fallback {
     return (!defined $output || $output eq '') ? '(no output)' : $output;
 }
 
+sub _wait_forked_child {
+    my ($pid, $timeout_sec, @cleanup_paths) = @_;
+    my $start_time = _shell_hires_time();
+    while (1) {
+        if (defined &check_interrupt && check_interrupt()) {
+            _kill_process_tree($pid);
+            for my $p (@cleanup_paths) {
+                unlink $p if defined $p && -f $p;
+            }
+            die_if_interrupted();
+        }
+        my $res = waitpid($pid, WNOHANG);
+        return (0, $?) if $res == $pid || $res == -1;
+        if (_shell_hires_time() - $start_time >= $timeout_sec) {
+            _kill_process_tree($pid);
+            return (1, -1);
+        }
+        select(undef, undef, undef, 0.05);
+    }
+}
+
 sub _execute_shell_command {
     my ($command, $timeout, $max_output) = @_;
     my $tmp_out = _create_secure_tempfile('shell', '.txt');
@@ -91,24 +112,7 @@ sub _execute_shell_command {
         exec('/bin/sh', '-c', "(\n$command\n)") or POSIX::_exit(127);
     }
 
-    my $start_time = _shell_hires_time();
-    my $timed_out = 0;
-
-    while (1) {
-        my $res = waitpid($pid, WNOHANG);
-        if ($res == $pid || $res == -1) {
-            last;
-        }
-        if (_shell_hires_time() - $start_time >= $timeout) {
-            $timed_out = 1;
-            last;
-        }
-        select(undef, undef, undef, 0.05);
-    }
-
-    if ($timed_out) {
-        _kill_process_tree($pid);
-    }
+    my ($timed_out) = _wait_forked_child($pid, $timeout, $tmp_out);
 
     my $output = _slurp_temp_output($tmp_out, $max_output);
 
@@ -175,8 +179,26 @@ sub _tool_fetch_url {
     push @cmd, ('--cacert', quote($cacert)) if length($cacert) && -f $cacert;
     push @cmd, quote($url);
 
-    my $cmd_str = join(' ', @cmd) . ' > ' . quote($tmp_out) . ' 2> ' . quote($tmp_err);
-    my $ret = system($cmd_str);
+    my $cmd_body = join(' ', @cmd);
+    my $ret = 0;
+    my $pid = fork();
+    if (!defined $pid) {
+        my $cmd_str = $cmd_body . ' > ' . quote($tmp_out) . ' 2> ' . quote($tmp_err);
+        $ret = system($cmd_str);
+    } elsif ($pid == 0) {
+        eval { POSIX::setsid() } || eval { setpgrp(0, 0) };
+        open(STDIN, '<', '/dev/null');
+        open(STDOUT, '>', $tmp_out) or POSIX::_exit(1);
+        open(STDERR, '>', $tmp_err) or POSIX::_exit(1);
+        exec('/bin/sh', '-c', $cmd_body) or POSIX::_exit(127);
+    } else {
+        (my $timed_out, $ret) = _wait_forked_child($pid, $timeout + 2, $tmp_out, $tmp_err);
+        if ($timed_out) {
+            unlink $tmp_out if -f $tmp_out;
+            unlink $tmp_err if -f $tmp_err;
+            return "Error: fetch_url timed out after ${timeout}s.";
+        }
+    }
 
     if ($ret != 0) {
         my $stderr = _read_and_unlink($tmp_err);

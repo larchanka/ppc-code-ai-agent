@@ -148,11 +148,14 @@ sub confirm {
 
 sub confirm_tool {
     my ($prompt) = @_;
+    die_if_interrupted();
     return 1 if $AUTO_MODE;
     if (defined $CURRENT_SUBAGENT_TYPE && length $CURRENT_SUBAGENT_TYPE) {
         $prompt = "[Sub-agent: $CURRENT_SUBAGENT_TYPE] $prompt";
     }
-    return confirm($prompt);
+    my $ok = confirm($prompt);
+    die_if_interrupted();
+    return $ok;
 }
 
 sub get_subagent_tools {

@@ -206,6 +206,12 @@ sub mcp_handle_elicitation {
     return { action => 'decline' };
 }
 
+sub _mcp_cancel_task {
+    my ($server, $task_id) = @_;
+    eval { mcp_http_post($server, mcp_build_tasks_cancel_request($task_id, undef, $server)) };
+    return;
+}
+
 # Polls an async MCP task via tasks/get until terminal state or timeout.
 # Handles mid-flight input_required states via mcp_handle_elicitation() + tasks/update.
 sub _mcp_poll_task {
@@ -215,8 +221,12 @@ sub _mcp_poll_task {
     my $deadline = time() + $timeout;
 
     while (ref($task) eq 'HASH' && ($task->{status} || '') =~ /^(?:working|queued|input_required)$/) {
+        if (defined &check_interrupt && check_interrupt()) {
+            _mcp_cancel_task($server, $task_id);
+            die_if_interrupted();
+        }
         if (time() >= $deadline) {
-            eval { mcp_http_post($server, mcp_build_tasks_cancel_request($task_id, undef, $server)) };
+            _mcp_cancel_task($server, $task_id);
             return "Error: Task '$task_id' timed out after ${timeout}s";
         }
 
@@ -236,7 +246,18 @@ sub _mcp_poll_task {
             next;
         }
 
-        select(undef, undef, undef, _mcp_poll_interval_sec($task));
+        my $interval = _mcp_poll_interval_sec($task);
+        if (defined &interruptible_sleep) {
+            eval { interruptible_sleep($interval) };
+            if (my $err = $@) {
+                if (defined &is_interrupt_error && is_interrupt_error($err)) {
+                    _mcp_cancel_task($server, $task_id);
+                }
+                die $err;
+            }
+        } else {
+            select(undef, undef, undef, $interval);
+        }
         my ($poll_res, $poll_err) = mcp_http_post($server, mcp_build_tasks_get_request($task_id, undef, $server));
         if (!$poll_res || !$poll_res->{_success} || !exists $poll_res->{result}) {
             return "Error: " . _mcp_extract_error_msg($poll_res, $poll_err, "Task '$task_id' polling failed");
