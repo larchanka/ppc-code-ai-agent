@@ -63,6 +63,7 @@
 
     sub _display_width_chars {
         my ($text) = @_;
+        $text =~ s/\x1b\[[0-9;]*[A-Za-z]//g;
         return length($text) unless $text =~ /[^\x20-\x7e]/;
         my $w = 0;
         $w += _char_width($_) for split //, $text;
@@ -279,6 +280,7 @@
     sub _walk_position {
         my ($text, $cols) = @_;
         return (0, 0) if $cols <= 0;
+        $text =~ s/\x1b\[[0-9;]*[A-Za-z]//g;
         my $row = 0;
         my $used = 0;  # Cells used in current row (0..cols)
         for my $ch (split //, $text) {

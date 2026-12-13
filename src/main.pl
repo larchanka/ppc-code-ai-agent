@@ -218,7 +218,7 @@ unless (caller) {
     exit 1 unless $ok;
 
 while (1) {
-    my $input = read_line_interactive("\nUser> ${COLOR_RESET}", 1, $COLOR_USER);
+    my $input = read_line_interactive("\n${COLOR_MODEL}> ${COLOR_RESET}", 1, $COLOR_USER);
     last unless defined $input;
     $input = decode('UTF-8', $input, FB_DEFAULT);
     next if $input eq '';
@@ -386,7 +386,7 @@ while (1) {
         my $printed_code_ai_prompt = 0;
         for my $block (@content_blocks) {
             if ($block->{type} eq 'text') {
-                print "\n${COLOR_MODEL}Code AI>${COLOR_RESET} " unless $printed_code_ai_prompt;
+                print "\n" unless $printed_code_ai_prompt;
                 $printed_code_ai_prompt = 1;
                 my $rendered = render_markdown($block->{text});
                 slow_print("$rendered\n");
