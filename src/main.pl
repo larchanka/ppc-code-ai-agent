@@ -254,7 +254,7 @@ sub _execute_response_blocks {
     my $printed_code_ai_prompt = 0;
     for my $block (@$content_blocks_ref) {
         if ($block->{type} eq 'text') {
-            print "\n" unless $printed_code_ai_prompt;
+            print "\n" unless $printed_code_ai_prompt || (defined $prev_kind && $prev_kind eq 'subagent');
             $printed_code_ai_prompt = 1;
             my $rendered = render_markdown($block->{text});
             slow_print("$rendered\n");
@@ -264,7 +264,7 @@ sub _execute_response_blocks {
         elsif ($block->{type} eq 'tool_use') {
             $printed_code_ai_prompt = 0;
             print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
-            $prev_kind = 'tool';
+            $prev_kind = ($block->{name} eq 'invoke_subagent') ? 'subagent' : 'tool';
             record_session_tool_call($block->{name}, $session);
             my $result = run_tool($block->{name}, $block->{input});
             push @$tool_results_ref, {

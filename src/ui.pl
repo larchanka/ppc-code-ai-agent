@@ -155,9 +155,9 @@ sub format_tool_call {
     my ($name, $input) = @_;
     my $summary = format_tool_summary($name, $input);
     if (defined $COLOR_DIM && $COLOR_DIM ne '') {
-        return "$COLOR_DIM$summary$COLOR_RESET";
+        return " $COLOR_DIM$summary$COLOR_RESET";
     }
-    return $summary;
+    return " $summary";
 }
 
 # Blank-line separator before a tool call: only needed after model text.
@@ -267,7 +267,7 @@ sub format_subagent_finish {
     my $c_reset = defined $COLOR_RESET    ? $COLOR_RESET    : '';
     my $c_dim   = defined $COLOR_DIM      ? $COLOR_DIM      : '';
     $status = 'Completed' unless defined $status && length $status;
-    return "${c_sub}  └── [Sub-agent: $subagent_type]${c_reset} ${c_dim}$status in $turns turn(s)${c_reset}\n";
+    return "${c_sub}  └── [Sub-agent: $subagent_type]${c_reset} ${c_dim}$status in $turns turn(s)${c_reset}\n\n";
 }
 
 

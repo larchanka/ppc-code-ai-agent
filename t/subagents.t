@@ -113,6 +113,7 @@ like($summary_default_with_model, qr/invoke_subagent\s+\[build \(gpt-4o-mini\)\]
 
     my $tree_finish = format_subagent_finish('plan', 3, 'Completed');
     like($tree_finish, qr/└── \[Sub-agent: plan\]\s+Completed in 3 turn\(s\)/, "format_subagent_finish includes turn count");
+    like($tree_finish, qr/\n\n\z/, "format_subagent_finish leaves a blank line after sub-agent end");
 }
 
 # ==================================================================
