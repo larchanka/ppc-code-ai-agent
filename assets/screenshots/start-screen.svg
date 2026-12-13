@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" width="760" height="280" role="img" aria-labelledby="title desc">
+  <title id="title">PPCodeAgent Start Screen</title>
+  <desc id="desc">Dark-theme terminal screenshot showing PPCodeAgent v1.4.9 startup banner, provider and model status, MCP server summary, help hint, and animated typing prompt.</desc>
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="0" y="0" width="760" height="280" rx="12"/>
+    </clipPath>
+    <style>
+      .term-bg { fill: #0d1117; }
+      .title-bar { fill: #161b26; }
+      .term-border { fill: none; stroke: #232a38; stroke-width: 1; }
+      .title-divider { stroke: #232a38; stroke-width: 1; }
+      .title-text {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 12px;
+        fill: #8b949e;
+        font-variant-ligatures: none;
+      }
+      text.term {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 13.5px;
+        fill: #e6edf3;
+        font-variant-ligatures: none;
+      }
+      /* ANSI color classes matching src/header.pl */
+      .c-default { fill: #e6edf3; }
+      .c-code { fill: #60a5fa; }
+      .c-code-bold { fill: #60a5fa; font-weight: 700; }
+      .c-gray, .c-user { fill: #8b949e; }
+      .c-model { fill: #d2a8ff; }
+      .c-header { fill: #e879f9; font-weight: 700; }
+      .c-dim { fill: #fbbf24; }
+      .c-subagent { fill: #22d3ee; }
+      .c-bold { font-weight: 700; }
+      .c-rev-bg { fill: #e6edf3; }
+      .c-rev-text { fill: #0d1117; font-weight: 700; }
+
+      .l1 { animation: reveal-1 8s linear infinite; }
+      .l2 { animation: reveal-2 8s linear infinite; }
+      .l3 { animation: reveal-3 8s linear infinite; }
+      .l4 { animation: reveal-4 8s linear infinite; }
+      .l5 { animation: reveal-5 8s linear infinite; }
+      .l6 { animation: reveal-6 8s linear infinite; }
+
+      .typed-cmd {
+        animation: type-cmd 8s steps(19, end) infinite, fade-hold 8s linear infinite;
+      }
+      .cursor-move {
+        animation: move-cursor 8s steps(19, end) infinite;
+      }
+      .cursor-blink {
+        fill: #d2a8ff;
+        animation: blink-cursor 0.9s step-end infinite, cursor-vis 8s linear infinite;
+      }
+
+      @keyframes reveal-1 {
+        0%, 1% { opacity: 0; }
+        3%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-2 {
+        0%, 4% { opacity: 0; }
+        6%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-3 {
+        0%, 9% { opacity: 0; }
+        11%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-4 {
+        0%, 13% { opacity: 0; }
+        15%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-5 {
+        0%, 17% { opacity: 0; }
+        19%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-6 {
+        0%, 22% { opacity: 0; }
+        24%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes type-cmd {
+        0%, 30% { clip-path: inset(0 100% 0 0); }
+        54%, 100% { clip-path: inset(0 0% 0 0); }
+      }
+      @keyframes fade-hold {
+        0%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes move-cursor {
+        0%, 30% { transform: translateX(0ch); }
+        54%, 100% { transform: translateX(19ch); }
+      }
+      @keyframes blink-cursor {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes cursor-vis {
+        0%, 22% { visibility: hidden; }
+        23%, 93% { visibility: visible; }
+        97%, 100% { visibility: hidden; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#window-clip)">
+    <rect class="term-bg" x="0" y="0" width="760" height="280"/>
+    <rect class="title-bar" x="0" y="0" width="760" height="36"/>
+    <line class="title-divider" x1="0" y1="36" x2="760" y2="36"/>
+
+    <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
+    <circle cx="42" cy="18" r="6" fill="#febc2e"/>
+    <circle cx="62" cy="18" r="6" fill="#28c840"/>
+    <text class="title-text" x="380" y="22" text-anchor="middle">code-agent — ibook-g4:~/Projects/ppc-claude-agent</text>
+
+    <text class="term l1" x="24" y="72" xml:space="preserve"><tspan class="c-code-bold">█·█·█</tspan>  <tspan class="c-code-bold">PPCodeAgent</tspan> <tspan class="c-gray">v1.4.9</tspan></text>
+    <text class="term l2" x="24" y="94" xml:space="preserve"><tspan class="c-code"> ▀ ▀ </tspan>  <tspan class="c-gray">AI everywhere</tspan></text>
+
+    <text class="term l3" x="24" y="134" xml:space="preserve"> [anthropic / claude-sonnet-4-6]  mode: manual</text>
+    <text class="term l4" x="24" y="156" xml:space="preserve"> MCP: 2/2 servers connected (14 tools, 3 skills)</text>
+    <text class="term l5" x="24" y="178" xml:space="preserve"> Type /help for commands, /models to switch model.</text>
+
+    <text class="term l6" x="24" y="224" xml:space="preserve"><tspan class="c-model">&gt; </tspan></text>
+    <text class="term c-user typed-cmd" x="40" y="224" xml:space="preserve">explain src/main.pl</text>
+    <g class="cursor-move">
+      <rect class="cursor-blink" x="40" y="211" width="8" height="16" rx="1"/>
+    </g>
+  </g>
+
+  <rect class="term-border" x="0.5" y="0.5" width="759" height="279" rx="11.5"/>
+</svg>

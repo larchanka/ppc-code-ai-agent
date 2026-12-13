@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 374" width="760" height="374" role="img" aria-labelledby="title desc">
+  <title id="title">PPCodeAgent System Info (/sysinfo)</title>
+  <desc id="desc">Dark-theme terminal screenshot showing the /sysinfo command and 80-column ASCII table output for a PowerPC Mac OS X 10.4.11 Tiger host with staggered row-reveal animation.</desc>
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="0" y="0" width="760" height="374" rx="12"/>
+    </clipPath>
+    <style>
+      .term-bg { fill: #0d1117; }
+      .title-bar { fill: #161b26; }
+      .term-border { fill: none; stroke: #232a38; stroke-width: 1; }
+      .title-divider { stroke: #232a38; stroke-width: 1; }
+      .title-text {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 12px;
+        fill: #8b949e;
+        font-variant-ligatures: none;
+      }
+      text.term {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 13.5px;
+        fill: #e6edf3;
+        font-variant-ligatures: none;
+      }
+      /* ANSI color classes matching src/header.pl */
+      .c-gray, .c-user { fill: #8b949e; }
+      .c-model { fill: #d2a8ff; }
+
+      .cmd-line { animation: reveal-cmd 9s linear infinite; }
+      .t-hdr { animation: reveal-hdr 9s linear infinite; }
+      .r1 { animation: reveal-r1 9s linear infinite; }
+      .r2 { animation: reveal-r2 9s linear infinite; }
+      .r3 { animation: reveal-r3 9s linear infinite; }
+      .r4 { animation: reveal-r4 9s linear infinite; }
+      .r5 { animation: reveal-r5 9s linear infinite; }
+      .r6 { animation: reveal-r6 9s linear infinite; }
+      .r7 { animation: reveal-r7 9s linear infinite; }
+      .prompt-end { animation: reveal-end 9s linear infinite; }
+      .cursor-blink {
+        fill: #d2a8ff;
+        animation: blink-cursor 0.9s step-end infinite, cursor-vis 9s linear infinite;
+      }
+
+      @keyframes reveal-cmd {
+        0%, 1% { opacity: 0; }
+        4%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-hdr {
+        0%, 7% { opacity: 0; }
+        10%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r1 {
+        0%, 12% { opacity: 0; }
+        15%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r2 {
+        0%, 17% { opacity: 0; }
+        20%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r3 {
+        0%, 22% { opacity: 0; }
+        25%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r4 {
+        0%, 27% { opacity: 0; }
+        30%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r5 {
+        0%, 32% { opacity: 0; }
+        35%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r6 {
+        0%, 37% { opacity: 0; }
+        40%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-r7 {
+        0%, 42% { opacity: 0; }
+        45%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-end {
+        0%, 48% { opacity: 0; }
+        51%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes blink-cursor {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes cursor-vis {
+        0%, 49% { visibility: hidden; }
+        51%, 93% { visibility: visible; }
+        97%, 100% { visibility: hidden; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#window-clip)">
+    <rect class="term-bg" x="0" y="0" width="760" height="374"/>
+    <rect class="title-bar" x="0" y="0" width="760" height="36"/>
+    <line class="title-divider" x1="0" y1="36" x2="760" y2="36"/>
+
+    <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
+    <circle cx="42" cy="18" r="6" fill="#febc2e"/>
+    <circle cx="62" cy="18" r="6" fill="#28c840"/>
+    <text class="title-text" x="380" y="22" text-anchor="middle">code-agent — ibook-g4:~/Projects/ppc-claude-agent</text>
+
+    <text class="term cmd-line" x="24" y="66" xml:space="preserve"><tspan class="c-model">&gt; </tspan><tspan class="c-user">/sysinfo</tspan></text>
+
+    <text class="term t-hdr" x="24" y="92" xml:space="preserve">+------------------------------------------------------------------------------+</text>
+    <text class="term t-hdr" x="24" y="114" xml:space="preserve">| Item   | Value                                                               |</text>
+    <text class="term t-hdr" x="24" y="136" xml:space="preserve">+--------+---------------------------------------------------------------------+</text>
+    <text class="term r1" x="24" y="158" xml:space="preserve">| OS     | Mac OS X 10.4.11 Tiger (Build 8S165) - Darwin 8.11.0                |</text>
+    <text class="term r2" x="24" y="180" xml:space="preserve">| Host   | localhost, Power Macintosh                                          |</text>
+    <text class="term r3" x="24" y="202" xml:space="preserve">| CPU    | ppc7450 (PowerPC G4), 1 core                                        |</text>
+    <text class="term r4" x="24" y="224" xml:space="preserve">| RAM    | 512 MB (536870912 bytes)                                            |</text>
+    <text class="term r5" x="24" y="246" xml:space="preserve">| Bash   | 2.05b.0(1)-release (powerpc-apple-darwin8.0)                        |</text>
+    <text class="term r6" x="24" y="268" xml:space="preserve">| Perl   | v5.8.6 (darwin-thread-multi-2level)                                 |</text>
+    <text class="term r7" x="24" y="290" xml:space="preserve">| Python | 2.3.5                                                               |</text>
+    <text class="term r7" x="24" y="312" xml:space="preserve">+------------------------------------------------------------------------------+</text>
+
+    <text class="term prompt-end" x="24" y="344" xml:space="preserve"><tspan class="c-model">&gt; </tspan></text>
+    <rect class="cursor-blink" x="40" y="331" width="8" height="16" rx="1"/>
+  </g>
+
+  <rect class="term-border" x="0.5" y="0.5" width="759" height="373" rx="11.5"/>
+</svg>

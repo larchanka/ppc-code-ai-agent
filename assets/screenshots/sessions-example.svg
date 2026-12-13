@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 422" width="760" height="422" role="img" aria-labelledby="title desc">
+  <title id="title">PPCodeAgent Interactive Sessions Switcher</title>
+  <desc id="desc">Dark-theme terminal screenshot showing the interactive /sessions switcher with current session marker, animated reverse-video cursor highlight, and transition to the resumed session summary.</desc>
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="0" y="0" width="760" height="422" rx="12"/>
+    </clipPath>
+    <style>
+      .term-bg { fill: #0d1117; }
+      .title-bar { fill: #161b26; }
+      .term-border { fill: none; stroke: #232a38; stroke-width: 1; }
+      .title-divider { stroke: #232a38; stroke-width: 1; }
+      .title-text {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 12px;
+        fill: #8b949e;
+        font-variant-ligatures: none;
+      }
+      text.term {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 13.5px;
+        fill: #e6edf3;
+        font-variant-ligatures: none;
+      }
+      /* ANSI color classes matching src/header.pl */
+      .c-default { fill: #e6edf3; }
+      .c-gray, .c-user { fill: #8b949e; }
+      .c-header { fill: #e879f9; font-weight: 700; }
+      .c-dim { fill: #fbbf24; }
+      .c-bold { font-weight: 700; }
+      .c-rev-bg { fill: #e6edf3; }
+      .c-rev-text { fill: #0d1117; font-weight: 700; }
+
+      .cmd-line { animation: reveal-cmd 11s linear infinite; }
+      .menu-body { animation: reveal-menu 11s linear infinite; }
+      .hl-1 { animation: step-hl-1 11s step-end infinite; }
+      .hl-2 { animation: step-hl-2 11s step-end infinite; }
+      .hl-3 { animation: step-hl-3 11s step-end infinite; }
+      .resume-summary { animation: reveal-summary 11s linear infinite; }
+      .prompt-end { animation: reveal-end 11s linear infinite; }
+      .cursor-blink {
+        fill: #e879f9;
+        animation: blink-cursor 0.9s step-end infinite, cursor-vis 11s linear infinite;
+      }
+
+      @keyframes reveal-cmd {
+        0%, 2% { opacity: 0; }
+        5%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-menu {
+        0%, 7% { opacity: 0; }
+        10%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes step-hl-1 {
+        0%, 100% { opacity: 0; }
+        10% { opacity: 1; }
+        22% { opacity: 0; }
+      }
+      @keyframes step-hl-2 {
+        0%, 100% { opacity: 0; }
+        22% { opacity: 1; }
+        34% { opacity: 0; }
+        46% { opacity: 1; }
+        94% { opacity: 0; }
+      }
+      @keyframes step-hl-3 {
+        0%, 100% { opacity: 0; }
+        34% { opacity: 1; }
+        46% { opacity: 0; }
+      }
+      @keyframes reveal-summary {
+        0%, 54% { opacity: 0; }
+        58%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-end {
+        0%, 62% { opacity: 0; }
+        65%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes blink-cursor {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes cursor-vis {
+        0%, 63% { visibility: hidden; }
+        65%, 93% { visibility: visible; }
+        97%, 100% { visibility: hidden; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#window-clip)">
+    <rect class="term-bg" x="0" y="0" width="760" height="422"/>
+    <rect class="title-bar" x="0" y="0" width="760" height="36"/>
+    <line class="title-divider" x1="0" y1="36" x2="760" y2="36"/>
+
+    <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
+    <circle cx="42" cy="18" r="6" fill="#febc2e"/>
+    <circle cx="62" cy="18" r="6" fill="#28c840"/>
+    <text class="title-text" x="380" y="22" text-anchor="middle">code-agent — ibook-g4:~/Projects/ppc-claude-agent</text>
+
+    <text class="term cmd-line" x="24" y="66" xml:space="preserve"><tspan class="c-user c-bold">User&gt;</tspan> <tspan class="c-default">/sessions</tspan></text>
+
+    <g class="menu-body">
+      <text class="term" x="24" y="94" xml:space="preserve">Recent sessions (ppc-claude-...) [1-4] (Up/Down, Enter: select, Esc: cancel):</text>
+
+      <text class="term" x="24" y="116" xml:space="preserve">   1) * Add /sessions switcher    [f4e2a9c1] 2026-12-13 21:10 (6 msgs)</text>
+      <text class="term" x="24" y="138" xml:space="preserve">   2)   Fix PowerPC UTF-8 chunks  [a1b2c3d4] 2026-12-12 18:45 (14 msgs)</text>
+      <text class="term" x="24" y="160" xml:space="preserve">   3)   Optimize Perl 5.8 parser  [9c7d5e31] 2026-12-11 14:22 (22 msgs)</text>
+      <text class="term" x="24" y="182" xml:space="preserve">   4)   MCP 2.0 resource support  [3b8f1d04] 2026-12-10 09:15 (9 msgs)</text>
+    </g>
+
+    <g class="hl-1">
+      <rect class="c-rev-bg" x="24" y="102" width="712" height="19" rx="2"/>
+      <text class="term c-rev-text" x="24" y="116" xml:space="preserve">&gt;  1) * Add /sessions switcher    [f4e2a9c1] 2026-12-13 21:10 (6 msgs)</text>
+    </g>
+
+    <g class="hl-2">
+      <rect class="c-rev-bg" x="24" y="124" width="712" height="19" rx="2"/>
+      <text class="term c-rev-text" x="24" y="138" xml:space="preserve">&gt;  2)   Fix PowerPC UTF-8 chunks  [a1b2c3d4] 2026-12-12 18:45 (14 msgs)</text>
+    </g>
+
+    <g class="hl-3">
+      <rect class="c-rev-bg" x="24" y="146" width="712" height="19" rx="2"/>
+      <text class="term c-rev-text" x="24" y="160" xml:space="preserve">&gt;  3)   Optimize Perl 5.8 parser  [9c7d5e31] 2026-12-11 14:22 (22 msgs)</text>
+    </g>
+
+    <g class="resume-summary">
+      <text class="term" x="24" y="214" xml:space="preserve"><tspan class="c-header">=== Resumed Session: a1b2c3d4 ===</tspan></text>
+      <text class="term" x="24" y="236" xml:space="preserve">  <tspan class="c-bold">Title:</tspan>    Fix PowerPC UTF-8 chunks</text>
+      <text class="term" x="24" y="256" xml:space="preserve">  <tspan class="c-bold">Updated:</tspan>  2026-12-12 18:45:12</text>
+      <text class="term" x="24" y="276" xml:space="preserve">  <tspan class="c-bold">Messages:</tspan> 14</text>
+      <text class="term" x="24" y="296" xml:space="preserve">  <tspan class="c-dim">(Active model/provider stays as current)</tspan></text>
+
+      <text class="term" x="24" y="322" xml:space="preserve"><tspan class="c-bold">Recent context:</tspan></text>
+      <text class="term" x="24" y="344" xml:space="preserve">  <tspan class="c-bold">User:</tspan> Check read_stdin_utf8 on 4-byte emoji boundaries</text>
+      <text class="term" x="24" y="364" xml:space="preserve">  <tspan class="c-dim">Assistant:</tspan> Verified byte-level buffering in src/utf8.pl passes all tests.</text>
+    </g>
+
+    <text class="term prompt-end" x="24" y="394" xml:space="preserve"><tspan class="c-user c-bold">User&gt;</tspan> </text>
+    <rect class="cursor-blink" x="72" y="381" width="8" height="16" rx="1"/>
+  </g>
+
+  <rect class="term-border" x="0.5" y="0.5" width="759" height="421" rx="11.5"/>
+</svg>

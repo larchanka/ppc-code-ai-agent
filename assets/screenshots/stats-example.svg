@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 654" width="760" height="654" role="img" aria-labelledby="title desc">
+  <title id="title">PPCodeAgent Session Statistics</title>
+  <desc id="desc">Dark-theme terminal screenshot showing /stats output with session metadata, activity counts, token usage, tool invocations, and context compaction metrics with staggered section reveal.</desc>
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="0" y="0" width="760" height="654" rx="12"/>
+    </clipPath>
+    <style>
+      .term-bg { fill: #0d1117; }
+      .title-bar { fill: #161b26; }
+      .term-border { fill: none; stroke: #232a38; stroke-width: 1; }
+      .title-divider { stroke: #232a38; stroke-width: 1; }
+      .title-text {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 12px;
+        fill: #8b949e;
+        font-variant-ligatures: none;
+      }
+      text.term {
+        font-family: 'SF Mono', Menlo, Monaco, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+        font-size: 13.5px;
+        fill: #e6edf3;
+        font-variant-ligatures: none;
+      }
+      /* ANSI color classes matching src/header.pl */
+      .c-default { fill: #e6edf3; }
+      .c-gray, .c-user { fill: #8b949e; }
+      .c-header { fill: #e879f9; font-weight: 700; }
+      .c-bold { font-weight: 700; }
+
+      .cmd-line { animation: reveal-cmd 10s linear infinite; }
+      .sec-1 { animation: reveal-1 10s linear infinite; }
+      .sec-2 { animation: reveal-2 10s linear infinite; }
+      .sec-3 { animation: reveal-3 10s linear infinite; }
+      .sec-4 { animation: reveal-4 10s linear infinite; }
+      .sec-5 { animation: reveal-5 10s linear infinite; }
+      .prompt-end { animation: reveal-end 10s linear infinite; }
+      .cursor-blink {
+        fill: #e879f9;
+        animation: blink-cursor 0.9s step-end infinite, cursor-vis 10s linear infinite;
+      }
+
+      @keyframes reveal-cmd {
+        0%, 2% { opacity: 0; }
+        5%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-1 {
+        0%, 8% { opacity: 0; }
+        11%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-2 {
+        0%, 18% { opacity: 0; }
+        21%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-3 {
+        0%, 28% { opacity: 0; }
+        31%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-4 {
+        0%, 38% { opacity: 0; }
+        41%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-5 {
+        0%, 48% { opacity: 0; }
+        51%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes reveal-end {
+        0%, 56% { opacity: 0; }
+        59%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes blink-cursor {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes cursor-vis {
+        0%, 57% { visibility: hidden; }
+        59%, 93% { visibility: visible; }
+        97%, 100% { visibility: hidden; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#window-clip)">
+    <rect class="term-bg" x="0" y="0" width="760" height="654"/>
+    <rect class="title-bar" x="0" y="0" width="760" height="36"/>
+    <line class="title-divider" x1="0" y1="36" x2="760" y2="36"/>
+
+    <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
+    <circle cx="42" cy="18" r="6" fill="#febc2e"/>
+    <circle cx="62" cy="18" r="6" fill="#28c840"/>
+    <text class="title-text" x="380" y="22" text-anchor="middle">code-agent — ibook-g4:~/Projects/ppc-claude-agent</text>
+
+    <text class="term cmd-line" x="24" y="64" xml:space="preserve"><tspan class="c-user c-bold">User&gt;</tspan> <tspan class="c-default">/stats</tspan></text>
+
+    <g class="sec-1">
+      <text class="term" x="24" y="94" xml:space="preserve"><tspan class="c-header">=== Session Statistics ===</tspan></text>
+      <text class="term" x="24" y="114" xml:space="preserve">  Session ID: a1b2c3d4</text>
+      <text class="term" x="24" y="132" xml:space="preserve">  Title:      Fix PowerPC UTF-8 chunks</text>
+      <text class="term" x="24" y="150" xml:space="preserve">  Provider:   anthropic</text>
+      <text class="term" x="24" y="168" xml:space="preserve">  Model:      claude-sonnet-4-5</text>
+      <text class="term" x="24" y="186" xml:space="preserve">  Started:    2026-12-13 20:14:08</text>
+      <text class="term" x="24" y="204" xml:space="preserve">  Duration:   18m 42s</text>
+    </g>
+
+    <g class="sec-2">
+      <text class="term" x="24" y="230" xml:space="preserve"><tspan class="c-bold">Activity:</tspan></text>
+      <text class="term" x="24" y="248" xml:space="preserve">  User turns:      6</text>
+      <text class="term" x="24" y="266" xml:space="preserve">  Assistant turns: 11</text>
+      <text class="term" x="24" y="284" xml:space="preserve">  Total messages:  24</text>
+      <text class="term" x="24" y="302" xml:space="preserve">  API calls:       14</text>
+      <text class="term" x="24" y="320" xml:space="preserve">  Context size:    48,920 chars</text>
+    </g>
+
+    <g class="sec-3">
+      <text class="term" x="24" y="346" xml:space="preserve"><tspan class="c-bold">Token Usage:</tspan></text>
+      <text class="term" x="24" y="364" xml:space="preserve">  Input tokens:    128,450</text>
+      <text class="term" x="24" y="382" xml:space="preserve">  Output tokens:   19,310</text>
+      <text class="term" x="24" y="400" xml:space="preserve">  Total tokens:    147,760</text>
+      <text class="term" x="24" y="418" xml:space="preserve">  Cache read:      96,000</text>
+    </g>
+
+    <g class="sec-4">
+      <text class="term" x="24" y="444" xml:space="preserve"><tspan class="c-bold">Tool Invocations:</tspan></text>
+      <text class="term" x="24" y="462" xml:space="preserve">  Total tool calls: 12</text>
+      <text class="term" x="24" y="480" xml:space="preserve">  Sub-agents:       2</text>
+      <text class="term" x="24" y="498" xml:space="preserve">    edit_file: 3</text>
+      <text class="term" x="24" y="516" xml:space="preserve">    read_file: 5</text>
+      <text class="term" x="24" y="534" xml:space="preserve">    run_shell: 4</text>
+    </g>
+
+    <g class="sec-5">
+      <text class="term" x="24" y="560" xml:space="preserve"><tspan class="c-bold">Context Compaction:</tspan></text>
+      <text class="term" x="24" y="578" xml:space="preserve">  Compactions:     1</text>
+      <text class="term" x="24" y="596" xml:space="preserve">  Bytes saved:     31,480 bytes</text>
+    </g>
+
+    <text class="term prompt-end" x="24" y="626" xml:space="preserve"><tspan class="c-user c-bold">User&gt;</tspan> </text>
+    <rect class="cursor-blink" x="72" y="613" width="8" height="16" rx="1"/>
+  </g>
+
+  <rect class="term-border" x="0.5" y="0.5" width="759" height="653" rx="11.5"/>
+</svg>
