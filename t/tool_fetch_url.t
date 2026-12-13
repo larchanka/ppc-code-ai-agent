@@ -287,4 +287,58 @@ subtest 'Binary response detection' => sub {
          "Detects binary content with null bytes and returns clean notice");
 };
 
+# ==================================================================
+# 10. Double-Esc Interrupt Kills Child Curl and Throws __INTERRUPTED__
+# ==================================================================
+subtest 'Double-Esc interrupt aborts fetch_url' => sub {
+    local $AUTO_MODE = 1;
+    my $slow_curl = File::Spec->catfile($tmp_dir, 'slow_curl.pl');
+    my $pid_file  = File::Spec->catfile($tmp_dir, 'curl_interrupt.pid');
+    open my $sfh, '>', $slow_curl or die "Cannot write $slow_curl: $!";
+    print $sfh <<"EOF";
+#!$^X
+open my \$f, '>', '$pid_file';
+print \$f \$\$;
+close \$f;
+select(undef, undef, undef, 10);
+print "late";
+EOF
+    close $sfh;
+    chmod 0755, $slow_curl;
+
+    local $ENV{CODE_CURL}   = $slow_curl;
+    local $ENV{CLAUDE_CURL} = $slow_curl;
+
+    pipe(my $r_pipe, my $w_pipe) or die "pipe failed: $!";
+    my $writer_pid = fork();
+    die "fork failed: $!" unless defined $writer_pid;
+    if ($writer_pid == 0) {
+        close $r_pipe;
+        select(undef, undef, undef, 0.15);
+        syswrite($w_pipe, "\x1b\x1b");
+        close $w_pipe;
+        POSIX::_exit(0);
+    }
+    close $w_pipe;
+
+    begin_interrupt_watch($r_pipe);
+    my $t0 = time();
+    eval { run_tool('fetch_url', { url => 'https://example.com/slow', timeout => 10 }) };
+    my $err = $@;
+    my $elapsed = time() - $t0;
+    end_interrupt_watch();
+    close $r_pipe;
+    waitpid($writer_pid, 0);
+
+    ok(is_interrupt_error($err), "fetch_url throws __INTERRUPTED__ on double-Esc");
+    ok($elapsed < 5, "fetch_url aborted promptly on double-Esc (took ${elapsed}s)");
+    if (-f $pid_file) {
+        open my $pfh, '<', $pid_file;
+        my $cpid = <$pfh>;
+        close $pfh;
+        chomp $cpid if defined $cpid;
+        ok(!kill(0, $cpid), "Curl child process $cpid was terminated on interrupt") if $cpid;
+    }
+};
+
 done_testing();

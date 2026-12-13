@@ -309,4 +309,22 @@ subtest '_should_probe_terminal_size truth table' => sub {
     is(_should_probe_terminal_size(0, 1), 1, 'invalid stty + legacy Darwin => probe (1)');
 };
 
+subtest 'read_line_interactive double-Esc during active interrupt watch' => sub {
+    begin_interrupt_watch();
+    my ($line_active) = run_interactive_prompt(
+        stty_size => '30 100',
+        input     => "y\x1b\x1b",
+    );
+    is($line_active, undef, 'double-Esc returns undef when interrupt watch is active');
+    is(is_interrupted(), 1, 'double-Esc sets interrupted flag when interrupt watch is active');
+    end_interrupt_watch();
+
+    my ($line_inactive) = run_interactive_prompt(
+        stty_size => '30 100',
+        input     => "\x1b\x1by\n",
+    );
+    is($line_inactive, 'y', 'double-Esc does not abort when interrupt watch is inactive');
+    is(is_interrupted(), 0, 'double-Esc does not set interrupted flag when interrupt watch is inactive');
+};
+
 done_testing();

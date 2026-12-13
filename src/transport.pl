@@ -103,6 +103,11 @@ sub _wait_curl_timer {
     local $| = 1;
     my $last_sec = -1;
     while (1) {
+        if (defined &check_interrupt && check_interrupt()) {
+            kill('TERM', $pid);
+            waitpid($pid, 0);
+            die_if_interrupted();
+        }
         my $kid = waitpid($pid, WNOHANG);
         last if $kid == $pid || $kid == -1;
         my $elapsed = int(time() - $start_time);
@@ -111,7 +116,7 @@ sub _wait_curl_timer {
             print "\r\033[K" . format_thinking_status($elapsed);
             $last_sec = $elapsed;
         }
-        select(undef, undef, undef, 0.2);
+        select(undef, undef, undef, 0.05);
     }
 }
 
@@ -171,6 +176,7 @@ sub _decode_api_response {
 sub _is_retryable_error {
     my ($err) = @_;
     return 1 unless defined $err && length $err;
+    return 0 if defined &is_interrupt_error && is_interrupt_error($err);
     # Non-retryable HTTP client errors (400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found)
     if ($err =~ /API error \(HTTP (?:400|401|403|404)\)/i) {
         return 0;
@@ -247,7 +253,13 @@ sub call_api {
             if ($show_retry) {
                 print "\r\033[K" . format_retry_status($attempt + 1, $max_retries, $delay);
             }
-            select(undef, undef, undef, $delay) if $delay > 0;
+            if ($delay > 0) {
+                if (defined &interruptible_sleep) {
+                    interruptible_sleep($delay);
+                } else {
+                    select(undef, undef, undef, $delay);
+                }
+            }
         }
     }
     die $last_err;

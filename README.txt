@@ -67,6 +67,15 @@ Chat naturally or enter slash commands at the prompt:
 - /help    : Show available commands
 - exit     : Exit the agent (or press Ctrl-D)
 
+Keyboard shortcuts:
+- Esc x 2 (within 0.5s) : Interrupt an in-progress request cleanly and return
+                          to the User> prompt (stops API calls, shell/fetch_url
+                          processes, MCP tasks, slow_print, and sub-agents)
+- Left / Right Arrow    : Move cursor in the input line (UTF-8 aware)
+- Up / Down Arrow       : Cycle session history (or navigate /models, /sessions)
+- Esc / Ctrl-C          : Cancel interactive menus (/models, /sessions) or setup
+- Ctrl-D (empty line)   : Save session and exit
+
 Resume a previous session directly from the command line:
     code --session <id>
     perl code-agent.pl --session <id>

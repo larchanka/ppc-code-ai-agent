@@ -273,4 +273,43 @@ if (main->can('_execute_shell_fallback')) {
     like($fallback_out, qr/\[Output truncated: exceeded 150 bytes limit\./, "Fallback execution includes truncation notice");
 }
 
+# ==================================================================
+# 13. Double-Esc Interrupt Kills Child Tree and Throws __INTERRUPTED__
+# ==================================================================
+
+{
+    pipe(my $r_pipe, my $w_pipe) or die "pipe failed: $!";
+    my $pid_file = "$temp_dir/shell_interrupt.pid";
+    my $writer_pid = fork();
+    die "fork failed: $!" unless defined $writer_pid;
+    if ($writer_pid == 0) {
+        close $r_pipe;
+        select(undef, undef, undef, 0.15);
+        syswrite($w_pipe, "\x1b\x1b");
+        close $w_pipe;
+        POSIX::_exit(0);
+    }
+    close $w_pipe;
+
+    begin_interrupt_watch($r_pipe);
+    my $t0 = time();
+    my $cmd = "$^X -e 'open my \$f, q{>}, q{$pid_file}; print \$f \$\$; close \$f; select(undef,undef,undef,10);'";
+    eval { run_tool('run_shell', { command => $cmd, timeout => 10 }) };
+    my $err = $@;
+    my $elapsed = time() - $t0;
+    end_interrupt_watch();
+    close $r_pipe;
+    waitpid($writer_pid, 0);
+
+    ok(is_interrupt_error($err), "run_shell throws __INTERRUPTED__ on double-Esc");
+    ok($elapsed < 5, "run_shell aborted promptly on double-Esc (took ${elapsed}s)");
+    if (-f $pid_file) {
+        open my $pfh, '<', $pid_file;
+        my $cpid = <$pfh>;
+        close $pfh;
+        chomp $cpid if defined $cpid;
+        ok(!kill(0, $cpid), "Shell child process $cpid was terminated on interrupt") if $cpid;
+    }
+}
+
 done_testing();

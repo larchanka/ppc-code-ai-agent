@@ -112,6 +112,15 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `get_agents_context([$home_dir, $cwd])`: Discovers global (`~/.agents/AGENTS.md`) and local (`./AGENTS.md`) instructions, deduplicating identical files via device/inode check, and formats them into labeled markdown sections.
 - `get_effective_system_prompt([$base_prompt, $home_dir, $cwd])`: Composes base system prompt with discovered `AGENTS.md` instructions, returning base prompt unchanged if no instructions exist.
 
+#### Request & Terminal Interruption (`src/interrupt.pl`)
+- `begin_interrupt_watch([$fh])`: Enables `stty -icanon -echo` raw watching on TTY `STDIN` (or explicit test filehandle) and resets interrupt state.
+- `end_interrupt_watch()`: Restores saved `stty` mode and clears active watch state (also guarded by `END`).
+- `is_interrupt_watch_active()`: Returns whether the double-`Esc` watch is currently active.
+- `is_interrupted()` / `trigger_interrupt()`: Queries or manually flags the current request as interrupted.
+- `check_interrupt()`: Polls the watch filehandle non-blockingly via `select()`, filters CSI/SS3 escape sequences, and triggers interrupt when two standalone `\x1b` bytes arrive within `0.5s`.
+- `die_if_interrupted()` / `is_interrupt_error($err)`: Throws and identifies the `__INTERRUPTED__\n` control-flow sentinel.
+- `interruptible_sleep($seconds)`: Sleeps in `<= 0.05s` slices while polling `check_interrupt()`, throwing `__INTERRUPTED__\n` immediately on double-`Esc`.
+
 #### Request & Response Construction
 - `build_headers()`: Returns array of HTTP headers tailored to current provider (e.g. `x-api-key`, `anthropic-version`, `x-goog-api-key`, `Authorization`).
 - `build_request($messages_ref, $tools_ref, $system_prompt)`: Dispatches to provider-specific request builder.

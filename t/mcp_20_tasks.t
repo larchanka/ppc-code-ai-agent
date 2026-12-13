@@ -384,6 +384,55 @@ our ($MCP_TIMEOUT, $MCP_TASK_TIMEOUT, $MCP_PROTOCOL_VERSION, $MCP_LEGACY_PROTOCO
         unlink $cnt_file if -e $cnt_file;
     }
 
+    # 6. Double-Esc interrupt cancels task via tasks/cancel and throws __INTERRUPTED__
+    {
+        local $main::MCP_TASK_TIMEOUT = 10;
+        my @sent_reqs;
+        my $orig_post = \&main::mcp_http_post;
+        no warnings 'once', 'redefine';
+        local *main::mcp_http_post = sub {
+            my ($srv, $req) = @_;
+            push @sent_reqs, $req;
+            return $orig_post->($srv, $req);
+        };
+        use warnings 'once', 'redefine';
+
+        local $ENV{MOCK_CURL_RESP_SEQUENCE} = join("\n",
+            '{"jsonrpc":"2.0","result":{"taskId":"t-006","status":"working","pollInterval":5000},"id":13}',
+            '{"jsonrpc":"2.0","result":{"taskId":"t-006","status":"cancelled"},"id":14}'
+        );
+
+        pipe(my $r_pipe, my $w_pipe) or die "pipe failed: $!";
+        my $writer_pid = fork();
+        die "fork failed: $!" unless defined $writer_pid;
+        if ($writer_pid == 0) {
+            close $r_pipe;
+            select(undef, undef, undef, 0.15);
+            syswrite($w_pipe, "\x1b\x1b");
+            close $w_pipe;
+            POSIX::_exit(0);
+        }
+        close $w_pipe;
+
+        begin_interrupt_watch($r_pipe);
+        my $t0 = time();
+        eval { mcp_execute_tool('mcp__task_srv__long_job', {}) };
+        my $err = $@;
+        my $elapsed = time() - $t0;
+        end_interrupt_watch();
+        close $r_pipe;
+        waitpid($writer_pid, 0);
+
+        ok(is_interrupt_error($err), "MCP task polling throws __INTERRUPTED__ on double-Esc");
+        ok($elapsed < 4, "MCP task polling aborted promptly on double-Esc (took ${elapsed}s)");
+
+        my ($cancel_req) = grep { ($_->{method} || '') eq 'tasks/cancel' } @sent_reqs;
+        ok(defined $cancel_req, "Interrupt sends tasks/cancel request");
+        is($cancel_req->{params}{taskId}, 't-006', "tasks/cancel includes taskId t-006") if defined $cancel_req;
+
+        unlink $cnt_file if -e $cnt_file;
+    }
+
     delete $main::MCP_TOOLS{'mcp__task_srv__long_job'};
     delete $main::MCP_SERVERS{task_srv};
 }

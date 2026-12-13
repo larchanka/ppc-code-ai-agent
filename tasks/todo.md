@@ -1,250 +1,159 @@
-# Todo Checklist: Enforce 500-Line Maximum File Size Rule
+# Tasks: Interrupt with Double `Esc` (Issue #48)
 
-## Phase 1: Rule Definition & Enforcement Tooling
+## Task 1: Create `src/interrupt.pl` and register in `build.pl`
 
-### Task 1: Document 500-line rule in `AGENTS.md` and create `scripts/check_line_limit.pl`
-**Description:** Add the 500-line maximum file size rule to `AGENTS.md` (Section 4) and update the stale 1000-line note in the Lifecycle Hooks section. Create a pure Perl 5.8.6 script `scripts/check_line_limit.pl` that accepts `--max-lines N` (default `500`) and file paths, counts lines in each file, reports any violations (`<file>: <N> lines (max <limit>)`), and exits non-zero if any file exceeds the limit.
+**Description:** Implement the core double-`Esc` interrupt module in `src/interrupt.pl` (state machine with `0.5s` window, CSI/escape-sequence filtering, `stty -icanon -echo` save/restore with `END` guard, non-blocking `select()` polling, `interruptible_sleep()`, and `__INTERRUPTED__` helpers) and register it in `build.pl` and `t/build.t`.
+
 **Acceptance criteria:**
-- [x] `AGENTS.md` Section 4 documents the 500-line limit for Perl source, test, script, and example files (excluding generated `code-agent.pl`), and removes the stale 1000-line note.
-- [x] `scripts/check_line_limit.pl` uses only Perl 5.8.6 core modules and passes `perl -c` and `scripts/check_minimum_version.pl --perl 5.008006`.
-- [x] `scripts/check_line_limit.pl` exits 0 when all given files are `<= max-lines` and exits non-zero with file + line count diagnostics when any file exceeds `max-lines`.
+- [x] `src/interrupt.pl` implements `begin_interrupt_watch`, `end_interrupt_watch`, `is_interrupt_watch_active`, `is_interrupted`, `trigger_interrupt`, `check_interrupt`, `die_if_interrupted`, `is_interrupt_error`, and `interruptible_sleep` in strict Perl 5.8.6.
+- [x] `build.pl` includes `src/interrupt.pl` in `@MODULES`, and `t/build.t` is updated for 36 modules.
+- [x] Terminal `stty` state is only modified when `-t STDIN` is true and is always restored on `end_interrupt_watch` or process exit.
+
 **Verification:**
-- [x] `perl -c scripts/check_line_limit.pl`
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 scripts/check_line_limit.pl`
+- [x] Build succeeds: `perl build.pl && perl build.pl --check`
+- [x] Tests pass: `prove -I. t/build.t t/file_line_limit.t t/minimum_version.t`
+
 **Dependencies:** None
+
 **Files likely touched:**
-- `AGENTS.md`
-- `scripts/check_line_limit.pl`
+- `src/interrupt.pl` (new)
+- `build.pl`
+- `t/build.t`
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+## Checkpoint: After Task 1
+- [x] `perl build.pl --check` passes
+- [x] `t/build.t`, `t/file_line_limit.t`, `t/minimum_version.t` pass
+
+---
+
+## Task 2: Make API transport and `slow_print` interruptible
+
+**Description:** Poll `check_interrupt()` in `_wait_curl_timer` (`src/transport.pl`) every `0.05s` (while still updating the thinking status every `1s`), kill the `curl` child and die with `__INTERRUPTED__` if triggered, avoid retrying on interrupt errors in `call_api`, use `interruptible_sleep()` for retry delays, and check `check_interrupt()` in `slow_print` (`src/ui.pl`).
+
+**Acceptance criteria:**
+- [x] `_wait_curl_timer` kills the forked `curl` process and throws `__INTERRUPTED__` within ~50ms of double-`Esc`.
+- [x] `call_api` does not retry when `_call_api_once` throws an interrupt error, and retry backoff uses `interruptible_sleep`.
+- [x] `slow_print` stops printing and calls `die_if_interrupted()` if interrupted mid-output.
+
+**Verification:**
+- [x] Build succeeds: `perl build.pl`
+- [x] Existing transport/UI tests pass: `prove -I. t/call_api.t t/retry.t t/thinking_visuals.t`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `src/transport.pl`
+- `src/ui.pl`
+
 **Estimated scope:** Small (2 files)
 
-### Task 2: Add `t/file_line_limit.t` and register `scripts/check_line_limit.pl` in `t/minimum_version.t` & CI
-**Description:** Create `t/file_line_limit.t` to unit-test `scripts/check_line_limit.pl` (pass on `<= 500` lines, fail on `> 500` lines, custom `--max-lines`) and enforce the 500-line limit across all repository Perl files (`build.pl`, `src/*.pl`, `t/*.t`, `scripts/*.pl`, `examples/hooks/*.pl`, excluding generated `code-agent.pl`). Add `scripts/check_line_limit.pl` to `t/minimum_version.t` and `.github/workflows/test.yml` static-compatibility check.
+---
+
+## Task 3: Make shell execution, `fetch_url`, and MCP task polling interruptible
+
+**Description:** Check `check_interrupt()` in `_execute_shell_command` (`src/tools_exec.pl`) to kill the child process tree and throw `__INTERRUPTED__`, refactor `_tool_fetch_url` (`src/tools_exec.pl`) to fork `curl` and poll `waitpid` + `check_interrupt()`, and replace `select()` in `_mcp_poll_task` (`src/mcp_exec.pl`) with `interruptible_sleep()` (cancelling the remote MCP task on interrupt).
+
 **Acceptance criteria:**
-- [x] `t/file_line_limit.t` tests both temp-file pass/fail cases and all repo Perl files (`build.pl`, `src/*.pl`, `t/*.t`, `scripts/*.pl`, `examples/hooks/*.pl`).
-- [x] `t/minimum_version.t` includes `scripts/check_line_limit.pl` in its compatibility check.
-- [x] `.github/workflows/test.yml` includes `scripts/check_line_limit.pl` in the `check_minimum_version.pl` invocation.
+- [x] `_execute_shell_command` kills the child process group via `_kill_process_tree($pid)` and throws `__INTERRUPTED__` when double-`Esc` is pressed.
+- [x] `_tool_fetch_url` forks `curl`, respects timeout, kills child on double-`Esc`, and throws `__INTERRUPTED__`.
+- [x] `_mcp_poll_task` uses `interruptible_sleep()` and attempts `tasks/cancel` before throwing `__INTERRUPTED__`.
+
 **Verification:**
-- [x] `prove -I. t/minimum_version.t`
-- [x] `perl -c t/file_line_limit.t`
+- [x] Build succeeds: `perl build.pl`
+- [x] Existing tool/MCP tests pass: `prove -I. t/shell_timeout_truncation.t t/tool_fetch_url.t t/mcp_20_tasks.t`
+
 **Dependencies:** Task 1
-**Files likely touched:**
-- `t/file_line_limit.t`
-- `t/minimum_version.t`
-- `.github/workflows/test.yml`
-**Estimated scope:** Small (3 files)
 
-## Checkpoint: Foundation
-- [x] `perl -c scripts/check_line_limit.pl` and `prove -I. t/minimum_version.t` pass
-- [x] `t/file_line_limit.t` runs cleanly (temp-file checks pass; repo scan lists the 15 oversized files to be split in Phases 2–5)
+**Files likely touched:**
+- `src/tools_exec.pl`
+- `src/mcp_exec.pl`
+
+**Estimated scope:** Small (2 files)
 
 ---
 
-## Phase 2: Split Small/Medium `src/*.pl` Modules (501–641 lines)
+## Task 4: Support double-`Esc` in confirmation prompts and sub-agents
 
-### Task 3: Split `src/header.pl` (501) and `src/prompts.pl` (530)
-**Description:** Move tool parameter & search helpers (`_first_nonempty_param` through `_compile_search_regex`) from `src/header.pl` into `src/tool_params.pl`. Split `src/prompts.pl` by moving `AGENTS.md` discovery, skills discovery, datetime, and `get_effective_system_prompt()` into `src/prompts_context.pl`. Update `build.pl` `@MODULES`, `t/build.t`, and any direct-require tests (`t/system_info_prompts.t`, `t/tools_and_prompts_config.t`).
+**Description:** Update `read_line_interactive` (`src/terminal.pl`) so consecutive `\x1b` bytes during an active interrupt watch trigger interrupt and return `undef`, ensure `confirm_tool` (`src/tools.pl`) calls `die_if_interrupted()`, and update `run_subagent` (`src/subagents.pl`) to catch/propagate interrupts with `format_subagent_finish(..., "Interrupted")`.
+
 **Acceptance criteria:**
-- [x] `src/header.pl`, `src/tool_params.pl`, `src/prompts.pl`, and `src/prompts_context.pl` are each `<= 500` lines.
-- [x] `build.pl` `@MODULES` includes `src/tool_params.pl` and `src/prompts_context.pl` in dependency order; `t/build.t` matches.
-- [x] All direct-require tests load the new companion modules and pass.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/header_config.t t/tools_and_prompts_config.t t/agents_context.t t/skills_context.t t/system_info_prompts.t`
-**Dependencies:** Task 2
-**Files likely touched:**
-- `src/header.pl`, `src/tool_params.pl`, `src/prompts.pl`, `src/prompts_context.pl`
-- `build.pl`, `t/build.t`, `t/system_info_prompts.t`, `t/tools_and_prompts_config.t`
-**Estimated scope:** Medium (6–8 files)
+- [x] Pressing `Esc` twice at a `confirm_tool` prompt aborts the entire request instead of only cancelling that single tool.
+- [x] `run_subagent` stops immediately on double-`Esc` during API calls or tool calls, prints `"Interrupted"` status, and propagates `__INTERRUPTED__` to the caller.
 
-### Task 4: Split `src/markdown.pl` (613) and `src/system_info.pl` (632)
-**Description:** Move markdown table width allocation and rendering helpers (`_visible_width` through `_render_markdown_table`) from `src/markdown.pl` into `src/markdown_table.pl`, keeping a conditional `require` in `src/markdown.pl`'s standalone CLI guard (`!caller && $0 =~ /markdown\.pl$/`). Move hardware/OS detection helpers (`_format_ram` through `clear_system_info_cache`) from `src/system_info.pl` into `src/system_info_detect.pl`. Update `build.pl`, `t/build.t`, and direct-require tests (`t/markdown.t`, `t/system_info.t`, `t/system_info_prompts.t`, `t/sysinfo_command.t`, `t/tools_and_prompts_config.t`).
-**Acceptance criteria:**
-- [x] `src/markdown.pl`, `src/markdown_table.pl`, `src/system_info.pl`, and `src/system_info_detect.pl` are each `<= 500` lines.
-- [x] Standalone `perl src/markdown.pl` CLI execution continues to work.
-- [x] `build.pl` `@MODULES` and `t/build.t` are updated and in sync.
 **Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/markdown.t t/system_info.t t/system_info_prompts.t t/sysinfo_command.t t/tools_and_prompts_config.t`
-**Dependencies:** Task 3
-**Files likely touched:**
-- `src/markdown.pl`, `src/markdown_table.pl`, `src/system_info.pl`, `src/system_info_detect.pl`
-- `build.pl`, `t/build.t`, `t/markdown.t`, `t/system_info.t`, `t/system_info_prompts.t`, `t/sysinfo_command.t`, `t/tools_and_prompts_config.t`
-**Estimated scope:** Medium (5–10 files)
+- [x] Build succeeds: `perl build.pl`
+- [x] Existing subagent/tool tests pass: `prove -I. t/subagents.t t/subagents_tools.t`
 
-### Task 5: Split `src/ui.pl` (641)
-**Description:** Move session statistics and resume summary formatting helpers (`format_duration` through `format_session_resume_summary`) from `src/ui.pl` into `src/ui_session.pl`. Update `build.pl` `@MODULES` and `t/build.t`.
-**Acceptance criteria:**
-- [x] `src/ui.pl` and `src/ui_session.pl` are each `<= 500` lines.
-- [x] `build.pl` `@MODULES` and `t/build.t` are updated and in sync.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/banner.t t/tool_call_visuals.t t/stats_command.t t/startup_status.t t/low_level_runtime_config.t`
-**Dependencies:** Task 4
-**Files likely touched:**
-- `src/ui.pl`, `src/ui_session.pl`, `build.pl`, `t/build.t`
-**Estimated scope:** Small (4 files)
+**Dependencies:** Task 1, Task 2, Task 3
 
-## Checkpoint: Phase 2
-- [x] `perl build.pl --check` passes
-- [x] All tests touched in Phase 2 pass
+**Files likely touched:**
+- `src/terminal.pl`
+- `src/tools.pl`
+- `src/subagents.pl`
+
+**Estimated scope:** Medium (3 files)
 
 ---
 
-## Phase 3: Split Large `src/*.pl` Modules (764–922 lines)
-
-### Task 6: Split `src/session.pl` (764)
-**Description:** Split `src/session.pl` into three cohesive modules: `src/session.pl` (accessors, stats recording, session init/archive, `/new`, `/help`, `/ctx`, `/auto`, `/manual`, `/models`, `/stats`, `/sysinfo`), `src/session_compact.pl` (`compact_tool_result_content`, `estimate_session_chars`, turn counting, `compact_session_history`, `auto_compact_session_if_needed`, `handle_compact_command`), and `src/session_title.pl` (title sanitization/generation, `switch_to_session`, `delete_session_command`, `handle_session_command`). Update `build.pl`, `t/build.t`, and direct-require tests (`t/session_and_repl_config.t`, `t/sysinfo_command.t`).
-**Acceptance criteria:**
-- [x] `src/session.pl`, `src/session_compact.pl`, and `src/session_title.pl` are each `<= 500` lines.
-- [x] `build.pl` `@MODULES` and `t/build.t` are updated and in sync.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/session_*.t t/compact_context.t t/ctx_command.t t/stats_command.t t/new_command.t t/sysinfo_command.t`
-**Dependencies:** Task 5
-**Files likely touched:**
-- `src/session.pl`, `src/session_compact.pl`, `src/session_title.pl`
-- `build.pl`, `t/build.t`, `t/session_and_repl_config.t`, `t/sysinfo_command.t`
-**Estimated scope:** Medium (5–7 files)
-
-### Task 7: Split `src/terminal.pl` (764)
-**Description:** Move terminal timing, debug logging, UTF-8/width calculations, `_term_size`, CPR queries, size probing, and `_walk_position` into `src/terminal_geometry.pl`, exposing `_is_cached_term_valid()` so `read_line_interactive()` in `src/terminal.pl` does not rely on a shared lexical variable across files. Keep `read_line_interactive`, `read_secret_or_cancel`, `read_line_or_cancel`, and `_read_prompt_or_cancel` in `src/terminal.pl`. Update `build.pl`, `t/build.t`, and `t/low_level_runtime_config.t` if needed.
-**Acceptance criteria:**
-- [x] `src/terminal_geometry.pl` and `src/terminal.pl` are each `<= 500` lines.
-- [x] No shared lexical state leaks across file boundaries.
-- [x] `build.pl` `@MODULES` and `t/build.t` are updated and in sync.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/terminal_size_probe.t t/low_level_runtime_config.t`
-**Dependencies:** Task 6
-**Files likely touched:**
-- `src/terminal_geometry.pl`, `src/terminal.pl`, `build.pl`, `t/build.t`, `t/low_level_runtime_config.t`
-**Estimated scope:** Medium (4–5 files)
-
-### Task 8: Split `src/tools.pl` (842)
-**Description:** Split `src/tools.pl` into `src/tools_file.pl` (file read/write/edit/list_dir/grep/glob implementations), `src/tools_exec.pl` (shell execution, process tree kill, truncation, `fetch_url`), and `src/tools.pl` (`@TOOLS` definitions, `confirm`, `confirm_tool`, `get_subagent_tools`, `format_tool_result`, `run_tool`, `_dispatch_tool`). Update `build.pl`, `t/build.t`, and direct-require tests (`t/tools_and_prompts_config.t`, `t/providers_and_mcp_config.t`).
-**Acceptance criteria:**
-- [x] `src/tools_file.pl`, `src/tools_exec.pl`, and `src/tools.pl` are each `<= 500` lines.
-- [x] `build.pl` `@MODULES` and `t/build.t` are updated and in sync.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/tool_*.t t/tools_and_prompts_config.t t/shell_timeout_truncation.t t/hooks_tools.t`
-**Dependencies:** Task 7
-**Files likely touched:**
-- `src/tools_file.pl`, `src/tools_exec.pl`, `src/tools.pl`
-- `build.pl`, `t/build.t`, `t/tools_and_prompts_config.t`, `t/providers_and_mcp_config.t`
-**Estimated scope:** Medium (5–7 files)
-
-### Task 9: Split `src/providers.pl` (922)
-**Description:** Split `src/providers.pl` into `src/providers_request.pl` (`build_headers`, `build_request*`, Gemini schema cleaners, thinking config), `src/providers_response.pl` (`parse_response*`, `has_thinking_block`, `is_response_truncated`, `extract_api_usage*`), and `src/providers.pl` (`fetch_models*` and `gemini_key_setup*`). Update `build.pl`, `t/build.t`, and `t/providers_and_mcp_config.t`.
-**Acceptance criteria:**
-- [x] `src/providers_request.pl`, `src/providers_response.pl`, and `src/providers.pl` are each `<= 500` lines.
-- [x] `build.pl` `@MODULES` and `t/build.t` are updated and in sync.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/providers_and_mcp_config.t t/call_api.t t/fetch_models.t t/retry.t t/thinking_visuals.t`
-**Dependencies:** Task 8
-**Files likely touched:**
-- `src/providers_request.pl`, `src/providers_response.pl`, `src/providers.pl`
-- `build.pl`, `t/build.t`, `t/providers_and_mcp_config.t`
-**Estimated scope:** Medium (5–6 files)
-
-## Checkpoint: Phase 3
-- [x] `perl build.pl --check` passes
-- [x] All tests touched in Phase 3 pass
+## Checkpoint: After Tasks 2-4
+- [x] `perl build.pl` succeeds
+- [x] Existing test suite passes with no regressions
 
 ---
 
-## Phase 4: Split `src/mcp.pl` (1676 lines)
+## Task 5: Integrate interrupt lifecycle and session cleanup in `src/main.pl`
 
-### Task 10: Split `src/mcp.pl` into 6 focused modules
-**Description:** Split `src/mcp.pl` along its existing architectural boundaries:
-- `src/mcp_config.pl`: constants/state hashes, config path discovery, parsing, loading, saving
-- `src/mcp_protocol.pl`: JSON-RPC 2.0 request/notification builders, SSE extraction, response parsing, schema normalization
-- `src/mcp_transport.pl`: curl/cacert resolution, headers, curl config writing, `mcp_http_post`
-- `src/mcp_client.pl`: tool/skill unregistration, disconnect, pagination, capability checks, handshake, `mcp_connect_server`
-- `src/mcp_exec.pl`: result formatting, elicitation, async task polling, `mcp_execute_tool`, `mcp_read_resource`, `mcp_init_all`
-- `src/mcp.pl`: `/mcp` interactive CLI subcommands and `handle_mcp_command`
-Update `build.pl`, `t/build.t`, `t/providers_and_mcp_config.t`, and `t/mcp.t`.
+**Description:** Wrap the request execution loop in `src/main.pl` with `begin_interrupt_watch()` / `end_interrupt_watch()`, catch `__INTERRUPTED__` around `auto_compact_session_if_needed`, `call_api`, `slow_print`, and `run_tool`, fill `"Interrupted by user."` `tool_result` blocks for any uncompleted `tool_use` blocks in the current assistant message, print a clean interrupt notice, save the session, and return to the `User>` prompt.
+
 **Acceptance criteria:**
-- [x] All 6 `src/mcp*.pl` files are each `<= 500` lines.
-- [x] `build.pl` `@MODULES` lists all 6 in dependency order; `t/build.t` matches.
-- [x] `t/mcp.t` and `t/providers_and_mcp_config.t` pass.
-**Verification:**
-- [x] `perl build.pl && perl build.pl --check`
-- [x] `prove -I. t/build.t t/mcp.t t/providers_and_mcp_config.t`
-**Dependencies:** Task 9
-**Files likely touched:**
-- `src/mcp_config.pl`, `src/mcp_protocol.pl`, `src/mcp_transport.pl`, `src/mcp_client.pl`, `src/mcp_exec.pl`, `src/mcp.pl`
-- `build.pl`, `t/build.t`, `t/mcp.t`, `t/providers_and_mcp_config.t`
-**Estimated scope:** Medium (5–10 files; clean extraction of existing sections)
+- [x] Pressing `Esc` twice during a request stops execution immediately, restores terminal state and cursor, prints `* Interrupted by user.`, saves the session, and returns to `User>`.
+- [x] Every `tool_use` block in `$session->{messages}` has a matching `tool_result` block after interruption.
+- [x] `src/main.pl` remains under 500 lines.
 
-## Checkpoint: Phase 4
-- [x] `perl build.pl --check` passes
-- [x] All `src/*.pl` files are `<= 500` lines
-- [x] `t/mcp.t` and `t/providers_and_mcp_config.t` pass
+**Verification:**
+- [x] Build succeeds: `perl build.pl && perl build.pl --check`
+- [x] Line limit check passes: `perl scripts/check_line_limit.pl`
+
+**Dependencies:** Task 1, Task 2, Task 3, Task 4
+
+**Files likely touched:**
+- `src/main.pl`
+
+**Estimated scope:** Small (1 file)
 
 ---
 
-## Phase 5: Split Oversized `t/*.t` Test Files
+## Task 6: Add tests in `t/interrupt_double_esc.t` and run full verification
 
-### Task 11: Split `t/thinking_visuals.t` (523) and `t/session_and_repl_config.t` (579)
-**Description:** Split `t/thinking_visuals.t` into `t/thinking_visuals.t` (sections 1–6) and `t/thinking_truncation.t` (sections 7–9). Split `t/session_and_repl_config.t` into `t/session_and_repl_config.t` (sections 1–6) and `t/repl_startup_config.t` (sections 7–8).
+**Description:** Create `t/interrupt_double_esc.t` covering double-`Esc` timing, CSI escape sequence filtering, `interruptible_sleep()`, `call_api` child termination without retry, `_execute_shell_command` child-tree termination, `run_subagent` propagation, and `tool_use`/`tool_result` pairing cleanup. Run full build, syntax, Perl 5.8.6 compatibility, line-limit, and `prove` test suite, plus post-change context graph refresh.
+
 **Acceptance criteria:**
-- [x] Each of the 4 resulting `.t` files is `<= 500` lines and passes `prove`.
-- [x] Total test assertions preserved with no dropped test cases.
+- [x] `t/interrupt_double_esc.t` passes all unit and integration tests.
+- [x] `perl build.pl --check`, `perl -c code-agent.pl`, `check_minimum_version.pl`, `check_line_limit.pl`, and `prove -I. t/*.t` all pass.
+- [x] Context symbol graph and `verify_context.py` pass after changes.
+
 **Verification:**
-- [x] `prove -I. t/thinking_visuals.t t/thinking_truncation.t t/session_and_repl_config.t t/repl_startup_config.t`
-**Dependencies:** Task 10
-**Files likely touched:**
-- `t/thinking_visuals.t`, `t/thinking_truncation.t`, `t/session_and_repl_config.t`, `t/repl_startup_config.t`
-**Estimated scope:** Small (4 files)
-
-### Task 12: Split `t/tool_read_edit_file.t` (756) and `t/subagents.t` (1088)
-**Description:** Split `t/tool_read_edit_file.t` into `t/tool_read_file.t` (`read_file` tests), `t/tool_edit_file.t` (`edit_file` range/bounds/confirmation tests), and `t/tool_edit_file_target.t` (`edit_file` target/relocation tests). Split `t/subagents.t` into `t/subagents.t`, `t/subagents_models.t`, and `t/subagents_tools.t` along its existing section boundaries.
-**Acceptance criteria:**
-- [x] Each resulting `.t` file is `<= 500` lines and passes `prove`.
-- [x] Total test assertions preserved with no dropped test cases.
-**Verification:**
-- [x] `prove -I. t/tool_read_file.t t/tool_edit_file.t t/tool_edit_file_target.t t/subagents.t t/subagents_models.t t/subagents_tools.t`
-**Dependencies:** Task 11
-**Files likely touched:**
-- `t/tool_read_edit_file.t` (replaced/split), `t/tool_read_file.t`, `t/tool_edit_file.t`, `t/tool_edit_file_target.t`
-- `t/subagents.t`, `t/subagents_models.t`, `t/subagents_tools.t`
-**Estimated scope:** Medium (6–7 files)
-
-### Task 13: Split `t/mcp.t` (2763) into focused `t/mcp_*.t` test files
-**Description:** Split `t/mcp.t` along its existing numbered sections into focused test files each `<= 500` lines: `t/mcp_config.t`, `t/mcp_protocol.t`, `t/mcp_transport.t`, `t/mcp_lifecycle.t`, `t/mcp_tools_cli.t`, `t/mcp_schema.t`, `t/mcp_20_tasks.t`, `t/mcp_20_elicitation.t`, and `t/mcp_skills_resources.t` (removing the monolithic `t/mcp.t`).
-**Acceptance criteria:**
-- [x] Every `t/mcp*.t` file is `<= 500` lines.
-- [x] Every test case (Tests 1–56 + MCP 2.0 + skills/resources) is preserved and passes `prove`.
-**Verification:**
-- [x] `prove -I. t/mcp*.t`
-- [x] `prove -I. t/file_line_limit.t`
-**Dependencies:** Task 12
-**Files likely touched:**
-- `t/mcp.t` (removed/split into `t/mcp_*.t`)
-**Estimated scope:** Medium (8–9 files; clean section splits)
-
-## Checkpoint: Phase 5
-- [x] `prove -I. t/file_line_limit.t` passes with 0 violations across all repo Perl files
-
----
-
-## Phase 6: Final Verification & Context Maintenance
-
-### Task 14: Run full verification suite and refresh context/symbol graphs
-**Description:** Run the complete verification suite (`perl build.pl --check`, `scripts/check_minimum_version.pl`, `prove -I. t/*.t`), then run the `codebase-context-generator` scripts to update `.context_cache` and `context/signatures.md` for the newly split modules and verify context integrity.
-**Acceptance criteria:**
-- [x] `perl build.pl --check` exits 0.
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/*.pl src/*.pl` exits 0.
-- [x] `prove -I. t/*.t` passes 100% including `t/file_line_limit.t` and `t/minimum_version.t`.
-- [x] Context & symbol graphs updated and `verify_context.py --root .` passes.
-**Verification:**
-- [x] `perl build.pl --check`
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl scripts/check_line_limit.pl src/*.pl scripts/*.pl`
+- [x] `prove -I. t/interrupt_double_esc.t`
 - [x] `prove -I. t/*.t`
-- [x] `python3 ~/.claude/skills/codebase-context-generator/scripts/verify_context.py --root .`
-**Dependencies:** Task 13
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+- [x] `perl scripts/check_line_limit.pl`
+- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
+
+**Dependencies:** Task 5
+
 **Files likely touched:**
-- `.context_cache/*`, `context/signatures.md`
-**Estimated scope:** Small (automated regeneration & verification)
+- `t/interrupt_double_esc.t` (new)
+- `context/signatures.md` (via `symbol_graph.py`)
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Checkpoint: Complete
+- [x] All acceptance criteria met
+- [x] Full test suite and verification scripts pass
+- [x] Ready for review

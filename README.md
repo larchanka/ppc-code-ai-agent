@@ -63,7 +63,7 @@ Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js
 - **Autonomous Sub-Agents**: Delegates complex tasks to specialized sub-agents with isolated conversation contexts (`plan` for read-only exploration and `build` for implementation), preserving context tokens and displaying progress in an indented tree view.
 - **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY`, with backward-compatible fallback to `CLAUDE_*`).
 - **Safety Modes & Persistent Sessions**: Switch between **Manual Mode** (`/manual`, requiring confirmation for disk writes, shell commands, and remote MCP calls) and **Autonomous Mode** (`/auto`), with automatic session saving, LLM auto-titling, `/sessions` switcher, and `/new` resets.
-- **80-Column Terminal UX**: Built-in VT100 line editor with history navigation, arrow keys, terminal-aware Markdown rendering, and an optional typewriter effect (`slow_print`) tuned for both vintage `Terminal.app` and minimal Linux TTY/SSH sessions.
+- **80-Column Terminal UX & Double-`Esc` Interrupt**: Built-in VT100 line editor with history navigation, arrow keys, terminal-aware Markdown rendering, an optional typewriter effect (`slow_print`), and quick double-`Esc` (`Esc` twice within `0.5s`) to interrupt in-flight requests cleanly — tuned for both vintage `Terminal.app` and minimal Linux TTY/SSH sessions.
 
 ---
 
@@ -150,6 +150,19 @@ Available commands:
 | `/openai`, `/local` | Switch active provider to **Local / OpenAI endpoint** (Ollama / LAN LLM). Interactively prompts for base URL (default `http://localhost:11434/v1`) and normalizes/persists config if unset. |
 | `/mcp` | **Model Context Protocol**: Manage, inspect, and connect remote MCP servers, tools, and skills (`/mcp list`, `add`, `remove`, `refresh`, `skills`). |
 | `/exit`, `/quit` | Exit the agent and return to shell. |
+
+### Keyboard Shortcuts
+
+| Shortcut | Context | Action |
+| :--- | :--- | :--- |
+| **`Esc` × 2** (within `0.5s`) | Active request | Interrupts the current request where it is (stops API calls, shell/`fetch_url` child processes, MCP tasks, `slow_print`, prompts, and sub-agents), pairs pending `tool_use` blocks, saves the session, and returns to `User>`. |
+| **`Left` / `Right` Arrow** | `User>` prompt | Moves the cursor character-by-character within the input line (UTF-8 aware). |
+| **`Up` / `Down` Arrow** | `User>` prompt / Menus | Cycles command history at `User>`, or moves selection in `/models` and `/sessions` menus. |
+| **`Backspace` / `Delete`** | `User>` prompt | Deletes the character before (`Backspace`) or under (`Delete`) the cursor. |
+| **`Enter`** | `User>` prompt / Menus | Submits the current input line or confirms the selected menu item. |
+| **`Esc`** | Menus / Setup prompts | Cancels `/models`, `/sessions`, or single-line setup/API-key prompts. |
+| **`Ctrl-C`** | Prompt / Menus | Cancels the current input or menu, or terminates the process during execution. |
+| **`Ctrl-D`** | Empty `User>` prompt | Saves the active session and exits cleanly. |
 
 ---
 

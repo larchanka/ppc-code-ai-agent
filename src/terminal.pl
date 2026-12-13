@@ -238,6 +238,12 @@
             elsif ($b == 27) {
                 my $c2 = $read_byte->();
                 next RAW_LOOP unless defined $c2;
+                if ($c2 eq "\x1b" && is_interrupt_watch_active()) {
+                    trigger_interrupt();
+                    print $COLOR_RESET if $color;
+                    $result = undef;
+                    last RAW_LOOP;
+                }
                 if ($c2 eq '[') {
                     my $c3 = $read_byte->();
                     next RAW_LOOP unless defined $c3;

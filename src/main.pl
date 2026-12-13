@@ -213,6 +213,126 @@ sub init_application {
     return (1, $cli_opts);
 }
 
+sub complete_interrupted_tool_results {
+    my ($content_blocks_ref, $tool_results_ref) = @_;
+    return $tool_results_ref unless ref($content_blocks_ref) eq 'ARRAY' && ref($tool_results_ref) eq 'ARRAY';
+
+    my %done;
+    for my $res (@$tool_results_ref) {
+        $done{$res->{tool_use_id}} = 1 if ref($res) eq 'HASH' && defined $res->{tool_use_id};
+    }
+
+    for my $block (@$content_blocks_ref) {
+        next unless ref($block) eq 'HASH' && defined $block->{type} && $block->{type} eq 'tool_use';
+        next if defined $block->{id} && $done{$block->{id}};
+        push @$tool_results_ref, {
+            type        => 'tool_result',
+            tool_use_id => $block->{id},
+            name        => $block->{name},
+            content     => 'Interrupted by user.',
+        };
+    }
+
+    return $tool_results_ref;
+}
+
+sub _handle_request_interrupt {
+    my ($session, $content_blocks_ref, $tool_results_ref) = @_;
+    print clear_thinking_line() if -t STDOUT;
+    cursor_show();
+    print $COLOR_RESET;
+    if (defined $content_blocks_ref && @$content_blocks_ref) {
+        complete_interrupted_tool_results($content_blocks_ref, $tool_results_ref);
+        push @{$session->{messages}}, { role => 'user', content => $tool_results_ref } if @$tool_results_ref;
+    }
+    print "\n* Interrupted by user.\n";
+    return 1;
+}
+
+sub _execute_response_blocks {
+    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind) = @_;
+    my $printed_code_ai_prompt = 0;
+    for my $block (@$content_blocks_ref) {
+        if ($block->{type} eq 'text') {
+            print "\n" unless $printed_code_ai_prompt;
+            $printed_code_ai_prompt = 1;
+            my $rendered = render_markdown($block->{text});
+            slow_print("$rendered\n");
+            print $COLOR_RESET;
+            $prev_kind = 'text';
+        }
+        elsif ($block->{type} eq 'tool_use') {
+            $printed_code_ai_prompt = 0;
+            print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
+            $prev_kind = 'tool';
+            record_session_tool_call($block->{name}, $session);
+            my $result = run_tool($block->{name}, $block->{input});
+            push @$tool_results_ref, {
+                type        => 'tool_result',
+                tool_use_id => $block->{id},
+                name        => $block->{name},
+                content     => format_tool_result($block->{name}, $result),
+            };
+        }
+    }
+    return 1;
+}
+
+sub run_request_loop {
+    my ($session, $watch_fh) = @_;
+
+    begin_interrupt_watch($watch_fh);
+    eval {
+        while (1) {
+            my $current_blocks;
+            my @tool_results;
+            my $turn_ok = eval {
+                die_if_interrupted();
+                auto_compact_session_if_needed($session);
+                my $body = build_request($session->{messages}, \@TOOLS, get_effective_system_prompt());
+                my $resp = call_api($API_URL, build_headers(), MiniJSON::encode($body));
+
+                record_session_api_usage($resp, $session);
+                my @content_blocks = parse_response($resp);
+
+                my $prev_kind = 'prompt';
+                if (-t STDOUT) {
+                    $prev_kind = has_thinking_block(\@content_blocks) ? 'thinking' : 'prompt';
+                    print($prev_kind eq 'thinking' ? finalize_thinking_line($LAST_API_ELAPSED) : clear_thinking_line());
+                }
+
+                push @{$session->{messages}}, { role => 'assistant', content => \@content_blocks };
+                $current_blocks = \@content_blocks;
+                _execute_response_blocks($session, \@content_blocks, \@tool_results, $prev_kind);
+                1;
+            };
+
+            if (!$turn_ok) {
+                my $err = $@;
+                if (is_interrupt_error($err)) {
+                    _handle_request_interrupt($session, $current_blocks, \@tool_results);
+                    last;
+                }
+                print clear_thinking_line() if -t STDOUT;
+                cursor_show();
+                print $err;
+                last;
+            }
+
+            if (@tool_results) {
+                push @{$session->{messages}}, { role => 'user', content => \@tool_results };
+                next;
+            }
+
+            last;
+        }
+    };
+    my $outer_err = $@;
+    end_interrupt_watch();
+    die $outer_err if $outer_err;
+    return 1;
+}
+
 unless (caller) {
     my ($ok) = init_application(\@ARGV);
     exit 1 unless $ok;
@@ -348,73 +468,7 @@ while (1) {
 
     print "\n";
 
-    while (1) {
-        auto_compact_session_if_needed($session);
-        my $body = build_request($session->{messages}, \@TOOLS, get_effective_system_prompt());
-        my $resp = eval { call_api($API_URL, build_headers(), MiniJSON::encode($body)) };
-        if ($@) {
-            print clear_thinking_line() if -t STDOUT;
-            cursor_show();
-            print $@;
-            last;
-        }
-
-        record_session_api_usage($resp, $session);
-
-        my @content_blocks = eval { parse_response($resp) };
-        if ($@) {
-            print clear_thinking_line() if -t STDOUT;
-            cursor_show();
-            print $@;
-            last;
-        }
-
-        my $prev_kind = 'prompt';
-        if (-t STDOUT) {
-            if (has_thinking_block(\@content_blocks)) {
-                print finalize_thinking_line($LAST_API_ELAPSED);
-                $prev_kind = 'thinking';
-            }
-            else {
-                print clear_thinking_line();
-            }
-        }
-
-        push @{$session->{messages}}, { role => 'assistant', content => \@content_blocks };
-
-        my @tool_results;
-        my $printed_code_ai_prompt = 0;
-        for my $block (@content_blocks) {
-            if ($block->{type} eq 'text') {
-                print "\n" unless $printed_code_ai_prompt;
-                $printed_code_ai_prompt = 1;
-                my $rendered = render_markdown($block->{text});
-                slow_print("$rendered\n");
-                print $COLOR_RESET;
-                $prev_kind = 'text';
-            }
-            elsif ($block->{type} eq 'tool_use') {
-                $printed_code_ai_prompt = 0;
-                print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
-                $prev_kind = 'tool';
-                record_session_tool_call($block->{name}, $session);
-                my $result = run_tool($block->{name}, $block->{input});
-                push @tool_results, {
-                    type => 'tool_result',
-                    tool_use_id => $block->{id},
-                    name => $block->{name},
-                    content => format_tool_result($block->{name}, $result),
-                };
-            }
-        }
-
-        if (@tool_results) {
-            push @{$session->{messages}}, { role => 'user', content => \@tool_results };
-            next;
-        }
-
-        last;
-    }
+    run_request_loop($session);
 
     if ((!defined $session->{title} || $session->{title} eq '') && !$session->{title_attempted}) {
         generate_and_set_session_title($CURRENT_SESSION, $input) if _has_assistant_message($session);
