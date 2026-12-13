@@ -395,5 +395,94 @@ close $tf;
     is($out, "Search completed.", "Plan subagent completed search workflow");
 }
 
+# ==================================================================
+# 9. confirm_tool aborts with __INTERRUPTED__ on double-Esc
+# ==================================================================
+{
+    local $AUTO_MODE = 0;
+    begin_interrupt_watch();
+    no warnings 'redefine', 'once';
+    local *read_line_interactive = sub {
+        trigger_interrupt();
+        return undef;
+    };
+    use warnings 'redefine', 'once';
+
+    my $captured = '';
+    open my $out_fh, '>', \$captured or die $!;
+    binmode $out_fh, ':encoding(UTF-8)';
+    my $ok = eval {
+        local *STDOUT = $out_fh;
+        confirm_tool("Delete file?");
+        1;
+    };
+    my $err = $@;
+    close $out_fh;
+    end_interrupt_watch();
+    is($ok, undef, "confirm_tool dies instead of returning false on double-Esc");
+    ok(is_interrupt_error($err), "confirm_tool throws __INTERRUPTED__ on double-Esc");
+}
+
+# ==================================================================
+# 10. run_subagent propagates interrupt from API calls and tool calls
+# ==================================================================
+{
+    no warnings 'redefine', 'once';
+    local *call_api = sub { die "__INTERRUPTED__\n"; };
+    use warnings 'redefine', 'once';
+
+    my $captured = '';
+    open my $out_fh, '>', \$captured or die $!;
+    binmode $out_fh, ':encoding(UTF-8)';
+    my $ok = eval {
+        local *STDOUT = $out_fh;
+        run_subagent("Interrupted API task", "plan");
+        1;
+    };
+    my $err = $@;
+    close $out_fh;
+
+    is($ok, undef, "run_subagent dies when API call is interrupted");
+    ok(is_interrupt_error($err), "run_subagent propagates __INTERRUPTED__ from API call");
+    like($captured, qr/\[Sub-agent: plan\]\s+Interrupted in 1 turn\(s\)/,
+        "run_subagent prints Interrupted status on API interrupt");
+}
+
+{
+    my $api_turns = 0;
+    no warnings 'redefine', 'once';
+    local *call_api = sub {
+        $api_turns++;
+        return {
+            content => [
+                {
+                    type  => 'tool_use',
+                    id    => 'toolu_int_1',
+                    name  => 'read_file',
+                    input => { path => 'nonexistent.txt' },
+                }
+            ]
+        };
+    };
+    local *run_tool = sub { die "__INTERRUPTED__\n"; };
+    use warnings 'redefine', 'once';
+
+    my $captured = '';
+    open my $out_fh, '>', \$captured or die $!;
+    binmode $out_fh, ':encoding(UTF-8)';
+    my $ok = eval {
+        local *STDOUT = $out_fh;
+        run_subagent("Interrupted tool task", "plan");
+        1;
+    };
+    my $err = $@;
+    close $out_fh;
+
+    is($ok, undef, "run_subagent dies when tool call is interrupted");
+    ok(is_interrupt_error($err), "run_subagent propagates __INTERRUPTED__ from tool call");
+    is($api_turns, 1, "run_subagent stops immediately without extra API turns");
+    like($captured, qr/\[Sub-agent: plan\]\s+Interrupted in 1 turn\(s\)/,
+        "run_subagent prints Interrupted status on tool interrupt");
+}
 
 done_testing();

@@ -17,7 +17,7 @@ my $syntax_code = $? >> 8;
 is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     or diag("Syntax check failed:\n$syntax_output");
 
-# Test 1b: Verify @MODULES in build.pl has 35 modules and expected manifest order
+# Test 1b: Verify @MODULES in build.pl has 36 modules and expected manifest order
 {
     open my $bfh, '<', $build_script or die "Cannot read $build_script: $!";
     my $bcontent = do { local $/; <$bfh> };
@@ -26,7 +26,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     my ($modules_block) = ($bcontent =~ /my\s+\@MODULES\s*=\s*\((.*?)\);/s);
     ok(defined $modules_block, "Found \@MODULES definition in build.pl");
     my @mods = ($modules_block =~ /'([^']+)'/g);
-    is(scalar(@mods), 35, "build.pl defines exactly 35 modules");
+    is(scalar(@mods), 36, "build.pl defines exactly 36 modules");
     is($mods[0], 'src/header.pl', "Module 1 is src/header.pl");
     is($mods[1], 'src/tool_params.pl', "Module 2 is src/tool_params.pl");
     is($mods[2], 'src/system_info_detect.pl', "Module 3 is src/system_info_detect.pl");
@@ -58,6 +58,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
         'system_info.pl',
         'prompts.pl',
         'prompts_context.pl',
+        'interrupt.pl',
         'json.pl',
         'transport.pl',
         'providers_request.pl',
@@ -159,7 +160,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     mkdir $mock_src or die "Cannot mkdir $mock_src: $!";
 
     my @manifest = (
-        'header.pl', 'tool_params.pl', 'system_info_detect.pl', 'system_info.pl', 'prompts.pl', 'prompts_context.pl', 'json.pl', 'transport.pl', 'providers_request.pl', 'providers_response.pl', 'providers.pl', 'models_menu.pl',
+        'header.pl', 'tool_params.pl', 'system_info_detect.pl', 'system_info.pl', 'prompts.pl', 'prompts_context.pl', 'interrupt.pl', 'json.pl', 'transport.pl', 'providers_request.pl', 'providers_response.pl', 'providers.pl', 'models_menu.pl',
         'session_store.pl', 'session.pl', 'session_compact.pl', 'session_title.pl', 'sessions_menu.pl', 'hooks.pl', 'tools_file.pl', 'tools_exec.pl', 'tools.pl', 'subagents.pl', 'mcp_config.pl', 'mcp_protocol.pl', 'mcp_transport.pl', 'mcp_client.pl', 'mcp_exec.pl', 'mcp.pl', 'terminal_geometry.pl', 'terminal.pl', 'markdown_table.pl', 'markdown.pl', 'ui.pl', 'ui_session.pl', 'main.pl',
     );
 

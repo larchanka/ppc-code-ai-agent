@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
-use Test::More tests => 61;
+use Test::More tests => 62;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
@@ -218,13 +218,15 @@ is(tool_call_gap('bogus'),    '',   'tool_call_gap: unknown kind returns empty s
     my $src = <$fh>;
     close $fh;
     like($src,
-        qr/push \@\{\$session->\{messages\}\}, \{ role => 'user', content => \$input \};\s*\n\s*print "\\n";\s*\n\s*while \(1\) \{/,
-        'main loop prints one blank line after the user message, before the agent while(1) loop');
+        qr/push \@\{\$session->\{messages\}\}, \{ role => 'user', content => \$input \};\s*\n\s*print "\\n";\s*\n\s*run_request_loop\(\$session\);/,
+        'main loop prints one blank line after the user message, before run_request_loop');
     unlike($src, qr/print "\\n" \. format_tool_call/,
         'main loop no longer prints an unconditional blank line before each tool call');
     like($src, qr/print tool_call_gap\(\$prev_kind\) \. format_tool_call\(/,
         'main loop prints tool_call_gap($prev_kind) before each tool call');
     like($src, qr/my \$prev_kind = 'prompt';/, 'main loop initialises $prev_kind to prompt');
-    like($src, qr/\$prev_kind = 'thinking';.*\$prev_kind = 'text';.*\$prev_kind = 'tool';/s,
-        'main loop tracks thinking, text and tool kinds');
+    like($src, qr/\$prev_kind = has_thinking_block\(\\\@content_blocks\) \? 'thinking' : 'prompt';/,
+        'main loop tracks thinking kind');
+    like($src, qr/\$prev_kind = 'text';.*\$prev_kind = 'tool';/s,
+        'main loop tracks text and tool kinds');
 }
