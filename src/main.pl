@@ -85,77 +85,26 @@ sub handle_openai_switch {
     return 1;
 }
 
-sub parse_cli_args {
-    my ($args) = @_;
-    $args = \@ARGV unless defined $args;
-    my %opts;
-    my $i = 0;
-    while ($i < @$args) {
-        my $arg = $args->[$i];
-        if (defined $arg && $arg =~ /^--session=(.*)$/) {
-            $opts{session} = $1;
-        }
-        elsif (defined $arg && $arg eq '--session') {
-            if ($i + 1 < @$args && $args->[$i + 1] !~ /^--/) {
-                $i++;
-                $opts{session} = $args->[$i];
-            }
-            else {
-                $opts{session} = '';
-            }
-        }
-        $i++;
-    }
-    return \%opts;
-}
-
-sub init_startup_session {
-    my ($opts, $err_fh, $out_fh) = @_;
-    $err_fh ||= \*STDERR;
-    $out_fh ||= \*STDOUT;
-
-    if (defined $opts && exists $opts->{session}) {
-        my $target_id = $opts->{session};
-        if (!defined $target_id || length($target_id) == 0) {
-            print $err_fh "No session ID provided.\n";
-            return 0;
-        }
-
-        my $res = resolve_session_id($target_id);
-        if (!$res->{ok}) {
-            print $err_fh "$res->{error}\n";
-            return 0;
-        }
-
-        my $resolved_id = $res->{id};
-        my $loaded = load_session($resolved_id);
-        if (!defined $loaded || ref($loaded) ne 'HASH') {
-            print $err_fh "Failed to load session '$resolved_id'.\n";
-            return 0;
-        }
-
-        $CURRENT_SESSION = $loaded;
-        get_session_stats($CURRENT_SESSION);
-        return 1;
-    }
-
-    get_current_session();
-    return 1;
-}
-
 sub init_application {
     my ($argv) = @_;
     $argv ||= \@ARGV;
 
-    startup_status_step("loading");
+    my $cli_opts = parse_cli_args($argv);
+    my $headless = (defined $cli_opts && exists $cli_opts->{prompt}) ? 1 : 0;
+
+    startup_status_step("loading") unless $headless;
 
     load_env_file();
 
-    my $cli_opts = parse_cli_args($argv);
-    my $resumed_from_cli = (defined $cli_opts && exists $cli_opts->{session}) ? 1 : 0;
     unless (init_startup_session($cli_opts)) {
-        startup_status_clear();
+        startup_status_clear() unless $headless;
         return (0, undef);
+    }
+    my $resumed_from_cli = 0;
+    if (defined $cli_opts) {
+        $resumed_from_cli = exists $cli_opts->{_resumed}
+            ? ($cli_opts->{_resumed} ? 1 : 0)
+            : (exists $cli_opts->{session} ? 1 : 0);
     }
 
     # Determine provider: if not explicitly specified, use Anthropic if key exists,
@@ -164,13 +113,13 @@ sub init_application {
     if (!defined $_want_provider) {
         $_want_provider = $ENV{ANTHROPIC_API_KEY} ? 'anthropic' : 'gemini';
     }
-    startup_status_step("configuring provider ($_want_provider)");
+    startup_status_step("configuring provider ($_want_provider)") unless $headless;
     unless (eval { configure_provider($_want_provider); 1 }) {
         my $err = $@ || "Configuration error\n";
         # Only when launched without a Gemini key, guide user through obtaining one with steps.
         # Otherwise (Anthropic key unset, unknown provider, etc.), die as usual.
         if ($_want_provider eq 'gemini' && !$ENV{GEMINI_API_KEY}) {
-            startup_status_clear();
+            startup_status_clear() unless $headless;
             my $key = gemini_key_setup();
             unless (defined $key && $key ne '') {
                 print "\nNo API key was set, so exiting.\n";
@@ -180,7 +129,7 @@ sub init_application {
             configure_provider('gemini');
         }
         else {
-            startup_status_clear();
+            startup_status_clear() unless $headless;
             die $err;
         }
     }
@@ -190,22 +139,23 @@ sub init_application {
     my @mcp_warnings;
     if (@mcp_names) {
         local $SIG{__WARN__} = sub { push @mcp_warnings, $_[0]; };
-        startup_status_step("connecting MCPs");
+        startup_status_step("connecting MCPs") unless $headless;
         mcp_init_all(sub {
             my ($server_name) = @_;
-            startup_status_update_last("connecting MCPs ($server_name)");
+            startup_status_update_last("connecting MCPs ($server_name)") unless $headless;
         });
     }
 
-    startup_status_clear();
+    startup_status_clear() unless $headless;
 
-    show_banner();
+    unless ($headless) {
+        show_banner();
+        if ($resumed_from_cli && defined $CURRENT_SESSION && ref($CURRENT_SESSION) eq 'HASH') {
+            format_session_resume_summary($CURRENT_SESSION);
+        }
+    }
     for my $w (@mcp_warnings) {
         warn $w;
-    }
-
-    if ($resumed_from_cli && defined $CURRENT_SESSION && ref($CURRENT_SESSION) eq 'HASH') {
-        format_session_resume_summary($CURRENT_SESSION);
     }
 
     hook_session_start($resumed_from_cli ? 'resume' : 'startup');
@@ -281,6 +231,7 @@ sub _execute_response_blocks {
 sub run_request_loop {
     my ($session, $watch_fh) = @_;
 
+    my $loop_ok = 1;
     begin_interrupt_watch($watch_fh);
     eval {
         while (1) {
@@ -309,6 +260,7 @@ sub run_request_loop {
 
             if (!$turn_ok) {
                 my $err = $@;
+                $loop_ok = 0;
                 if (is_interrupt_error($err)) {
                     _handle_request_interrupt($session, $current_blocks, \@tool_results);
                     last;
@@ -330,12 +282,40 @@ sub run_request_loop {
     my $outer_err = $@;
     end_interrupt_watch();
     die $outer_err if $outer_err;
-    return 1;
+    return $loop_ok;
+}
+
+sub execute_user_turn {
+    my ($session, $input) = @_;
+
+    my ($prompt_ok, $prompt_text) = hook_user_prompt_submit($input);
+    if (!$prompt_ok) {
+        print "\nPrompt blocked by user-prompt-submit hook: $prompt_text\n";
+        return 0;
+    }
+    $input = $prompt_text;
+
+    push @{$session->{messages}}, { role => 'user', content => $input };
+    print "\n";
+    my $loop_ok = run_request_loop($session);
+
+    if ((!defined $session->{title} || $session->{title} eq '') && !$session->{title_attempted}) {
+        generate_and_set_session_title($session, $input) if _has_assistant_message($session);
+    }
+
+    save_session($session);
+    return $loop_ok ? 1 : 0;
 }
 
 unless (caller) {
-    my ($ok) = init_application(\@ARGV);
+    my ($ok, $cli_opts) = init_application(\@ARGV);
     exit 1 unless $ok;
+
+    if (defined $cli_opts && exists $cli_opts->{prompt}) {
+        my $prompt_ok = run_prompt_mode($cli_opts->{prompt});
+        hook_session_end('exit');
+        exit($prompt_ok ? 0 : 1);
+    }
 
 while (1) {
     my $input = read_line_interactive("\n${COLOR_MODEL}> ${COLOR_RESET}", 1, $COLOR_USER);
@@ -456,25 +436,7 @@ while (1) {
         next;
     }
 
-    my ($prompt_ok, $prompt_text) = hook_user_prompt_submit($input);
-    if (!$prompt_ok) {
-        print "\nPrompt blocked by user-prompt-submit hook: $prompt_text\n";
-        next;
-    }
-    $input = $prompt_text;
-
-    my $session = get_current_session();
-    push @{$session->{messages}}, { role => 'user', content => $input };
-
-    print "\n";
-
-    run_request_loop($session);
-
-    if ((!defined $session->{title} || $session->{title} eq '') && !$session->{title_attempted}) {
-        generate_and_set_session_title($CURRENT_SESSION, $input) if _has_assistant_message($session);
-    }
-
-    save_session($session);
+    execute_user_turn(get_current_session(), $input);
 }
 
 save_session($CURRENT_SESSION) if defined $CURRENT_SESSION;

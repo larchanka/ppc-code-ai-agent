@@ -1,55 +1,54 @@
-# Implementation Plan: Interrupt with Double `Esc` (Issue #48)
+# Implementation Plan: CLI `-c` (`--continue`) and `-p` (`--print`)
 
 ## Overview
-Add support for interrupting an in-progress request at any point by quickly pressing `Esc` twice (within 0.5 seconds). When triggered during API calls, retry backoffs, shell commands, URL fetches, MCP task polling, sub-agent turns, tool confirmations, or slow-printed output, execution stops immediately, any spawned child process is terminated, terminal state is restored, session message invariants (`tool_use` / `tool_result` pairing) are preserved, and control returns cleanly to the `User>` prompt.
+Add two CLI flags to `code-agent.pl` (via `src/` modules) and update project documentation:
+1. `code -c` / `--continue`: Resumes the most recently updated session matching the current working directory (`cwd`); if no saved session exists for the current directory, starts a fresh session.
+2. `code -p 'prompt text'` / `--print 'prompt text'`: Runs a single prompt through the agent loop non-interactively (suppressing banner/REPL/exit chrome), prints the LLM response, saves the session, and exits. Both flags can be combined (`code -c -p 'follow up'`).
+3. Documentation & context updates across `README.md`, `README.txt`, `AGENTS.md`, and `context/`.
 
 ## Architecture Decisions
-1. **Dedicated `src/interrupt.pl` module (36th module in `build.pl`)**:
-   - `src/main.pl` (434 lines) and `src/terminal.pl` (422 lines) are close to the 500-line file limit. Isolating the double-`Esc` state machine, `stty -icanon -echo` lifecycle, non-blocking `select()` polling, and `interruptible_sleep()` in `src/interrupt.pl` keeps all files well under 500 lines and makes the logic unit-testable.
-   - Requires updating `build.pl` (`@MODULES`) and `t/build.t` (module count 35 -> 36).
-2. **`stty -icanon -echo` during request execution (not `stty raw -opost`)**:
-   - During request execution, `STDIN` must deliver `Esc` (`\x1b`) immediately without waiting for `Enter`, while `STDOUT` must keep `opost` (so `\n` renders properly) and `isig` (so `Ctrl+C` / `SIGINT` continues to work).
-   - `begin_interrupt_watch()` saves `stty -g` and sets `-icanon -echo` only when `-t STDIN` is true. `end_interrupt_watch()` (and an `END` safety guard) restores the saved `stty` state.
-   - Prompts inside a request (`confirm_tool` -> `read_line_interactive`) already save and restore `stty -g` around their `raw` mode, preserving `-icanon -echo` on return.
-3. **Escape-sequence-safe double-`Esc` detection**:
-   - Track `$LAST_ESC_TIME` using `Time::HiRes::time()` (core since Perl 5.8.0, with `time()` fallback).
-   - Two consecutive standalone `\x1b` bytes within `0.5s` trigger `$INTERRUPTED = 1`.
-   - Escape sequences (e.g., `\x1b[A`, `\x1b[32;59R`, `\x1bOP`) where `[` or `O` arrives immediately after `\x1b` clear `$LAST_ESC_TIME` and consume CSI bytes without triggering an interrupt. Any non-`\x1b` key also resets `$LAST_ESC_TIME`.
-4. **Exception-based unwinding (`__INTERRUPTED__\n`)**:
-   - `die_if_interrupted()` throws `"__INTERRUPTED__\n"`, and `is_interrupt_error($@)` detects it.
-   - `call_api` re-throws interrupt errors immediately without retrying.
-   - `run_subagent` catches/detects interrupts, prints `format_subagent_finish(..., "Interrupted")`, and re-throws to `main.pl`.
-   - `main.pl` catches interrupts around `call_api`, `slow_print`, and `run_tool`, completes any missing `tool_result` blocks for already-pushed `assistant` `tool_use` blocks with `"Interrupted by user."`, saves the session, and returns to `User>`.
-5. **Testability without a PTY**:
-   - Allow `src/interrupt.pl` to watch a configurable filehandle (default `\*STDIN`) so `t/interrupt_double_esc.t` can feed raw bytes over a `pipe()` and verify timing, CSI filtering, child-process termination, and session pairing deterministically.
+- **Extract CLI module (`src/cli.pl`)**: `src/main.pl` is currently 488 lines (hard limit: 500 lines per `scripts/check_line_limit.pl`). Move `parse_cli_args`, `init_startup_session`, and new prompt-mode/turn-execution helpers into `src/cli.pl`, register it in `build.pl` before `src/main.pl`, and update `t/build.t`'s module list.
+- **Reuse `list_sessions({ cwd => $cwd, limit => 1 })`**: `src/session_store.pl` already stores `cwd` in both `<id>.json` and `index.json` (sorted by `updated_at` descending) and filters by `cwd` in `list_sessions()`. Matching `eval { cwd() }` aligns with `init_session()` in `src/session.pl`.
+- **Fallback to new session on `-c` when none found**: If `list_sessions({ cwd => $cwd, limit => 1 })` returns empty (or the entry cannot be loaded), `init_startup_session` starts a new session via `get_current_session()`, returns `1`, and leaves `$opts->{_resumed}` unset/0 so `hook_session_start('startup')` runs and no resume summary is printed.
+- **Mutually exclusive `--session` and `-c`/`--continue`**: Passing both returns a clear error to `STDERR` and exits `1` rather than silently picking one.
+- **Shared turn execution (`execute_user_turn`)**: Both the interactive REPL and `-p` mode share the same helper for `hook_user_prompt_submit`, appending the user message, calling `run_request_loop($session)`, auto-titling, and calling `save_session($session)`.
+- **Headless output & confirmations in `-p` mode**: Suppress `startup_status_*`, `show_banner()`, `format_session_resume_summary()`, and `"Goodbye.\n"` when `-p` is active. Keep `run_request_loop` output (ANSI colors and markdown are already auto-disabled when `!-t STDOUT`) and preserve `confirm_tool()` gating as required by `AGENTS.md`. Have `run_request_loop` return `1` on normal completion and `0` on error/interrupt so `-p` exits `0` or `1` accurately.
+
+## Dependency Graph
+```
+build.pl + t/build.t (register src/cli.pl)
+    │
+    ├── Task 1: src/cli.pl foundation + parse_cli_args (-c/--continue, -p/--print)
+    │       │
+    │       ├── Task 2: -c / --continue in init_startup_session (cwd lookup + new-session fallback)
+    │       │
+    │       └── Task 3: -p / --print headless execution + shared execute_user_turn
+    │
+    ├── Task 4: Update docs (README.md, README.txt, AGENTS.md, context/modules.md)
+    │
+    └── Task 5: Build, full test suite, line-limit & Perl 5.8.6 checks, context graph refresh
+```
 
 ## Task List
 
-### Phase 1: Core Interrupt Module & Build Integration
-- [ ] Task 1: Create `src/interrupt.pl` with double-`Esc` state machine, `stty` watch lifecycle, `interruptible_sleep()`, and `__INTERRUPTED__` helpers, and register it in `build.pl` and `t/build.t`.
+### Phase 1: Foundation & CLI Parsing
+- [ ] Task 1: Extract `src/cli.pl` and extend `parse_cli_args` for `-c`/`--continue` and `-p`/`--print`
 
-### Checkpoint: Core Module
-- [ ] `perl build.pl` succeeds and `prove -I. t/build.t t/file_line_limit.t t/minimum_version.t` passes.
+### Phase 2: Feature Implementation
+- [ ] Task 2: Implement `-c` / `--continue` project-scoped session resume (with new-session fallback)
+- [ ] Task 3: Implement `-p` / `--print` one-shot execution mode and shared turn helper
 
-### Phase 2: Interruptible Transport, Tools, UI & Sub-agents
-- [ ] Task 2: Wire interrupt polling and child termination into `src/transport.pl` (`_wait_curl_timer`, `call_api` retry sleep) and `src/ui.pl` (`slow_print`).
-- [x] Task 3: Wire interrupt polling and child termination into `src/tools_exec.pl` (`_execute_shell_command`, `_tool_fetch_url`) and `src/mcp_exec.pl` (`_mcp_poll_task`).
-- [ ] Task 4: Wire double-`Esc` detection into `confirm()` / `read_line_interactive()` (`src/terminal.pl`, `src/tools.pl`) and propagation into `src/subagents.pl`.
+### Checkpoint: Core Features
+- [ ] `perl build.pl` succeeds and `prove -I. t/session_cli.t t/build.t` passes
 
-### Checkpoint: Subsystem Integration
-- [ ] `perl build.pl` succeeds and existing test suite passes.
-
-### Phase 3: Main Request Loop & Verification
-- [ ] Task 5: Integrate `begin_interrupt_watch()` / `end_interrupt_watch()`, interrupt unwinding, and `tool_use`/`tool_result` pairing cleanup in `src/main.pl`.
-- [ ] Task 6: Add comprehensive unit and integration tests in `t/interrupt_double_esc.t` and run full verification + context graph refresh.
-
-### Checkpoint: Complete
-- [ ] All acceptance criteria met, all tests pass, Perl 5.8.6 & 500-line checks pass, and context graph is up to date.
+### Phase 3: Documentation & Verification
+- [ ] Task 4: Update user and developer docs (`README.md`, `README.txt`, `AGENTS.md`, `context/modules.md`)
+- [ ] Task 5: Run full verification suite (`prove -I.`, minimum version, line limits) and refresh `context/` graphs
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
-|---|---|---|
-| Terminal left in `-icanon -echo` on unexpected exit | High | Restore `stty` in `end_interrupt_watch()` and in an `END` block when `$INTERRUPT_WATCH_ACTIVE` is set. |
-| Arrow keys or delayed CPR (`\x1b[...R`) misdetected as double-`Esc` | Medium | Reset `$LAST_ESC_TIME` when `[` or `O` follows `\x1b` within 50ms and consume CSI sequence bytes. |
-| Incomplete `tool_use` / `tool_result` pair corrupting session | High | Helper in `main.pl` fills `"Interrupted by user."` `tool_result` for every uncompleted `tool_use` in the current assistant message before saving. |
-| File exceeding 500-line limit (`src/main.pl` is 434 lines) | Medium | Keep interrupt logic in `src/interrupt.pl` and keep `src/main.pl` changes minimal (~30 lines). |
+|------|--------|------------|
+| `src/main.pl` exceeds 500-line limit | High (CI/test failure) | Extract CLI & prompt-mode functions into `src/cli.pl` |
+| `t/build.t` fails on new module | Med (test failure) | Update hardcoded `@expected_modules` in `t/build.t` alongside `build.pl` |
+| UTF-8 prompt corruption in `@ARGV` | Med (garbled prompt) | Decode `$opts{prompt}` with `Encode::decode('UTF-8', ..., FB_DEFAULT)` matching REPL input |
+| `-p` mode hangs on `confirm_tool()` in non-TTY | Med (script hang) | `read_line_interactive` already returns `undef` on EOF; `CODE_AUTO_MODE=1` enables auto-approve |

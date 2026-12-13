@@ -103,6 +103,22 @@ code
 # or directly without installing: perl code-agent.pl
 ```
 
+### Command-Line Flags
+
+```bash
+code                                  # Start an interactive session
+code -c                               # Resume most recent session for current directory (or start new)
+code --continue                       # Same as -c
+code -p 'Explain src/cli.pl'          # Run one prompt non-interactively, print response, save, and exit
+code --print='Explain src/cli.pl'     # Same as -p (also supports --print '...')
+code -c -p 'Follow up on that'        # Resume latest project session (or start new) and run one prompt
+code --session <id>                   # Resume a specific session by ID or unique prefix
+```
+
+- **Project-scoped `-c` / `--continue`**: Looks up the most recently updated saved session matching the current working directory (`cwd`). If no session exists for the current directory, it falls back to starting a new session. Cannot be combined with `--session`.
+- **One-shot `-p` / `--print`**: Suppresses the startup banner, interactive REPL prompt, and `Goodbye.` footer, prints the assistant response, saves the session, and exits (`0` on success; `1` on empty prompt, blocked hook, API error, or interrupt).
+- **Headless tool execution**: `-p` / `--print` preserves `confirm_tool()` safety gating. For automated/non-TTY runs that execute file writes, shell commands, or remote MCP calls, set `CODE_AUTO_MODE=1` (e.g., `CODE_AUTO_MODE=1 code -p 'Run tests'`).
+
 ---
 
 ## 🎮 Interactive Slash Commands

@@ -89,8 +89,10 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `select_session_nontty($sessions, $current_id, $is_all, $in_fh, $out_fh, $cwd_name)`: Non-TTY numbered prompt fallback for session selection.
 - `handle_sessions_command($args, $in_fh, $out_fh)`: Command handler for `/sessions` and `/sessions all`.
 - `format_session_resume_summary($session, $out_fh)`: Renders session resumption header, timestamps, message count, and last two interaction turns.
-- `parse_cli_args($args)`: Parses command line arguments, extracting `--session <id>` / `--session=<id>`.
-- `init_startup_session($cli_opts, $err_fh)`: Initializes session at startup, resolving and loading session if `--session` passed.
+#### CLI & Startup (`src/cli.pl`)
+- `parse_cli_args($args)`: Parses command line arguments, extracting `--session <id>` / `--session=<id>`, `-c` / `--continue`, and `-p <text>` / `-p=<text>` / `--print <text>` / `--print=<text>` (with UTF-8 decoding for prompt text).
+- `init_startup_session($cli_opts, $err_fh, $out_fh)`: Initializes session at startup; rejects conflicting `--session` + `-c`/`--continue`, resolves `--session`, or resumes the latest `cwd`-matching session on `-c`/`--continue` (falling back to a new session with `_resumed = 0` when none exists).
+- `run_prompt_mode($prompt, $err_fh)`: Runs a single non-interactive `-p`/`--print` prompt via `execute_user_turn($session, $prompt)`, returning `0` on empty prompt, blocked hook, error, or interrupt.
 - `estimate_session_chars($session)`: Calculates total character footprint across all conversation messages in `$session`.
 - `count_user_turns($session)`: Counts total user interaction turns in `$session`.
 - `compact_tool_result_content($content, %opts)`: Truncates large tool result string while preserving head and tail lines with a clear omission note.
@@ -260,7 +262,8 @@ A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN depe
 15. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
 16. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
 17. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
-18. `src/main.pl`: Guarded entrypoint under `unless (caller)` with CLI option parsing (`--session`), session auto-saving, REPL loop, and turnaround.
+18. `src/cli.pl`: CLI argument parsing (`--session`, `-c`/`--continue`, `-p`/`--print`), project-scoped startup session resolution (`init_startup_session`), and one-shot prompt execution (`run_prompt_mode`).
+19. `src/main.pl`: Guarded entrypoint under `unless (caller)` with startup initialization, shared `execute_user_turn`, session auto-saving, REPL loop, and turnaround.
 
 ---
 

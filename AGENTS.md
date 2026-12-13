@@ -23,7 +23,7 @@ perl scripts/check_line_limit.pl
 prove -I. t/*.t
 ```
 
-- **Execution**: `perl code-agent.pl [--session <id>]` (config loaded from `~/.code-agent/env` with `CODE_*` taking precedence over legacy `CLAUDE_*` fallbacks; `%ENV` overrides file entries).
+- **Execution**: `perl code-agent.pl [--session <id> | -c | --continue] [-p <prompt> | --print <prompt>]` (config loaded from `~/.code-agent/env` with `CODE_*` taking precedence over legacy `CLAUDE_*` fallbacks; `%ENV` overrides file entries). `-c`/`--continue` resumes the latest session for the current working directory (falling back to a new session if none exists) and is mutually exclusive with `--session`; `-p`/`--print` runs one prompt non-interactively and exits (set `CODE_AUTO_MODE=1` for headless tool runs without interactive confirmation).
 - **Build options**: `build.pl` also accepts `--src-dir <dir>` and `--output <file>`.
 
 ---

@@ -19,7 +19,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `normalize_openai_endpoint` | `normalize_openai_endpoint()` | L177 | 2 |
 | `save_env_vars` | `save_env_vars()` | L191 | 2 |
 | `cursor_hide` | `cursor_hide()` | L259 | 8 |
-| `cursor_show` | `cursor_show()` | L265 | 14 |
+| `cursor_show` | `cursor_show()` | L265 | 16 |
 | `configure_provider` | `configure_provider()` | L332 | 6 |
 | `_first_nonempty_param` | `_first_nonempty_param()` | L371 | 16 |
 | `resolve_path_param` | `resolve_path_param()` | L380 | 12 |
@@ -97,7 +97,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `interruptible_sleep` | `interruptible_sleep()` | L1837 | 6 |
 | `encode` | `encode()` | L1868 | 43 |
 | `encode_string` | `encode_string()` | L1897 | 2 |
-| `decode` | `decode()` | L1909 | 43 |
+| `decode` | `decode()` | L1909 | 45 |
 | `_skip_ws` | `_skip_ws()` | L1917 | 6 |
 | `_decode_value` | `_decode_value()` | L1923 | 6 |
 | `_decode_object` | `_decode_object()` | L1959 | 2 |
@@ -165,7 +165,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `save_session` | `save_session()` | L3759 | 10 |
 | `load_session` | `load_session()` | L3825 | 6 |
 | `delete_session` | `delete_session()` | L3841 | 2 |
-| `list_sessions` | `list_sessions()` | L3858 | 0 |
+| `list_sessions` | `list_sessions()` | L3858 | 2 |
 | `_resolve_result` | `_resolve_result()` | L3884 | 2 |
 | `resolve_session_id` | `resolve_session_id()` | L3896 | 6 |
 | `get_current_model` | `get_current_model()` | L3964 | 2 |
@@ -182,7 +182,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `record_session_subagent_call` | `record_session_subagent_call()` | L4058 | 2 |
 | `generate_session_id` | `generate_session_id()` | L4068 | 4 |
 | `init_session` | `init_session()` | L4087 | 6 |
-| `get_current_session` | `get_current_session()` | L4108 | 4 |
+| `get_current_session` | `get_current_session()` | L4108 | 6 |
 | `archive_session` | `archive_session()` | L4113 | 2 |
 | `handle_new_command` | `handle_new_command()` | L4121 | 2 |
 | `show_help` | `show_help()` | L4135 | 2 |
@@ -471,14 +471,20 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_extract_message_text_preview` | `_extract_message_text_preview()` | L10223 | 2 |
 | `_find_recent_session_exchanges` | `_find_recent_session_exchanges()` | L10250 | 2 |
 | `format_session_resume_summary` | `format_session_resume_summary()` | L10293 | 4 |
-| `handle_openai_switch` | `handle_openai_switch()` | L10344 | 2 |
-| `parse_cli_args` | `parse_cli_args()` | L10429 | 2 |
-| `init_startup_session` | `init_startup_session()` | L10453 | 2 |
-| `init_application` | `init_application()` | L10487 | 2 |
-| `complete_interrupted_tool_results` | `complete_interrupted_tool_results()` | L10557 | 2 |
-| `_handle_request_interrupt` | `_handle_request_interrupt()` | L10580 | 2 |
-| `_execute_response_blocks` | `_execute_response_blocks()` | L10593 | 2 |
-| `run_request_loop` | `run_request_loop()` | L10622 | 0 |
+| `_decode_cli_utf8` | `_decode_cli_utf8()` | L10344 | 2 |
+| `_consume_cli_value` | `_consume_cli_value()` | L10352 | 2 |
+| `parse_cli_args` | `parse_cli_args()` | L10362 | 2 |
+| `_activate_resumed_session` | `_activate_resumed_session()` | L10393 | 2 |
+| `_find_latest_cwd_session_id` | `_find_latest_cwd_session_id()` | L10405 | 2 |
+| `init_startup_session` | `init_startup_session()` | L10414 | 2 |
+| `run_prompt_mode` | `run_prompt_mode()` | L10454 | 2 |
+| `handle_openai_switch` | `handle_openai_switch()` | L10473 | 2 |
+| `init_application` | `init_application()` | L10558 | 2 |
+| `complete_interrupted_tool_results` | `complete_interrupted_tool_results()` | L10636 | 2 |
+| `_handle_request_interrupt` | `_handle_request_interrupt()` | L10659 | 2 |
+| `_execute_response_blocks` | `_execute_response_blocks()` | L10672 | 2 |
+| `run_request_loop` | `run_request_loop()` | L10701 | 2 |
+| `execute_user_turn` | `execute_user_turn()` | L10758 | 2 |
 
 ## [`examples/hooks/post-tool-use.pl`](../examples/hooks/post-tool-use.pl)
 
@@ -543,6 +549,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `print_usage` | `print_usage()` | L24 | 1 |
 | `run_cli` | `run_cli()` | L40 | 0 |
 
+## [`src/cli.pl`](../src/cli.pl)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `_decode_cli_utf8` | `_decode_cli_utf8()` | L4 | 2 |
+| `_consume_cli_value` | `_consume_cli_value()` | L12 | 2 |
+| `parse_cli_args` | `parse_cli_args()` | L22 | 2 |
+| `_activate_resumed_session` | `_activate_resumed_session()` | L53 | 2 |
+| `_find_latest_cwd_session_id` | `_find_latest_cwd_session_id()` | L65 | 2 |
+| `init_startup_session` | `init_startup_session()` | L74 | 2 |
+| `run_prompt_mode` | `run_prompt_mode()` | L114 | 2 |
+
 ## [`src/header.pl`](../src/header.pl)
 
 ### Functions & Methods
@@ -560,7 +579,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `normalize_openai_endpoint` | `normalize_openai_endpoint()` | L176 | 2 |
 | `save_env_vars` | `save_env_vars()` | L190 | 2 |
 | `cursor_hide` | `cursor_hide()` | L258 | 8 |
-| `cursor_show` | `cursor_show()` | L264 | 14 |
+| `cursor_show` | `cursor_show()` | L264 | 16 |
 | `configure_provider` | `configure_provider()` | L331 | 6 |
 
 ## [`src/hooks.pl`](../src/hooks.pl)
@@ -630,7 +649,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `encode` | `encode()` | L7 | 43 |
 | `encode_string` | `encode_string()` | L36 | 2 |
-| `decode` | `decode()` | L48 | 43 |
+| `decode` | `decode()` | L48 | 45 |
 | `_skip_ws` | `_skip_ws()` | L56 | 6 |
 | `_decode_value` | `_decode_value()` | L62 | 6 |
 | `_decode_object` | `_decode_object()` | L98 | 2 |
@@ -643,13 +662,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `handle_openai_switch` | `handle_openai_switch()` | L3 | 2 |
-| `parse_cli_args` | `parse_cli_args()` | L88 | 2 |
-| `init_startup_session` | `init_startup_session()` | L112 | 2 |
-| `init_application` | `init_application()` | L146 | 2 |
-| `complete_interrupted_tool_results` | `complete_interrupted_tool_results()` | L216 | 2 |
-| `_handle_request_interrupt` | `_handle_request_interrupt()` | L239 | 2 |
-| `_execute_response_blocks` | `_execute_response_blocks()` | L252 | 2 |
-| `run_request_loop` | `run_request_loop()` | L281 | 0 |
+| `init_application` | `init_application()` | L88 | 2 |
+| `complete_interrupted_tool_results` | `complete_interrupted_tool_results()` | L166 | 2 |
+| `_handle_request_interrupt` | `_handle_request_interrupt()` | L189 | 2 |
+| `_execute_response_blocks` | `_execute_response_blocks()` | L202 | 2 |
+| `run_request_loop` | `run_request_loop()` | L231 | 2 |
+| `execute_user_turn` | `execute_user_turn()` | L288 | 2 |
 
 ## [`src/markdown.pl`](../src/markdown.pl)
 
@@ -919,7 +937,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `record_session_subagent_call` | `record_session_subagent_call()` | L96 | 2 |
 | `generate_session_id` | `generate_session_id()` | L106 | 4 |
 | `init_session` | `init_session()` | L125 | 6 |
-| `get_current_session` | `get_current_session()` | L146 | 4 |
+| `get_current_session` | `get_current_session()` | L146 | 6 |
 | `archive_session` | `archive_session()` | L151 | 2 |
 | `handle_new_command` | `handle_new_command()` | L159 | 2 |
 | `show_help` | `show_help()` | L173 | 2 |
@@ -963,7 +981,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `save_session` | `save_session()` | L205 | 10 |
 | `load_session` | `load_session()` | L271 | 6 |
 | `delete_session` | `delete_session()` | L287 | 2 |
-| `list_sessions` | `list_sessions()` | L304 | 0 |
+| `list_sessions` | `list_sessions()` | L304 | 2 |
 | `_resolve_result` | `_resolve_result()` | L330 | 2 |
 | `resolve_session_id` | `resolve_session_id()` | L342 | 6 |
 

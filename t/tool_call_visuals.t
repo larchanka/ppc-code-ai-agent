@@ -218,7 +218,7 @@ is(tool_call_gap('bogus'),    '',   'tool_call_gap: unknown kind returns empty s
     my $src = <$fh>;
     close $fh;
     like($src,
-        qr/push \@\{\$session->\{messages\}\}, \{ role => 'user', content => \$input \};\s*\n\s*print "\\n";\s*\n\s*run_request_loop\(\$session\);/,
+        qr/push \@\{\$session->\{messages\}\}, \{ role => 'user', content => \$input \};\s*\n\s*print "\\n";\s*\n\s*(?:my \$loop_ok = )?run_request_loop\(\$session\);/,
         'main loop prints one blank line after the user message, before run_request_loop');
     unlike($src, qr/print "\\n" \. format_tool_call/,
         'main loop no longer prints an unconditional blank line before each tool call');
