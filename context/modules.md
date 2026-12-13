@@ -176,23 +176,28 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `parse_mcp_config($json_text)`: Parses JSON string containing server definitions in `{ "mcpServers": { ... } }` or flat `{ "server": { ... } }` format into normalized server descriptors.
 - `load_mcp_config([$file])`: Reads and parses server definitions from discovered or explicit config path, merging with inline servers from `CODE_MCP_SERVERS` / `CLAUDE_MCP_SERVERS`.
 - `save_mcp_config([$file])`: Serializes current `%MCP_SERVERS` definitions into `{"mcpServers": {...}}` JSON and writes to `~/.code-agent/mcp.json` (or explicit path) with `0600` permissions.
-- `mcp_build_request($method, $params, $id)`: Constructs standard JSON-RPC 2.0 request payload.
+- `mcp_build_meta([$protocol_version])`: Builds MCP 2.0 `_meta` payload (`protocolVersion`, `clientInfo`, `clientCapabilities` for `tasks`, `skills`, `elicitation`).
+- `mcp_build_request($method, $params, $id, [$opts])`: Constructs standard JSON-RPC 2.0 request payload (injecting `params._meta` in MCP 2.0 mode).
 - `mcp_build_notification($method, $params)`: Constructs standard JSON-RPC 2.0 notification payload (omitting `id`).
-- `mcp_build_init_request()`: Builds MCP `initialize` request with client capabilities and protocol version (`2024-11-05`).
+- `mcp_build_discover_request([$id, $client_info, $protocol_version])`: Builds stateless MCP 2.0 `server/discover` request payload.
+- `mcp_build_init_request([$id, $client_info, $protocol_version])`: Builds MCP 1.x `initialize` request (defaulting to `2024-11-05`).
 - `mcp_build_init_notification()`: Builds MCP `notifications/initialized` notification payload.
-- `mcp_build_tools_list_request()`: Builds MCP `tools/list` request payload.
-- `mcp_build_tools_call_request($tool_name, $arguments)`: Builds MCP `tools/call` request payload.
+- `mcp_build_tools_list_request([$cursor, $id, $opts])`: Builds MCP `tools/list` request payload.
+- `mcp_build_tools_call_request($tool_name, $arguments, [$id, $opts])`: Builds MCP `tools/call` request payload.
+- `mcp_build_tasks_get_request($task_id, [$id, $opts])` / `mcp_build_tasks_update_request($task_id, $input, [$id, $opts])` / `mcp_build_tasks_cancel_request($task_id, [$id, $opts])`: Build MCP 2.0 task polling, elicitation update, and cancellation requests.
+- `mcp_build_skills_list_request([$cursor, $id, $opts])` / `mcp_build_resources_read_request($uri, [$id, $opts])`: Build MCP 2.0 `skills/list` and `resources/read` requests.
 - `mcp_parse_response($resp_json_or_hash)`: Parses JSON-RPC response, extracting `result` payload or throwing formatted error on `error` payload.
 - `mcp_normalize_tool_schema($tool_def)`: Normalizes MCP tool definitions, mapping `inputSchema` to `input_schema` for provider compatibility.
 - `mcp_normalize_tool($server_name, $tool_def)`: Namespaces tool names as `mcp__<server>__<tool>` and populates metadata for registration.
-- `mcp_http_post($server_info, $payload_hash)`: Executes secure HTTP POST via curl config files (`-K`, `0600` permissions) with custom headers, `mcp-session-id` tracking, and 20s timeout.
-- `mcp_connect_server($name)`: Executes MCP handshake (`initialize` -> `notifications/initialized` -> `tools/list`) and dynamically registers tools into `%MCP_TOOLS` and `@TOOLS`.
-- `mcp_disconnect_server($name)`: Disconnects server and purges its tools from `@TOOLS` and `%MCP_TOOLS`.
-- `mcp_unregister_server_tools($name)`: Removes tools belonging to `$name` from `@TOOLS`.
-- `mcp_execute_tool($tool_name, $arguments)`: Dispatches tool call to remote server over JSON-RPC `tools/call`, handles errors, and returns formatted result string.
+- `mcp_http_post($server_info, $payload_hash)`: Executes secure HTTP POST via curl config files (`-K`, `0600` permissions) with `MCP-Protocol-Version` and custom headers, `mcp-session-id` tracking, and 20s timeout.
+- `mcp_connect_server($name)`: Negotiates `server/discover` (with automatic 1.x `initialize` fallback), registers tools into `%MCP_TOOLS` / `@TOOLS`, and discovers `skills/list` into `%MCP_SKILLS`.
+- `mcp_disconnect_server($name)`: Disconnects server and purges its tools and skills from `@TOOLS`, `%MCP_TOOLS`, and `%MCP_SKILLS`.
+- `mcp_unregister_server_tools($name)` / `mcp_unregister_server_skills($name)`: Removes tools or skills belonging to `$name` from `@TOOLS` / `%MCP_SKILLS`.
+- `mcp_execute_tool($tool_name, $arguments)`: Dispatches tool call over JSON-RPC `tools/call`, polls async tasks (`tasks/get`) with interactive `form`/`url` elicitation (`mcp_handle_elicitation`, `tasks/update`), and returns formatted result string.
+- `mcp_handle_elicitation($req)` / `mcp_read_resource($server_name, $uri)`: Handles interactive MCP 2.0 elicitation prompts and confirmed `resources/read` skill retrieval with `<untrusted_tool_output>` spotlighting.
 - `mcp_format_call_result($result)`: Extracts and joins `text` blocks from tool call response content array.
 - `mcp_init_all()`: Discovers and initiates connections to all configured servers at agent startup.
-- `handle_mcp_command($in_fh, $out_fh, $args)`: Subcommand dispatcher for `/mcp` (`list`, `add`, `remove`, `refresh`).
+- `handle_mcp_command($in_fh, $out_fh, $args)`: Subcommand dispatcher for `/mcp` (`list`, `add`, `remove`, `refresh`, `skills`).
 
 #### Lifecycle Hooks (`src/hooks.pl`)
 - `run_hook($event, $data)`: Runs the hook script for `$event` (if any) and returns a result hash (`status` = `skipped|ok|block|error`, `reason`, `updated_input`, `updated_result`, `additional_context`, `warning`). Never dies; fail-open.

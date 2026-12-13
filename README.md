@@ -58,7 +58,7 @@ Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js
 - **Multi-Provider AI**: Connects to **Anthropic Claude**, **Google Gemini** (with a free tier requiring no credit card), or **Local OpenAI-compatible models** (Ollama, `llama.cpp`, LocalAI on your LAN) with interactive runtime switching (`/claude`, `/gemini`, `/openai`, `/local`), endpoint normalization, and persistent config in `~/.code-agent/env`.
 - **Context & Token Budgeting**: Bounded context management with automatic and manual `/compact` tool output compaction, preserving strict `tool_use`/`tool_result` ID pairs while keeping pure-Perl JSON processing fast on constrained CPUs.
 - **Automated Perl 5.8.6 CI Enforcement**: Continuous integration enforces strict Perl 5.8.6 syntax compatibility across every commit using `scripts/check_minimum_version.pl` and GitHub Actions.
-- **Agentic Tool Execution & Remote MCP**: Autonomously inspects directories, searches files in-process (`grep`/`glob`), reads and edits code, runs shell commands with timeout/memory caps, fetches URLs, and connects to remote Model Context Protocol (MCP) servers.
+- **Agentic Tool Execution & Remote MCP 2.0**: Autonomously inspects directories, searches files in-process (`grep`/`glob`), reads and edits code, runs shell commands with timeout/memory caps, fetches URLs, and connects to remote Model Context Protocol (MCP 2.0 `2026-07-28` with automatic `1.x` fallback, async tasks, interactive elicitation, and remote skills) servers.
 - **Custom Instructions & Skills Discovery**: Automatically loads global (`~/.agents/AGENTS.md`) and project (`./AGENTS.md`) instructions, plus indexes global (`~/.agents/skills/<name>/SKILL.md`) and project (`./.agents/skills/<name>/SKILL.md`) skills via bounded 4 KB frontmatter scanning for lazy on-demand loading via `read_file`.
 - **Autonomous Sub-Agents**: Delegates complex tasks to specialized sub-agents with isolated conversation contexts (`plan` for read-only exploration and `build` for implementation), preserving context tokens and displaying progress in an indented tree view.
 - **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY`, with backward-compatible fallback to `CLAUDE_*`).
@@ -148,7 +148,7 @@ Available commands:
 | `/claude` | Switch active provider to **Anthropic Claude** (Claude Sonnet 4.5 / 3.7). |
 | `/gemini` | Switch active provider to **Google Gemini** (Gemini 2.5 Flash / Flash-Lite). |
 | `/openai`, `/local` | Switch active provider to **Local / OpenAI endpoint** (Ollama / LAN LLM). Interactively prompts for base URL (default `http://localhost:11434/v1`) and normalizes/persists config if unset. |
-| `/mcp` | **Model Context Protocol**: Manage, inspect, and connect remote MCP servers and tools. |
+| `/mcp` | **Model Context Protocol**: Manage, inspect, and connect remote MCP servers, tools, and skills (`/mcp list`, `add`, `remove`, `refresh`, `skills`). |
 | `/exit`, `/quit` | Exit the agent and return to shell. |
 
 ---
@@ -165,6 +165,7 @@ PPCodeAgent is equipped with 9 native tools (plus optional remote MCP tools) tha
 - **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
 - **`run_shell`**: Execute Unix commands in the host shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on constrained hardware.
 - **`fetch_url`**: Fetch web pages and API responses directly using system `curl` or the bundled modern TLS 1.2/1.3 PowerPC `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, or `FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
+- **`mcp_read_resource`**: Read remote MCP resource or skill URIs (`resources/read`) from connected MCP servers with `confirm_tool()` gating and `<untrusted_tool_output>` spotlighting.
 - **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget, conversation history, and optional `model` override (defaults to the main agent's active model).
 
 ### Sub-Agent Delegation & Context Isolation
@@ -538,6 +539,7 @@ export GEMINI_API_KEY="AIzaSy..."
 | `CODE_SESSION_AUTO_TITLE` | Automatic background LLM session titling (`1` = enabled, `0` = disabled) | `1` | `CLAUDE_SESSION_AUTO_TITLE` |
 | `CODE_MCP_CONFIG` | Custom path to MCP server configuration JSON file | Discovered automatically | `CLAUDE_MCP_CONFIG` |
 | `CODE_MCP_SERVERS` | Inline JSON string containing MCP server definitions | None | `CLAUDE_MCP_SERVERS` |
+| `CODE_MCP_TASK_TIMEOUT` | Async MCP 2.0 task polling timeout in seconds | `120` | `CLAUDE_MCP_TASK_TIMEOUT` |
 | `CODE_SYSTEM_INFO_FILE` | Custom path to detected hardware/software environment profile | `~/.code-agent/system.info` | `CLAUDE_SYSTEM_INFO_FILE` |
 | `CODE_HOOKS` | Lifecycle hooks kill switch: `0` disables all hooks; any other value enables them (see Lifecycle Hooks) | enabled | — |
 | `CODE_HOOKS_DIR` | Directory holding lifecycle hook scripts (`<event>.pl`) | `~/.code-agent/hooks` | — |
