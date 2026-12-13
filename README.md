@@ -20,7 +20,7 @@
 </p>
 
 ```text
-█·█·█  PPCodeAgent v1.4.7
+█·█·█  PPCodeAgent v1.4.8
  ▀ ▀   AI everywhere
 
  [gemini / gemini-2.5-flash]  mode: manual
