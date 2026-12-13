@@ -74,7 +74,7 @@ Credentials and runtime settings are placed in `~/.code-agent/env` (`chmod 0600`
   - Terminal & Retries: `CODE_TYPE_DELAY` (legacy `CLAUDE_TYPE_DELAY`), `CODE_MAX_RETRIES` (legacy `CLAUDE_MAX_RETRIES`), `CODE_RETRY_DELAY` (legacy `CLAUDE_RETRY_DELAY`).
   - Compaction & Sessions: `CODE_AUTO_COMPACT` (legacy `CLAUDE_AUTO_COMPACT`), `CODE_COMPACT_THRESHOLD_CHARS` (legacy `CLAUDE_COMPACT_THRESHOLD_CHARS`), `CODE_COMPACT_THRESHOLD_TURNS` (legacy `CLAUDE_COMPACT_THRESHOLD_TURNS`), `CODE_SESSIONS_DIR` (legacy `CLAUDE_SESSIONS_DIR`), `CODE_MAX_SESSIONS` (legacy `CLAUDE_MAX_SESSIONS`), `CODE_SESSION_AUTO_TITLE` (legacy `CLAUDE_SESSION_AUTO_TITLE`).
   - Lifecycle hooks: `CODE_HOOKS` (`0` = kill switch, any other value enabled), `CODE_HOOKS_DIR` (default `~/.code-agent/hooks`), `CODE_HOOK_TIMEOUT` (default `10` seconds). Hooks receive `CODE_AGENT_HOOK_EVENT`, `CODE_AGENT_SESSION_ID`, `CODE_AGENT_CWD`, `CODE_AGENT_TOOL_NAME`, `CODE_AGENT_AGENT_TYPE` and the recursion guard `CODE_AGENT_IN_HOOK=1`. The `examples/hooks/post-tool-use.pl` audit log defaults to `~/.code-agent/audit.jsonl` (`CODE_AUDIT_LOG`).
-  - Environment & Toolchain: `CODE_SYSTEM_INFO_FILE` (legacy `CLAUDE_SYSTEM_INFO_FILE`), `CODE_CURL` (legacy `CLAUDE_CURL`), `CODE_CACERT` (legacy `CLAUDE_CACERT`), `CODE_MCP_CONFIG` (legacy `CLAUDE_MCP_CONFIG`), `CODE_MCP_SERVERS` (legacy `CLAUDE_MCP_SERVERS`).
+  - Environment & Toolchain: `CODE_SYSTEM_INFO_FILE` (legacy `CLAUDE_SYSTEM_INFO_FILE`), `CODE_CURL` (legacy `CLAUDE_CURL`), `CODE_CACERT` (legacy `CLAUDE_CACERT`), `CODE_MCP_CONFIG` (legacy `CLAUDE_MCP_CONFIG`), `CODE_MCP_SERVERS` (legacy `CLAUDE_MCP_SERVERS`), `CODE_MCP_TASK_TIMEOUT` (legacy `CLAUDE_MCP_TASK_TIMEOUT`, default `120`).
 - Interactive `/openai` (and `/local`) switching automatically normalizes base URLs (via `normalize_openai_endpoint()`) and can persist them to `~/.code-agent/env` via `save_env_vars()`.
 - Remote MCP server configuration is discovered from `~/.code-agent/mcp.json`, `./mcp_servers.json`, or environment variables.
 
@@ -150,7 +150,7 @@ For in-depth architectural details, refer to the documentation in the [`context/
 11. `src/hooks.pl`: Lifecycle hook runner (`run_hook`, `hook_pre_tool_use`, `hook_post_tool_use`, `hook_user_prompt_submit`, `hook_session_start`, `hook_session_end`): runs `~/.code-agent/hooks/<event>.pl` with a JSON payload on stdin, fail-open, safety checks (regular file, no symlink, owner-only), `CODE_HOOK_TIMEOUT` with process-group kill, capability tiers per event.
 12. `src/tools.pl`: Tool definitions (`@TOOLS`, including `invoke_subagent`), confirmation helpers, Gemini setup helpers, `run_tool`.
 13. `src/subagents.pl`: Sub-agent orchestration (`run_subagent`), custom model resolution (`_resolve_subagent_model`), turn budgeting, and sub-agent tool-call loop.
-14. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC 2.0 protocol engine, dynamic tool discovery and registration, curl transport, and `/mcp` command handler.
+14. `src/mcp.pl`: Remote Model Context Protocol (MCP 2.0 / 1.x) client, JSON-RPC 2.0 protocol engine, `server/discover` + 1.x fallback, async tasks (`tasks/get`, `tasks/cancel`), interactive elicitation (`tasks/update`), remote `skills/list` & `resources/read`, dynamic tool discovery, curl transport, and `/mcp` command handler.
 15. `src/terminal.pl`: Pure-Perl interactive readline implementation with history and ANSI cursor positioning.
 16. `src/markdown.pl`: Pure-Perl 5.8.6 Markdown renderer tailored for Mac OS X 10.4 Tiger `Terminal.app` (`render_markdown`, `format_inline_markdown`, ASCII tables, and standalone CLI preview mode).
 17. `src/ui.pl`: Formatting helpers for tool calls, session resume summaries, sub-agent tree visuals, summaries, thinking status, and ANSI-aware `slow_print`.
@@ -164,7 +164,7 @@ Optional user scripts `~/.code-agent/hooks/<event>.pl` (events: `pre-tool-use`, 
 - Safety: only files under the hooks dir, regular, not a symlink, owned by the user, not group/world-writable (same for the directory). Timeout (`CODE_HOOK_TIMEOUT`, default 10s) kills the whole process group; grandchildren left by a normally exiting hook are not killed. Output caps (64 KB stdout / 8 KB stderr) are enforced on read.
 - The displayed tool call and the saved transcript show the input the model sent, not the `updatedInput` rewrite.
 - Hooks cannot rely on `JSON::PP` (absent on Perl 5.8.6); examples in `examples/hooks/` fall back to regexes. They are best-effort, not a sandbox.
-- `src/tools.pl` is at the 1000-line limit: hook logic belongs in `src/hooks.pl`, not `tools.pl`.
+- Hook logic belongs in `src/hooks.pl`, not `tools.pl`, to keep modules within the 500-line limit.
 
 #### Build Tool Usage (`build.pl`)
 - `perl build.pl`: Concatenates `src/*.pl`, applies `chmod 0755`, runs `perl -c code-agent.pl`.
@@ -184,6 +184,7 @@ Follow these rules on every task:
 4. **Preserve Raw STDIN / UTF-8 Separation**: Keep STDIN as raw bytes to prevent multibyte boundary corruption in Perl 5.8.6 PerlIO. Decode explicitly at line or buffer boundaries.
 5. **Preserve User Confirmations on Side Effects**: All filesystem modifications (`write_file`, `edit_file`), command executions (`run_shell`), and remote MCP tool calls (`mcp__<server>__<tool>`) MUST check user permissions via `confirm_tool()`, which respects `$AUTO_MODE` (controlled by `/auto` and `/manual` slash commands or `$ENV{CODE_AUTO_MODE}` with fallback to `$ENV{CLAUDE_AUTO_MODE}`) and delegates to interactive `confirm()` when in manual mode. Outputs from remote MCP tools and file/shell executions must remain protected via untrusted output spotlighting (`<untrusted_tool_output>`). Direct user prompts (e.g. saving API keys) must continue using `confirm()`.
 6. **Preserve Strict Tool Pairing During Compaction**: When managing session context and compaction (`compact_session_history`), every `tool_result` block MUST remain paired with its corresponding `tool_use_id` and retain its role in the message sequence. Never produce orphaned tool uses or results.
+7. **500-Line Maximum File Size**: Hand-maintained Perl files (`build.pl`, `src/*.pl`, `t/*.t`, `scripts/*.pl`, `examples/hooks/*.pl`) MUST NOT exceed 500 lines (excluding the generated `code-agent.pl` artifact). Split oversized files along functional boundaries rather than growing them past 500 lines. Enforced via `scripts/check_line_limit.pl` and `t/file_line_limit.t`.
 
 ---
 

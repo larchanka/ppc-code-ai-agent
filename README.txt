@@ -58,7 +58,7 @@ Chat naturally or enter slash commands at the prompt:
 - /sysinfo : View detected hardware & OS environment table (alias: /system)
 - /models  : View and switch available AI models
 - /ctx     : View or set max output tokens (default: 16k; e.g. /ctx 64k)
-- /mcp     : Manage remote MCP servers (/mcp list, add, remove, refresh)
+- /mcp     : Manage remote MCP servers (/mcp list, add, remove, refresh, skills)
 - /claude  : Switch to Anthropic Claude
 - /gemini  : Switch to Google Gemini
 - /openai  : Switch to OpenAI/local endpoint (prompts URL; alias: /local)
@@ -115,8 +115,10 @@ Configure remote HTTP/JSON-RPC MCP servers in ~/.code-agent/mcp.json,
     }
   }
 }
-Custom instructions load automatically from ~/.agents/AGENTS.md and
-./AGENTS.md. Reusable skills in ~/.agents/skills/<name>/SKILL.md and
+Supports MCP 2.0 (2026-07-28 stateless server/discover, async tasks,
+elicitation, and remote skills/list via mcp_read_resource) with automatic
+fallback to MCP 1.x (2024-11-05). Custom instructions load automatically from
+~/.agents/AGENTS.md and ./AGENTS.md. Reusable skills in ~/.agents/skills/<name>/SKILL.md and
 ./.agents/skills/<name>/SKILL.md are indexed by frontmatter and loaded on
 demand via read_file.
 
@@ -184,6 +186,7 @@ All CODE_* settings fall back automatically to legacy CLAUDE_* variables:
 - CODE_SESSION_AUTO_TITLE       : LLM session auto-titling (1 or 0)
 - CODE_MCP_CONFIG               : Custom path to MCP JSON config file
 - CODE_MCP_SERVERS              : Inline JSON string of MCP server defs
+- CODE_MCP_TASK_TIMEOUT         : Async MCP task polling timeout (default: 120)
 - CODE_SYSTEM_INFO_FILE         : Path to detected system.info profile
 - CODE_HOOKS                    : "0" disables all hooks (default: enabled)
 - CODE_HOOKS_DIR                : Hook scripts directory (~/.code-agent/hooks)
