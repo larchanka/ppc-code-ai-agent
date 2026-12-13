@@ -12,6 +12,7 @@ my @MODULES = (
     'src/system_info.pl',
     'src/prompts.pl',
     'src/prompts_context.pl',
+    'src/interrupt.pl',
     'src/json.pl',
     'src/transport.pl',
     'src/providers_request.pl',
