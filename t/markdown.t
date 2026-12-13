@@ -153,7 +153,7 @@ ok(defined &format_inline_markdown, 'format_inline_markdown subroutine is define
     my $md_script = File::Spec->catfile($root_dir, 'src', 'markdown.pl');
     my $tmp_md = File::Spec->catfile($root_dir, 't', 'tmp_sample_test.md');
     open my $fh, '>', $tmp_md or die "Cannot write $tmp_md: $!";
-    print $fh "# CLI Heading\n- item **one**\n";
+    print $fh "# CLI Heading\n- item **one**\n\n| ColA | ColB |\n|---|---|\n| v1 | v2 |\n";
     close $fh;
 
     my $out_file = `NO_COLOR=1 "$^X" "$md_script" "$tmp_md" 2>&1`;
@@ -163,6 +163,7 @@ ok(defined &format_inline_markdown, 'format_inline_markdown subroutine is define
     is($exit_code, 0, 'Standalone src/markdown.pl exits with 0');
     like($out_file, qr/CLI Heading/, 'Standalone src/markdown.pl renders heading from file argument');
     like($out_file, qr/\* item one/, 'Standalone src/markdown.pl renders list item from file argument');
+    like($out_file, qr/\|\s*ColA\s*\|\s*ColB\s*\|/, 'Standalone src/markdown.pl renders table from file argument');
 }
 
 # Slice 7: ANSI-aware slow_print

@@ -11,9 +11,18 @@ my $root_dir       = abs_path(dirname(__FILE__) . '/..');
 my $header_file    = "$root_dir/src/header.pl";
 my $json_file      = "$root_dir/src/json.pl";
 my $transport_file = "$root_dir/src/transport.pl";
+my $tools_file_file = "$root_dir/src/tools_file.pl";
+my $tools_exec_file = "$root_dir/src/tools_exec.pl";
 my $tools_file     = "$root_dir/src/tools.pl";
-my $providers_file = "$root_dir/src/providers.pl";
-my $mcp_file       = "$root_dir/src/mcp.pl";
+my $providers_request_file  = "$root_dir/src/providers_request.pl";
+my $providers_response_file = "$root_dir/src/providers_response.pl";
+my $providers_file          = "$root_dir/src/providers.pl";
+my $mcp_config_file    = "$root_dir/src/mcp_config.pl";
+my $mcp_protocol_file  = "$root_dir/src/mcp_protocol.pl";
+my $mcp_transport_file = "$root_dir/src/mcp_transport.pl";
+my $mcp_client_file    = "$root_dir/src/mcp_client.pl";
+my $mcp_exec_file      = "$root_dir/src/mcp_exec.pl";
+my $mcp_file           = "$root_dir/src/mcp.pl";
 
 sub run_module_snippet {
     my ($files, $snippet, %env) = @_;
@@ -50,10 +59,10 @@ sub run_module_snippet {
 }
 
 # ==================================================================
-# 1. src/providers.pl: _gemini_thinking_config()
+# 1. src/providers_request.pl: _gemini_thinking_config()
 # ==================================================================
 {
-    my $files = [$header_file, $json_file, $providers_file];
+    my $files = [$header_file, $json_file, $providers_request_file, $providers_response_file, $providers_file];
 
     # Gemini 3.x: checks thinkingLevel
     my $test_gemini3 = q{
@@ -139,10 +148,10 @@ sub run_module_snippet {
 }
 
 # ==================================================================
-# 2. src/mcp.pl: get_mcp_config_path()
+# 2. src/mcp_config.pl: get_mcp_config_path()
 # ==================================================================
 {
-    my $files = [$header_file, $json_file, $transport_file, $tools_file, $mcp_file];
+    my $files = [$header_file, $json_file, $transport_file, $tools_file_file, $tools_exec_file, $tools_file, $mcp_config_file];
 
     my $test_path = q{
         my $p = get_mcp_config_path();
@@ -173,10 +182,10 @@ sub run_module_snippet {
 }
 
 # ==================================================================
-# 3. src/mcp.pl: load_mcp_servers() with MCP_SERVERS env
+# 3. src/mcp_config.pl: load_mcp_config() with MCP_SERVERS env
 # ==================================================================
 {
-    my $files = [$header_file, $json_file, $transport_file, $tools_file, $mcp_file];
+    my $files = [$header_file, $json_file, $transport_file, $tools_file_file, $tools_exec_file, $tools_file, $mcp_config_file];
 
     my $test_servers = q{
         my $srv = load_mcp_config();
@@ -212,10 +221,10 @@ sub run_module_snippet {
 }
 
 # ==================================================================
-# 4. src/mcp.pl: _mcp_get_curl() and _mcp_get_cacert()
+# 4. src/mcp_transport.pl: _mcp_get_curl() and _mcp_get_cacert()
 # ==================================================================
 {
-    my $files = [$header_file, $json_file, $transport_file, $tools_file, $mcp_file];
+    my $files = [$header_file, $json_file, $transport_file, $tools_file_file, $tools_exec_file, $tools_file, $mcp_config_file, $mcp_protocol_file, $mcp_transport_file];
 
     my $test_curl = q{
         print _mcp_get_curl();

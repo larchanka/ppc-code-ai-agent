@@ -9,6 +9,7 @@ use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+require "$root_dir/src/system_info_detect.pl";
 require "$root_dir/src/system_info.pl";
 
 our $CACHED_SYSTEM_INFO;

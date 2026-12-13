@@ -9,8 +9,10 @@ use Cwd qw(abs_path);
 use Encode qw(decode FB_DEFAULT);
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
+require "$root_dir/src/system_info_detect.pl";
 require "$root_dir/src/system_info.pl";
 require "$root_dir/src/prompts.pl";
+require "$root_dir/src/prompts_context.pl";
 
 # ------------------------------------------------------------------
 # Slice 1: Defensive guard in _wrap_cell_text

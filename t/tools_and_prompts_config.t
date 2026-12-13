@@ -8,11 +8,16 @@ use File::Temp qw(tempdir);
 use File::Spec;
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
-my $header_file      = "$root_dir/src/header.pl";
-my $system_info_file = "$root_dir/src/system_info.pl";
-my $prompts_file     = "$root_dir/src/prompts.pl";
+my $header_file          = "$root_dir/src/header.pl";
+my $tool_params_file        = "$root_dir/src/tool_params.pl";
+my $system_info_detect_file = "$root_dir/src/system_info_detect.pl";
+my $system_info_file        = "$root_dir/src/system_info.pl";
+my $prompts_file         = "$root_dir/src/prompts.pl";
+my $prompts_context_file = "$root_dir/src/prompts_context.pl";
 my $json_file        = "$root_dir/src/json.pl";
 my $transport_file   = "$root_dir/src/transport.pl";
+my $tools_file_file  = "$root_dir/src/tools_file.pl";
+my $tools_exec_file  = "$root_dir/src/tools_exec.pl";
 my $tools_file       = "$root_dir/src/tools.pl";
 
 sub run_module_snippet {
@@ -96,7 +101,7 @@ SNIP
 # 3. src/tools.pl: _tool_run_shell timeout and max_output resolution
 # ==================================================================
 {
-    my $files = [$header_file, $system_info_file, $prompts_file, $json_file, $transport_file, $tools_file];
+    my $files = [$header_file, $tool_params_file, $system_info_detect_file, $system_info_file, $prompts_file, $prompts_context_file, $json_file, $transport_file, $tools_file_file, $tools_exec_file, $tools_file];
 
     my $shell_snippet = <<'SNIP';
 no warnings 'redefine';
@@ -172,7 +177,7 @@ SNIP
 # 4. src/tools.pl: _tool_fetch_url max_bytes, curl, and cacert resolution
 # ==================================================================
 {
-    my $files = [$header_file, $system_info_file, $prompts_file, $json_file, $transport_file, $tools_file];
+    my $files = [$header_file, $tool_params_file, $system_info_detect_file, $system_info_file, $prompts_file, $prompts_context_file, $json_file, $transport_file, $tools_file_file, $tools_exec_file, $tools_file];
 
     # Snippet that intercepts curl execution via mock script or inspects parameters
     my $fetch_snippet = <<'SNIP';
