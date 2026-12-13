@@ -156,16 +156,16 @@ sub _mcp_is_discover_unsupported {
     return 0 unless defined $res && ref($res) eq 'HASH';
 
     my $http_code = defined $res->{_http_code} ? $res->{_http_code} : 0;
-    return 1 if $http_code == 405 || $http_code == 501;
+    return 1 if $http_code == 400 || $http_code == 405 || $http_code == 501;
 
     if (ref($res->{error}) eq 'HASH') {
         my $code = $res->{error}{code};
         return 1 if defined $code && ($code == -32601 || $code == -32600);
         my $msg = $res->{error}{message} || '';
-        return 1 if $msg =~ /method not found|unknown method/i;
+        return 1 if $msg =~ /method not found|unknown method|unsupported protocol version/i;
     }
 
-    return 1 if defined $err && $err =~ /method not found|unknown method/i;
+    return 1 if defined $err && $err =~ /method not found|unknown method|unsupported protocol version|header mismatch/i;
     return 0;
 }
 

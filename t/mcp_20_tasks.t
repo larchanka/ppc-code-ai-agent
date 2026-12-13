@@ -236,6 +236,30 @@ our ($MCP_TIMEOUT, $MCP_TASK_TIMEOUT, $MCP_PROTOCOL_VERSION, $MCP_LEGACY_PROTOCO
     delete $main::MCP_SERVERS{srv_405};
     unlink $cnt_file if -e $cnt_file;
 
+    # 2b. HTTP 400 (Unsupported protocol version / Header mismatch) on server/discover falls back to 1.x
+    for my $case (
+        { name => 'yonote_400',     body => 'Bad Request: Unsupported protocol version: 2026-07-28 (supported versions: 2024-11-05)' },
+        { name => 'yandex_400',     body => 'Header mismatch: Mcp-Method does not match request method' },
+    ) {
+        local $ENV{MOCK_CURL_HTTP_SEQUENCE} = '400, 200, 200, 200';
+        local $ENV{MOCK_CURL_RESP_SEQUENCE} = join("\n",
+            $case->{body},
+            '{"jsonrpc":"2.0","result":{"protocolVersion":"2024-11-05"},"id":10}',
+            '{"jsonrpc":"2.0","result":{},"id":11}',
+            '{"jsonrpc":"2.0","result":{"tools":[{"name":"t400","description":"400 fallback"}]},"id":12}'
+        );
+        $main::MCP_SERVERS{$case->{name}} = {
+            name => $case->{name}, url => 'http://srv400.local/mcp', headers => {}, status => 'disconnected', tools => [],
+        };
+        my ($ok_400, $cnt_400) = mcp_connect_server($case->{name});
+        is($ok_400, 1, "HTTP 400 ($case->{name}) on server/discover falls back to 1.x");
+        is($cnt_400, 1, "Registered 1 tool after HTTP 400 ($case->{name}) fallback");
+        is($main::MCP_SERVERS{$case->{name}}{mcp_mode}, '1.x', "HTTP 400 ($case->{name}) sets mcp_mode to 1.x");
+        mcp_disconnect_server($case->{name});
+        delete $main::MCP_SERVERS{$case->{name}};
+        unlink $cnt_file if -e $cnt_file;
+    }
+
     # 3. parse_mcp_config preserves protocolVersion and skips server/discover when pinned to 2024-11-05
     my $parsed = parse_mcp_config('{"mcpServers":{"pinned":{"url":"http://pinned.local/mcp","protocolVersion":"2024-11-05"}}}');
     is($parsed->{pinned}{protocol_version}, '2024-11-05', "parse_mcp_config preserves protocolVersion as protocol_version");
