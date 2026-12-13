@@ -304,6 +304,13 @@ our $FETCH_MAX_OUTPUT = defined $env_fetch_max && $env_fetch_max =~ /^\d+$/ && $
     ? int($env_fetch_max)
     : 32768;
 
+# Default MCP async task polling timeout in seconds. Overridable via CODE_MCP_TASK_TIMEOUT
+# or legacy CLAUDE_MCP_TASK_TIMEOUT.
+my $env_mcp_task_timeout = env_lookup('CODE_MCP_TASK_TIMEOUT', 'CLAUDE_MCP_TASK_TIMEOUT');
+our $MCP_TASK_TIMEOUT = defined $env_mcp_task_timeout && $env_mcp_task_timeout =~ /^\d+$/ && $env_mcp_task_timeout > 0
+    ? int($env_mcp_task_timeout)
+    : 120;
+
 # Active conversation session and monotonic ID sequence counter.
 our $CURRENT_SESSION = undef;
 our $SESSION_COUNTER = 0;
@@ -314,7 +321,7 @@ our $CURRENT_SUBAGENT_TYPE = undef;
 our $HOOK_SESSION_CONTEXT = '';
 
 # Remote MCP and tool output tracking globals
-our (%MCP_SERVERS, %MCP_TOOLS, %UNTRUSTED_OUTPUT_TOOLS);
+our (%MCP_SERVERS, %MCP_TOOLS, %MCP_SKILLS, %UNTRUSTED_OUTPUT_TOOLS);
 
 # (Re)configures $API_KEY, $MODEL, $API_URL, etc. according to $provider.
 # Called at startup and by /claude and /gemini commands during conversation.

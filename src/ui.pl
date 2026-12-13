@@ -348,7 +348,9 @@ sub show_banner {
         }
         my $total = scalar(keys %MCP_SERVERS);
         my $tools_count = scalar(keys %MCP_TOOLS);
-        print $out_fh " MCP: $connected/$total servers connected ($tools_count tools)\n";
+        my $skills_count = scalar(keys %MCP_SKILLS);
+        my $skills_suffix = $skills_count > 0 ? ", $skills_count skills" : '';
+        print $out_fh " MCP: $connected/$total servers connected ($tools_count tools$skills_suffix)\n";
     }
     print $out_fh " Type /help for commands, /models to switch model.\n";
 }
