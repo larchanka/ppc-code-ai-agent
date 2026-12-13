@@ -233,7 +233,7 @@ sub save_env_vars {
 
 # Theme-safe ANSI attributes (zero hardcoded colors; adapts to Terminal profile)
 our $COLOR_RESET     = "\x1b[0m";
-our $COLOR_USER      = "\x1b[34m";   # Default foreground (avoids \e[2m dim which blends into background on Leopard/Tiger)
+our $COLOR_USER      = "\x1b[90m";   # Bright black / dark gray for user input text
 our $COLOR_MODEL     = "\x1b[35m";   # Bold (high contrast using profile's bold setting)
 our $COLOR_DIM       = "\x1b[33m";   # Dim (for compact tool invocation summaries)
 our $COLOR_SUBAGENT  = "\x1b[36m";   # Cyan (for sub-agent trees and badges)
