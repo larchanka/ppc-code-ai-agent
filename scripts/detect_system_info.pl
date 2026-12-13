@@ -12,6 +12,9 @@ use Cwd qw(abs_path);
 my $script_dir = dirname(abs_path($0));
 my $root_dir   = dirname($script_dir);
 
+my $sysinfo_detect_pl = File::Spec->catfile($root_dir, 'src', 'system_info_detect.pl');
+require $sysinfo_detect_pl;
+
 my $sysinfo_pl = File::Spec->catfile($root_dir, 'src', 'system_info.pl');
 require $sysinfo_pl;
 
