@@ -125,6 +125,18 @@ our @TOOLS = (
             required => ['task'],
         },
     },
+    {
+        name => 'mcp_read_resource',
+        description => 'Read a resource or remote skill (e.g. skill:// URI) from a connected MCP server',
+        input_schema => {
+            type => 'object',
+            properties => {
+                server => { type => 'string', description => 'Name of the connected MCP server' },
+                uri    => { type => 'string', description => 'Resource or skill URI to read (e.g. skill://...)' },
+            },
+            required => ['server', 'uri'],
+        },
+    },
 );
 
 sub confirm {
@@ -156,24 +168,29 @@ sub get_subagent_tools {
         return \@plan_tools;
     }
     # 'build' or any other: all tools EXCEPT invoke_subagent (prevent recursive delegation)
-    my @build_tools = grep { $_->{name} ne 'invoke_subagent' } @TOOLS;
+    # and mcp_read_resource (sub-agents omit <available_skills>)
+    my @build_tools = grep { $_->{name} ne 'invoke_subagent' && $_->{name} ne 'mcp_read_resource' } @TOOLS;
     return \@build_tools;
 }
 
 %UNTRUSTED_OUTPUT_TOOLS = (
-    read_file       => 1,
-    list_dir        => 1,
-    grep            => 1,
-    glob            => 1,
-    run_shell       => 1,
-    fetch_url       => 1,
-    invoke_subagent => 1,
+    read_file         => 1,
+    list_dir          => 1,
+    grep              => 1,
+    glob              => 1,
+    run_shell         => 1,
+    fetch_url         => 1,
+    invoke_subagent   => 1,
+    mcp_read_resource => 1,
 );
 
 sub format_tool_result {
     my ($name, $result) = @_;
     $result = '' unless defined $result;
     return $result unless defined $name && ($UNTRUSTED_OUTPUT_TOOLS{$name} || exists $MCP_TOOLS{$name} || $name =~ /^mcp__/);
+    if ($result =~ /^\Q<untrusted_tool_output tool="$name">\E\n([\s\S]*)\n<\/untrusted_tool_output>$/) {
+        return $result if $1 !~ /<\/(?i:untrusted_tool_output)\b/;
+    }
 
     my $sanitized = $result;
     $sanitized =~ s{<(/(?i:untrusted_tool_output)\b)}{<\\$1}g;
@@ -779,16 +796,22 @@ sub _tool_invoke_subagent {
     return run_subagent($task, $subagent_type, $input->{model});
 }
 
+sub _tool_mcp_read_resource {
+    my ($input) = @_;
+    return mcp_read_resource($input->{server}, $input->{uri});
+}
+
 my %BUILTIN_TOOL_HANDLERS = (
-    read_file       => \&_tool_read_file,
-    write_file      => \&_tool_write_file,
-    edit_file       => \&_tool_edit_file,
-    list_dir        => \&_tool_list_dir,
-    grep            => \&_tool_grep,
-    glob            => \&_tool_glob,
-    run_shell       => \&_tool_run_shell,
-    fetch_url       => \&_tool_fetch_url,
-    invoke_subagent => \&_tool_invoke_subagent,
+    read_file         => \&_tool_read_file,
+    write_file        => \&_tool_write_file,
+    edit_file         => \&_tool_edit_file,
+    list_dir          => \&_tool_list_dir,
+    grep              => \&_tool_grep,
+    glob              => \&_tool_glob,
+    run_shell         => \&_tool_run_shell,
+    fetch_url         => \&_tool_fetch_url,
+    invoke_subagent   => \&_tool_invoke_subagent,
+    mcp_read_resource => \&_tool_mcp_read_resource,
 );
 
 sub run_tool {

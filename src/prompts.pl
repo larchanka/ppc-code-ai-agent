@@ -436,18 +436,45 @@ sub discover_skills {
     return \@skills;
 }
 
+sub _sanitize_skill_field {
+    my ($val) = @_;
+    return '' unless defined $val;
+    $val =~ s/[\r\n]+/ /g;
+    $val =~ s{<(/?available_skills\b)}{<\\$1}gi;
+    return $val;
+}
+
 # Formats discovered skills into a compact <available_skills> XML block for on-demand loading.
 sub get_skills_context {
     my ($home_dir, $cwd) = @_;
     my $skills = discover_skills($home_dir, $cwd);
-    return '' unless defined $skills && @$skills;
+    $skills = [] unless defined $skills;
 
-    my @lines = (
-        '<available_skills>',
-        'When a task matches a skill below, use read_file on its path to load its full instructions before proceeding:',
-    );
+    my @remote_skills;
+    if (%MCP_SKILLS) {
+        @remote_skills = sort {
+            ((defined $a->{server} ? $a->{server} : '') cmp (defined $b->{server} ? $b->{server} : ''))
+                || ($a->{name} cmp $b->{name})
+        } grep { ref($_) eq 'HASH' && defined $_->{name} && length $_->{name} } values %MCP_SKILLS;
+    }
+
+    return '' unless @$skills || @remote_skills;
+
+    my $hint = @remote_skills
+        ? 'When a task matches a skill below, use read_file on its path (or mcp_read_resource on its server and uri for [mcp:*] skills) to load its full instructions before proceeding:'
+        : 'When a task matches a skill below, use read_file on its path to load its full instructions before proceeding:';
+
+    my @lines = ('<available_skills>', $hint);
     for my $s (@$skills) {
         push @lines, "- [$s->{scope}] $s->{name}: $s->{description} (path: $s->{path})";
+    }
+    for my $rs (@remote_skills) {
+        my $srv  = _sanitize_skill_field(defined $rs->{server} ? $rs->{server} : 'remote');
+        my $name = _sanitize_skill_field($rs->{name});
+        my $desc = _sanitize_skill_field($rs->{description});
+        my $uri  = _sanitize_skill_field($rs->{uri});
+        my $uri_part = length($uri) ? " (uri: $uri)" : '';
+        push @lines, "- [mcp:$srv] $name: $desc$uri_part";
     }
     push @lines, '</available_skills>';
     return join("\n", @lines);
