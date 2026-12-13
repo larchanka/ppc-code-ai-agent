@@ -1,159 +1,133 @@
-# Tasks: Interrupt with Double `Esc` (Issue #48)
+# Implementation Checklist: CLI `-c` (`--continue`) and `-p` (`--print`)
 
-## Task 1: Create `src/interrupt.pl` and register in `build.pl`
-
-**Description:** Implement the core double-`Esc` interrupt module in `src/interrupt.pl` (state machine with `0.5s` window, CSI/escape-sequence filtering, `stty -icanon -echo` save/restore with `END` guard, non-blocking `select()` polling, `interruptible_sleep()`, and `__INTERRUPTED__` helpers) and register it in `build.pl` and `t/build.t`.
+## Task 1: Extract `src/cli.pl` and extend `parse_cli_args`
+**Description:** Create `src/cli.pl` by moving `parse_cli_args` and `init_startup_session` out of `src/main.pl`, register `src/cli.pl` in `build.pl` (before `src/main.pl`) and `t/build.t`, and extend `parse_cli_args` to support `-c`, `--continue`, `-p <text>`, `-p=<text>`, `--print <text>`, and `--print=<text>`.
 
 **Acceptance criteria:**
-- [x] `src/interrupt.pl` implements `begin_interrupt_watch`, `end_interrupt_watch`, `is_interrupt_watch_active`, `is_interrupted`, `trigger_interrupt`, `check_interrupt`, `die_if_interrupted`, `is_interrupt_error`, and `interruptible_sleep` in strict Perl 5.8.6.
-- [x] `build.pl` includes `src/interrupt.pl` in `@MODULES`, and `t/build.t` is updated for 36 modules.
-- [x] Terminal `stty` state is only modified when `-t STDIN` is true and is always restored on `end_interrupt_watch` or process exit.
+- [x] `parse_cli_args(['-c'])` and `parse_cli_args(['--continue'])` return `{ continue => 1 }`
+- [x] `parse_cli_args(['-p', 'hello'])`, `parse_cli_args(['-p=hello'])`, `parse_cli_args(['--print', 'hello'])`, and `parse_cli_args(['--print=hello'])` return `{ prompt => 'hello' }`
+- [x] `-p` / `--print` at end of args without a value yields `{ prompt => '' }`
+- [x] Combined flags (e.g. `['-c', '-p', 'follow up']`) parse both `continue => 1` and `prompt => 'follow up'`
+- [x] `src/main.pl` and `src/cli.pl` remain under 500 lines each
 
 **Verification:**
-- [x] Build succeeds: `perl build.pl && perl build.pl --check`
-- [x] Tests pass: `prove -I. t/build.t t/file_line_limit.t t/minimum_version.t`
+- [x] Unit tests in `t/session_cli.t` pass for all `parse_cli_args` cases
+- [x] `perl build.pl && perl build.pl --check` succeeds
+- [x] `prove -I. t/build.t t/file_line_limit.t` passes
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `src/interrupt.pl` (new)
+- `src/cli.pl` (new)
+- `src/main.pl`
 - `build.pl`
 - `t/build.t`
+- `t/session_cli.t`
 
-**Estimated scope:** Medium (3 files)
-
----
-
-## Checkpoint: After Task 1
-- [x] `perl build.pl --check` passes
-- [x] `t/build.t`, `t/file_line_limit.t`, `t/minimum_version.t` pass
+**Estimated scope:** Medium (5 files)
 
 ---
 
-## Task 2: Make API transport and `slow_print` interruptible
-
-**Description:** Poll `check_interrupt()` in `_wait_curl_timer` (`src/transport.pl`) every `0.05s` (while still updating the thinking status every `1s`), kill the `curl` child and die with `__INTERRUPTED__` if triggered, avoid retrying on interrupt errors in `call_api`, use `interruptible_sleep()` for retry delays, and check `check_interrupt()` in `slow_print` (`src/ui.pl`).
+## Task 2: Implement `-c` / `--continue` in `init_startup_session`
+**Description:** Update `init_startup_session` in `src/cli.pl` to handle `$opts->{continue}` by querying `list_sessions({ cwd => $cwd, limit => 1 })` using `eval { cwd() }`. If a matching session exists and loads cleanly, set `$CURRENT_SESSION`, initialize stats, and mark `$opts->{_resumed} = 1`. If no session exists for the current directory (or it cannot be loaded), start a new session via `get_current_session()` with `$opts->{_resumed} = 0` and return `1`. Reject conflicting `--session` + `-c`/`--continue` flags with an explicit `STDERR` error and return `0`.
 
 **Acceptance criteria:**
-- [x] `_wait_curl_timer` kills the forked `curl` process and throws `__INTERRUPTED__` within ~50ms of double-`Esc`.
-- [x] `call_api` does not retry when `_call_api_once` throws an interrupt error, and retry backoff uses `interruptible_sleep`.
-- [x] `slow_print` stops printing and calls `die_if_interrupted()` if interrupted mid-output.
+- [x] `code -c` resumes the most recently updated session whose `cwd` matches the current working directory
+- [x] Sessions from other directories are ignored when selecting the session to resume
+- [x] If no session exists for the current directory, `init_startup_session` starts a new session, sets `$opts->{_resumed} = 0`, and returns `1`
+- [x] If both `--session` and `-c`/`--continue` are provided, `init_startup_session` prints an error to `$err_fh` and returns `0`
+- [x] Interactive startup uses `$opts->{_resumed}` so resume summary and `hook_session_start('resume')` only run when an existing session was actually resumed (`'startup'` when a new session was started)
 
 **Verification:**
-- [x] Build succeeds: `perl build.pl`
-- [x] Existing transport/UI tests pass: `prove -I. t/call_api.t t/retry.t t/thinking_visuals.t`
+- [x] Unit tests in `t/session_cli.t` cover `cwd` matching, ignoring other `cwd`s, starting a new session when project has no history, and `--session` + `-c` conflict
+- [x] `prove -I. t/session_cli.t` passes
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
-- `src/transport.pl`
-- `src/ui.pl`
-
-**Estimated scope:** Small (2 files)
-
----
-
-## Task 3: Make shell execution, `fetch_url`, and MCP task polling interruptible
-
-**Description:** Check `check_interrupt()` in `_execute_shell_command` (`src/tools_exec.pl`) to kill the child process tree and throw `__INTERRUPTED__`, refactor `_tool_fetch_url` (`src/tools_exec.pl`) to fork `curl` and poll `waitpid` + `check_interrupt()`, and replace `select()` in `_mcp_poll_task` (`src/mcp_exec.pl`) with `interruptible_sleep()` (cancelling the remote MCP task on interrupt).
-
-**Acceptance criteria:**
-- [x] `_execute_shell_command` kills the child process group via `_kill_process_tree($pid)` and throws `__INTERRUPTED__` when double-`Esc` is pressed.
-- [x] `_tool_fetch_url` forks `curl`, respects timeout, kills child on double-`Esc`, and throws `__INTERRUPTED__`.
-- [x] `_mcp_poll_task` uses `interruptible_sleep()` and attempts `tasks/cancel` before throwing `__INTERRUPTED__`.
-
-**Verification:**
-- [x] Build succeeds: `perl build.pl`
-- [x] Existing tool/MCP tests pass: `prove -I. t/shell_timeout_truncation.t t/tool_fetch_url.t t/mcp_20_tasks.t`
-
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `src/tools_exec.pl`
-- `src/mcp_exec.pl`
-
-**Estimated scope:** Small (2 files)
-
----
-
-## Task 4: Support double-`Esc` in confirmation prompts and sub-agents
-
-**Description:** Update `read_line_interactive` (`src/terminal.pl`) so consecutive `\x1b` bytes during an active interrupt watch trigger interrupt and return `undef`, ensure `confirm_tool` (`src/tools.pl`) calls `die_if_interrupted()`, and update `run_subagent` (`src/subagents.pl`) to catch/propagate interrupts with `format_subagent_finish(..., "Interrupted")`.
-
-**Acceptance criteria:**
-- [x] Pressing `Esc` twice at a `confirm_tool` prompt aborts the entire request instead of only cancelling that single tool.
-- [x] `run_subagent` stops immediately on double-`Esc` during API calls or tool calls, prints `"Interrupted"` status, and propagates `__INTERRUPTED__` to the caller.
-
-**Verification:**
-- [x] Build succeeds: `perl build.pl`
-- [x] Existing subagent/tool tests pass: `prove -I. t/subagents.t t/subagents_tools.t`
-
-**Dependencies:** Task 1, Task 2, Task 3
-
-**Files likely touched:**
-- `src/terminal.pl`
-- `src/tools.pl`
-- `src/subagents.pl`
-
-**Estimated scope:** Medium (3 files)
-
----
-
-## Checkpoint: After Tasks 2-4
-- [x] `perl build.pl` succeeds
-- [x] Existing test suite passes with no regressions
-
----
-
-## Task 5: Integrate interrupt lifecycle and session cleanup in `src/main.pl`
-
-**Description:** Wrap the request execution loop in `src/main.pl` with `begin_interrupt_watch()` / `end_interrupt_watch()`, catch `__INTERRUPTED__` around `auto_compact_session_if_needed`, `call_api`, `slow_print`, and `run_tool`, fill `"Interrupted by user."` `tool_result` blocks for any uncompleted `tool_use` blocks in the current assistant message, print a clean interrupt notice, save the session, and return to the `User>` prompt.
-
-**Acceptance criteria:**
-- [x] Pressing `Esc` twice during a request stops execution immediately, restores terminal state and cursor, prints `* Interrupted by user.`, saves the session, and returns to `User>`.
-- [x] Every `tool_use` block in `$session->{messages}` has a matching `tool_result` block after interruption.
-- [x] `src/main.pl` remains under 500 lines.
-
-**Verification:**
-- [x] Build succeeds: `perl build.pl && perl build.pl --check`
-- [x] Line limit check passes: `perl scripts/check_line_limit.pl`
-
-**Dependencies:** Task 1, Task 2, Task 3, Task 4
-
-**Files likely touched:**
+- `src/cli.pl`
 - `src/main.pl`
+- `t/session_cli.t`
 
-**Estimated scope:** Small (1 file)
+**Estimated scope:** Small (3 files)
 
 ---
 
-## Task 6: Add tests in `t/interrupt_double_esc.t` and run full verification
-
-**Description:** Create `t/interrupt_double_esc.t` covering double-`Esc` timing, CSI escape sequence filtering, `interruptible_sleep()`, `call_api` child termination without retry, `_execute_shell_command` child-tree termination, `run_subagent` propagation, and `tool_use`/`tool_result` pairing cleanup. Run full build, syntax, Perl 5.8.6 compatibility, line-limit, and `prove` test suite, plus post-change context graph refresh.
+## Task 3: Implement `-p` / `--print` one-shot execution mode
+**Description:** Extract a shared `execute_user_turn($session, $input)` helper (running `hook_user_prompt_submit`, appending the user message, calling `run_request_loop`, auto-titling, and `save_session`), update `run_request_loop` to return `1` on normal completion and `0` on error/interrupt, and add `run_prompt_mode($prompt)` in `src/cli.pl`. When `exists $cli_opts->{prompt}`, `init_application` suppresses `startup_status_*`, `show_banner()`, and `format_session_resume_summary()`, and `main.pl` runs `run_prompt_mode`, calls `hook_session_end('exit')`, and exits `0` (or `1` on empty prompt, blocked hook, API error, or interrupt) without entering the REPL or printing `"Goodbye.\n"`.
 
 **Acceptance criteria:**
-- [x] `t/interrupt_double_esc.t` passes all unit and integration tests.
-- [x] `perl build.pl --check`, `perl -c code-agent.pl`, `check_minimum_version.pl`, `check_line_limit.pl`, and `prove -I. t/*.t` all pass.
-- [x] Context symbol graph and `verify_context.py` pass after changes.
+- [x] `code -p 'prompt text'` executes the prompt, prints the LLM response, saves the session, and exits `0` without banner, REPL `> `, or `Goodbye.`
+- [x] `code -p` with empty/missing prompt prints an error to `STDERR` and exits `1`
+- [x] `code -c -p 'follow up'` resumes the last session for the current project (or starts a new one if none exists) and executes the follow-up prompt in one-shot mode
+- [x] `hook_user_prompt_submit` blocking or `run_request_loop` error/interrupt results in exit code `1`
+- [x] Interactive REPL mode continues to behave identically to before
 
 **Verification:**
-- [x] `prove -I. t/interrupt_double_esc.t`
-- [x] `prove -I. t/*.t`
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
-- [x] `perl scripts/check_line_limit.pl`
-- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
+- [x] End-to-end / unit tests in `t/session_cli.t` (using `t/mock_curl.pl`) verify `-p` output, exit codes, session persistence, and `-c -p` combination
+- [x] `prove -I. t/session_cli.t t/session_persistence.t t/hooks_session.t` pass
 
-**Dependencies:** Task 5
+**Dependencies:** Task 1, Task 2
 
 **Files likely touched:**
-- `t/interrupt_double_esc.t` (new)
-- `context/signatures.md` (via `symbol_graph.py`)
+- `src/cli.pl`
+- `src/main.pl`
+- `t/session_cli.t`
 
-**Estimated scope:** Small (2 files)
+**Estimated scope:** Small (3 files)
 
 ---
 
-## Checkpoint: Complete
-- [x] All acceptance criteria met
-- [x] Full test suite and verification scripts pass
-- [x] Ready for review
+## Checkpoint: After Tasks 1-3
+- [ ] `perl build.pl && perl build.pl --check` passes
+- [ ] `prove -I. t/session_cli.t t/build.t` passes
+- [ ] `code-agent.pl -c` and `code-agent.pl -p '...'` work cleanly
+
+---
+
+## Task 4: Update documentation (`README.md`, `README.txt`, `AGENTS.md`, `context/modules.md`)
+**Description:** Document the new CLI flags (`-c` / `--continue`, `-p` / `--print`, and combined `-c -p` usage, including the fallback to a new session when no project session exists and `CODE_AUTO_MODE=1` note for headless tool runs) across `README.md`, `README.txt`, `AGENTS.md`, and `context/modules.md` (adding `src/cli.pl` to the module catalog and manifest list).
+
+**Acceptance criteria:**
+- [x] `README.md` documents CLI flags (`--session`, `-c`/`--continue`, `-p`/`--print`) with usage examples
+- [x] `README.txt` updates its CLI usage section with `-c` / `--continue` and `-p` / `--print`
+- [x] `AGENTS.md` updates its execution command line (`perl code-agent.pl ...`)
+- [x] `context/modules.md` documents `src/cli.pl` functions and assembly manifest order
+
+**Verification:**
+- [x] `grep -n "\-\-continue\|\-\-print\|src/cli\.pl" README.md README.txt AGENTS.md context/modules.md` shows all updated sections
+- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .` passes after Task 5
+
+**Dependencies:** Task 3
+
+**Files likely touched:**
+- `README.md`
+- `README.txt`
+- `AGENTS.md`
+- `context/modules.md`
+
+**Estimated scope:** Small (4 files)
+
+---
+
+## Task 5: Full Verification & Context Graph Refresh
+**Description:** Run the full test suite, Perl 5.8.6 minimum-version check, 500-line file limit check, and regenerate `code-agent.pl` and `context/` symbol/dependency artifacts.
+
+**Acceptance criteria:**
+- [x] `perl build.pl --check` and `perl -c code-agent.pl` pass
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
+- [x] `perl scripts/check_line_limit.pl` passes
+- [x] `prove -I. t/*.t` passes with zero failures
+- [x] `context/signatures.md` and `.context_cache/` pass `verify_context.py`
+
+**Verification:**
+- [x] All commands above exit `0`
+
+**Dependencies:** Task 4
+
+**Files likely touched:**
+- `code-agent.pl`
+- `context/signatures.md`
+- `.context_cache/*`
+
+**Estimated scope:** Small (generated files)

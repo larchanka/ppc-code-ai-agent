@@ -76,9 +76,18 @@ Keyboard shortcuts:
 - Esc / Ctrl-C          : Cancel interactive menus (/models, /sessions) or setup
 - Ctrl-D (empty line)   : Save session and exit
 
-Resume a previous session directly from the command line:
-    code --session <id>
-    perl code-agent.pl --session <id>
+Command-line options:
+    code --session <id>           Resume a specific session by ID or prefix
+    code -c  (or --continue)      Resume latest session in current directory
+                                  (starts a new session if none exists)
+    code -p '<prompt>'            Run a single prompt non-interactively,
+         (or --print '<prompt>')  print response, save session, and exit
+    code -c -p '<follow up>'      Resume latest project session (or start new)
+                                  and run a single follow-up prompt
+    (Use "perl code-agent.pl ..." if running without installing the wrapper.)
+    Note: --session and -c/--continue cannot be used together. For headless
+    -p/--print runs that modify files or run shell/MCP tools, set
+    CODE_AUTO_MODE=1 to auto-approve tool confirmations.
 
 The agent can autonomously delegate tasks to isolated sub-agents ("plan"
 for read-only exploration, "build" for implementation) to keep main context
