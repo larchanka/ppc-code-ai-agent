@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" width="760" height="280" role="img" aria-labelledby="title desc">
   <title id="title">PPCodeAgent Start Screen</title>
-  <desc id="desc">Dark-theme terminal screenshot showing PPCodeAgent v1.4.10 startup banner, provider and model status, MCP server summary, help hint, and animated typing prompt.</desc>
+  <desc id="desc">Dark-theme terminal screenshot showing PPCodeAgent v1.4.11 startup banner, provider and model status, MCP server summary, help hint, and animated typing prompt.</desc>
   <defs>
     <clipPath id="window-clip">
       <rect x="0" y="0" width="760" height="280" rx="12"/>
@@ -117,7 +117,7 @@
     <circle cx="62" cy="18" r="6" fill="#28c840"/>
     <text class="title-text" x="380" y="22" text-anchor="middle">code-agent — ibook-g4:~/Projects/ppc-claude-agent</text>
 
-    <text class="term l1" x="24" y="72" xml:space="preserve"><tspan class="c-code-bold">█·█·█</tspan>  <tspan class="c-code-bold">PPCodeAgent</tspan> <tspan class="c-gray">v1.4.10</tspan></text>
+    <text class="term l1" x="24" y="72" xml:space="preserve"><tspan class="c-code-bold">█·█·█</tspan>  <tspan class="c-code-bold">PPCodeAgent</tspan> <tspan class="c-gray">v1.4.11</tspan></text>
     <text class="term l2" x="24" y="94" xml:space="preserve"><tspan class="c-code"> ▀ ▀ </tspan>  <tspan class="c-gray">AI everywhere</tspan></text>
 
     <text class="term l3" x="24" y="134" xml:space="preserve"> [anthropic / claude-sonnet-4-6]  mode: manual</text>
