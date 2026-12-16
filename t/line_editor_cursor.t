@@ -67,6 +67,7 @@ sub run_line_editor {
     local $ENV{FAKE_STTY_EXIT} = 0;
 
     no warnings 'redefine';
+    no warnings 'once';
     local *POSIX::uname = sub { return @$uname_ref; };
 
     pipe(my $in_r, my $in_w) or die "pipe failed: $!";
