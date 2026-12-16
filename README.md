@@ -188,7 +188,7 @@ Available commands:
 | Shortcut | Context | Action |
 | :--- | :--- | :--- |
 | **`Esc` × 2** (within `0.5s`) | Active request | Interrupts the current request where it is (stops API calls, shell/`fetch_url` child processes, MCP tasks, `slow_print`, prompts, and sub-agents), pairs pending `tool_use` blocks, saves the session, and returns to `User>`. |
-| **`Left` / `Right` Arrow** | `User>` prompt | Moves the cursor character-by-character within the input line (UTF-8 aware). |
+| **`Left` / `Right` Arrow** | `User>` prompt | Moves the cursor character-by-character within the input line (UTF-8 aware). Caret position is shown by the terminal cursor; the editor has no text selection (no highlight). |
 | **`Up` / `Down` Arrow** | `User>` prompt / Menus | Cycles command history at `User>`, or moves selection in `/models` and `/sessions` menus. |
 | **`Backspace` / `Delete`** | `User>` prompt | Deletes the character before (`Backspace`) or under (`Delete`) the cursor. |
 | **`Enter`** | `User>` prompt / Menus | Submits the current input line or confirms the selected menu item. |

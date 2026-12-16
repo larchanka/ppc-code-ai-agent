@@ -118,19 +118,12 @@
                 _debug_log(sprintf("[redraw] send: CUU %d\n", $cursor_display_row));
                 print "\x1b[" . $cursor_display_row . "A";
             }
-            # When cursor is in the middle of a line, render text after cursor in reverse video (SGR 7).
-            # Helps visually distinguish cursor position on vintage LCD/CRT displays where blinking
-            # hardware cursor can be hard to see. SGR control codes have zero width, so layout calculations
-            # remain unaffected.
-            if ($cursor_width < $full_width) {
-                my $after = substr($text, length($before));
-                _debug_log(sprintf("[redraw] send: CR + ED0 + text=%s (reverse-video tail after cursor)\n",
-                    unpack('H*', encode('UTF-8', $full_text))));
-                print "\r\x1b[0J", $color, $redraw_prompt, $before, "\x1b[7m", $after, "\x1b[0m", $color;
-            } else {
-                _debug_log(sprintf("[redraw] send: CR + ED0 + text=%s\n", unpack('H*', encode('UTF-8', $full_text))));
-                print "\r\x1b[0J", $color, $full_text;
-            }
+            # Render the full line in the input color. The caret is indicated by the
+            # hardware cursor only (repositioned below via CUU/CHA after this render);
+            # SGR 7 is reserved for menu selection rows (models_menu.pl, sessions_menu.pl)
+            # and must never be emitted by the line editor (guarded by t/line_editor_cursor.t).
+            _debug_log(sprintf("[redraw] send: CR + ED0 + text=%s\n", unpack('H*', encode('UTF-8', $full_text))));
+            print "\r\x1b[0J", $color, $full_text;
 
             $rows_used = $end_row + 1;
             _debug_log(sprintf("[redraw] rows_used_after=%d\n", $rows_used));

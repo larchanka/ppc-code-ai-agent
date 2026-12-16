@@ -137,7 +137,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `is_response_truncated($resp, [$provider])`: Detects whether a generation stopped due to hitting the output token limit across OpenAI (`finish_reason eq 'length' | 'max_tokens'`), Anthropic (`stop_reason eq 'max_tokens'`), and Gemini (`finishReason eq 'MAX_TOKENS'`).
 
 #### Interactive Terminal Engine & ANSI Helpers
-- `read_line_interactive($prompt)`: Full raw-mode terminal reader with ANSI line editing, history, wrapping, and multibyte UTF-8 handling.
+- `read_line_interactive($prompt)`: Full raw-mode terminal reader with ANSI line editing, history, wrapping, and multibyte UTF-8 handling. Caret is indicated by the hardware cursor (repositioned via CUU/CHA); reverse video (SGR 7) is reserved for menu selection, never emitted by the editor.
 - `_probe_terminal_size()`: Determines column and row bounds using ioctl or escape sequences.
 - `_term_size()`: Fallback terminal dimension detector.
 - `_query_cursor_pos()` / `_query_cursor_row()`: Issues VT100 DSR `\e[6n` query to track actual cursor location.

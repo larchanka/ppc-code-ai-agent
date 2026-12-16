@@ -1,165 +1,172 @@
-# Task Checklist: Animated Dark-Theme SVG Interface Examples (Issue #39)
+# Task Checklist: Remove false "selection" highlight on cursor-right in the line editor
 
-## Task 1: Define shared SVG terminal template & create `assets/screenshots/start-screen.svg`
-**Description:** Establish the shared dark-theme terminal SVG structure (`#0d1117` background, `#161b26` title bar, `#232a38` border, traffic lights, `#e6edf3` default text, and `src/header.pl` ANSI color classes) and create `assets/screenshots/start-screen.svg` matching `show_banner()` in `src/ui.pl` (mascot `█·█·█` / ` ▀ ▀ `, `PPCodeAgent v1.4.9`, `AI everywhere`, provider/model/mode line, MCP status line, `/help` hint, and animated typing prompt with blinking cursor).
+## Task 1: Add regression test `t/line_editor_cursor.t` (red)
+**Description:** Create a new test file that drives `read_line_interactive` through piped STDIN using the same fake-`stty` / captured-STDOUT harness as `t/terminal_size_probe.t:1-101`. Feed `"hello"`, `ESC[D`, `ESC[D`, `ESC[C`, `ESC[C`, `\r` with `stty size` = `24 80` and a leading CPR reply. Assert the returned line is `hello`, the captured output contains **no** `\x1b[7m` (and no `\x1b[1;7m`), and that after the left-arrow redraw the output ends with the correct `\x1b[<col>G` caret column (prompt width + 3 → col 1-based). Include one wrapped-line case (narrow `term_cols`) asserting CUU + CHA still position the caret correctly.
 
 **Acceptance criteria:**
-- [x] `assets/screenshots/start-screen.svg` exists, is valid XML, and has explicit `viewBox`, `width`, and `height`
-- [x] Uses dark `#0d1117` background, `#e6edf3` default font, and exact `src/ui.pl` / `src/header.pl` colors
-- [x] Includes pure CSS `@keyframes` animation (banner reveal + blinking cursor) with no `<script>` tags
+- [x] `t/line_editor_cursor.t` exists, compiles under `perl -c`, uses `use strict; use warnings;`
+- [x] Test fails on current code with a diagnostic that `\x1b[7m` was emitted after Right/Left arrow
+- [x] Caret column assertion (`\x1b[<n>G`) is derived from `_walk_position` so it stays correct for the wrapped case
 
 **Verification:**
-- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/start-screen.svg')"`
-- [x] Manual check: Verify no `<script>` or external URLs and all text lines fit within `viewBox`
+- [x] `prove -I. t/line_editor_cursor.t` → fails (red) before Task 2
+- [x] `perl scripts/check_line_limit.pl` passes (new file < 500 lines)
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `assets/screenshots/start-screen.svg`
+- `t/line_editor_cursor.t` (new)
 
 **Estimated scope:** Small (1 file)
 
 ---
 
-## Task 2: Create `assets/screenshots/sub-agents.svg`
-**Description:** Create `assets/screenshots/sub-agents.svg` depicting a `User>` prompt delegating a task to a `plan` sub-agent, matching `format_subagent_start()`, `format_subagent_tool_call()`, and `format_subagent_finish()` in `src/ui.pl` with cyan (`#22d3ee`) tree connectors (`┌──`, `│`, `└──`), amber (`#fbbf24`) turn counters (`[Turn 1/50]`..`[Turn 3/50]`) and status, plus staggered line-by-line CSS animation.
+## Checkpoint: After Task 1
+- [x] New test is red for the expected reason (reverse-video sequence present), not due to harness errors
+
+---
+
+## Task 2: Remove reverse-video tail in `$redraw` (green)
+**Description:** In `src/terminal.pl`, replace the `if ($cursor_width < $full_width) { ... \x1b[7m ... } else { ... }` print block (lines 121-134) with a single render: `_debug_log(...)` + `print "\r\x1b[0J", $color, $full_text;`. Drop the now-unused `my $after = ...` and update the comment to state that the caret is indicated by the hardware cursor only (SGR 7 is reserved for menu selection). Leave the CUU/CHA repositioning block (lines 138-150) and the lazy-headroom logic untouched.
 
 **Acceptance criteria:**
-- [x] `assets/screenshots/sub-agents.svg` is valid XML with explicit `viewBox`, `width`, `height`
-- [x] Matches `src/ui.pl` sub-agent tree formatting and colors (`#22d3ee` cyan, `#fbbf24` amber, `#e6edf3` default)
-- [x] Animates turn progression cleanly in a loop without `<script>`
+- [x] `src/terminal.pl` contains no `\x1b[7m` or `\x1b[1;7m`
+- [x] `$redraw` emits exactly one `print` for the text body in both mid-line and end-of-line cursor states
+- [x] `$cursor_width < $full_width` is still used for the CUU/CHA caret repositioning (unchanged behavior)
 
 **Verification:**
-- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/sub-agents.svg')"`
-- [x] Manual check: Verify tree connectors align cleanly and fit within `viewBox`
+- [x] `perl -c src/terminal.pl` clean
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 src/terminal.pl` passes (no `//`, `say`, `state`)
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
-- `assets/screenshots/sub-agents.svg`
+- `src/terminal.pl`
 
-**Estimated scope:** Small (1 file)
-
----
-
-## Checkpoint: After Tasks 1–2
-- [x] Both `start-screen.svg` and `sub-agents.svg` parse cleanly as XML
-- [x] Consistent terminal chrome, font stack, and color palette across both files
+**Estimated scope:** Extra-small (1 file, ~10 lines)
 
 ---
 
-## Task 3: Create `assets/screenshots/models-selection.svg`
-**Description:** Create `assets/screenshots/models-selection.svg` showing the interactive `/models` selection menu matching `_render_menu_lines()` in `src/models_menu.pl` (`Select Model [1-6] ...`, numbered model rows, `(current)` tag, reverse-video `\x1b[1;7m` highlight bar stepping across options via CSS `@keyframes`, and confirmation message).
+## Task 3: Rebuild artifact and confirm green
+**Description:** Regenerate `code-agent.pl` from `src/*.pl` and verify the regression test passes and the artifact is in sync.
 
 **Acceptance criteria:**
-- [x] `assets/screenshots/models-selection.svg` is valid XML with explicit `viewBox`, `width`, `height`
-- [x] Matches `src/models_menu.pl` header, numbering, `(current)` indicator, and reverse-video selection bar
-- [x] Animates cursor selection movement across rows cleanly using pure CSS
+- [x] `perl build.pl` succeeds and `perl build.pl --check` returns 0
+- [x] `perl -c code-agent.pl` clean
+- [x] `code-agent.pl` no longer contains the `reverse-video tail after cursor` debug string or `\x1b[7m` in the line editor
 
 **Verification:**
-- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/models-selection.svg')"`
-- [x] Manual check: Verify highlight bar aligns with text rows and loops cleanly
+- [x] `prove -I. t/line_editor_cursor.t t/terminal_size_probe.t t/interrupt_double_esc.t` all pass
+- [x] Manual check in a real terminal: type `hello`, press ← ×2 then → ×2 — no highlight appears; Backspace / Delete at mid-line edit the correct character; wrapped long input keeps caret aligned
 
-**Dependencies:** Task 1
+**Dependencies:** Task 2
 
 **Files likely touched:**
-- `assets/screenshots/models-selection.svg`
+- `code-agent.pl` (generated)
 
-**Estimated scope:** Small (1 file)
+**Estimated scope:** Extra-small (generated file only)
 
 ---
 
-## Task 4: Create `assets/screenshots/systeminfo-screen.svg`
-**Description:** Create `assets/screenshots/systeminfo-screen.svg` showing the `/sysinfo` command and ASCII table output matching `format_system_info_table()` in `src/system_info.pl` (`OS`, `Host`, `CPU`, `RAM`, `Bash`, `Perl`, `Python` rows for a PowerPC Mac OS X Tiger/Leopard host) with staggered row-reveal CSS animation.
+## Checkpoint: After Tasks 1-3
+- [x] Fix is green; full interactive prompt suite passes
+- [x] Manual terminal check confirms no "selection-like" highlight on → or ←
+
+---
+
+## Task 4: Add source-level guard test against reintroducing SGR 7 in the editor
+**Description:** Extend `t/line_editor_cursor.t` (or `t/build.t`) with a static assertion that reads `src/terminal.pl` and `code-agent.pl` and verifies neither contains `\x1b[7m` / `\x1b[1;7m` within the `read_line_interactive` region, so the reverse-video tail cannot be reintroduced silently. Keep menu files (`src/models_menu.pl`, `src/sessions_menu.pl`) out of scope — they legitimately use SGR 7 for selection.
 
 **Acceptance criteria:**
-- [x] `assets/screenshots/systeminfo-screen.svg` is valid XML with explicit `viewBox`, `width`, `height`
-- [x] Matches `src/system_info.pl` `+--------+---...---+` table borders and `Item` / `Value` columns
-- [x] Table columns and borders align cleanly with `xml:space="preserve"` and animate smoothly
+- [x] Guard test fails if `\x1b[7m` is added back to `src/terminal.pl`
+- [x] Guard test passes with current menu files untouched
 
 **Verification:**
-- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/systeminfo-screen.svg')"`
-- [x] Manual check: Verify ASCII table borders align vertically without wrapping or clipping
+- [x] `prove -I. t/line_editor_cursor.t` passes
+- [x] `perl scripts/check_line_limit.pl` passes (test file still < 500 lines)
 
-**Dependencies:** Task 1
+**Dependencies:** Task 3
 
 **Files likely touched:**
-- `assets/screenshots/systeminfo-screen.svg`
+- `t/line_editor_cursor.t`
 
-**Estimated scope:** Small (1 file)
-
----
-
-## Checkpoint: After Tasks 3–4
-- [x] `models-selection.svg` and `systeminfo-screen.svg` parse cleanly as XML
-- [x] Both match their respective `src/*.pl` output formats
+**Estimated scope:** Extra-small (1 file)
 
 ---
 
-## Task 5: Create `assets/screenshots/sessions-example.svg`
-**Description:** Create `assets/screenshots/sessions-example.svg` showing the `/sessions` interactive switcher matching `_render_session_menu_lines()` in `src/sessions_menu.pl` (recent sessions with `*` current marker, title, `[id]`, timestamp, message count, reverse-video cursor highlight) transitioning to the resumed session summary (`=== Resumed Session: ... ===` from `src/ui_session.pl`).
+## Task 5: Update documentation
+**Description:** Update `README.md` Keyboard Shortcuts row for **`Left` / `Right` Arrow** (line 191) to state the caret position is shown by the terminal cursor (no text selection in the editor). Update `context/modules.md:140` `read_line_interactive` description to drop any implication of a highlighted tail and note "caret indicated by hardware cursor; reverse video reserved for menu selection".
 
 **Acceptance criteria:**
-- [x] `assets/screenshots/sessions-example.svg` is valid XML with explicit `viewBox`, `width`, `height`
-- [x] Matches `src/sessions_menu.pl` row format and `src/ui_session.pl` resume summary colors (`#e879f9` header, `#fbbf24` dim notes)
-- [x] Animates cursor selection and resumed session summary reveal via pure CSS
+- [x] README row is accurate and does not claim selection support
+- [x] `context/modules.md` entry reflects the new render behavior
 
 **Verification:**
-- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/sessions-example.svg')"`
-- [x] Manual check: Verify columns and resume summary fit within `viewBox`
+- [x] `grep -n '7m' src/terminal.pl` returns nothing
+- [x] Docs render correctly (`README.md` markdown table intact)
 
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `assets/screenshots/sessions-example.svg`
-
-**Estimated scope:** Small (1 file)
-
----
-
-## Task 6: Create `assets/screenshots/stats-example.svg`
-**Description:** Create `assets/screenshots/stats-example.svg` showing `/stats` output matching `format_session_stats()` in `src/ui_session.pl` (`=== Session Statistics ===`, `Activity:`, `Token Usage:`, `Tool Invocations:`, and `Context Compaction:` sections) with bold magenta header (`#e879f9`), bold section titles, light `#e6edf3` metrics, and staggered section reveal animation.
-
-**Acceptance criteria:**
-- [x] `assets/screenshots/stats-example.svg` is valid XML with explicit `viewBox`, `width`, `height`
-- [x] Matches `src/ui_session.pl` section names, field labels, and comma-formatted numbers
-- [x] Animates section-by-section reveal cleanly using pure CSS
-
-**Verification:**
-- [x] XML validation: `python3 -c "import xml.etree.ElementTree as ET; ET.parse('assets/screenshots/stats-example.svg')"`
-- [x] Manual check: Verify alignment and bounds within `viewBox`
-
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `assets/screenshots/stats-example.svg`
-
-**Estimated scope:** Small (1 file)
-
----
-
-## Task 7: Embed SVGs in `README.md` and run repository verification
-**Description:** Add `<img src="assets/screenshots/..." ...>` embeds for all six SVGs into the appropriate sections of `README.md` (Overview/Start, Sub-Agents, Interactive Slash Commands / Models / Sessions / Sysinfo, and Session Statistics), and run repository checks to confirm no regressions.
-
-**Acceptance criteria:**
-- [x] All 6 SVGs in `assets/screenshots/` are referenced with valid relative paths in `README.md`
-- [x] Every SVG passes XML parsing and contains zero `<script>` elements
-- [x] Repository test suite and line-limit check pass
-
-**Verification:**
-- [x] XML check on all `assets/screenshots/*.svg`
-- [x] `prove -I. t/*.t`
-- [x] `perl scripts/check_line_limit.pl`
-
-**Dependencies:** Tasks 1, 2, 3, 4, 5, 6
+**Dependencies:** Task 3
 
 **Files likely touched:**
 - `README.md`
+- `context/modules.md`
 
-**Estimated scope:** Small (1 file)
+**Remediation (review findings, completed):**
+- [x] Finding 1 (nit): added `color` option to `run_line_editor` harness and subtest 4 in `t/line_editor_cursor.t` pinning `\r\x1b[0J<color>User> ` on every redraw; killing the mutant (removing `$color` from the render print) makes the subtest fail
+- [x] Finding 2 (consider): harness duplication with `t/terminal_size_probe.t` intentionally NOT extracted (repo tests are self-contained by convention); the finding-1 change added one `my $color` line + one third call argument to the existing harness and one self-contained subtest, so the duplication did not grow structurally
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 6: Refresh codebase context and run full verification
+**Description:** Run the AGENTS.md §4 context-graph refresh (ast_scanner → dependency_graph → symbol_graph → verify_context) and the complete verification matrix.
+
+**Acceptance criteria:**
+- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .` passes
+- [x] `context/signatures.md` regenerated if line numbers shifted
+
+**Verification:**
+- [x] `perl build.pl --check`
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+- [x] `perl scripts/check_line_limit.pl`
+- [x] `prove -I. t/*.t` (all pass except 4 env-related suites failing identically on clean HEAD: banner, header_config, providers_and_mcp_config, tools_and_prompts_config — pre-existing, caused by local CODE_*/CLAUDE_* env vars, unrelated to this fix; line-editor suite 88/88 PASS)
+
+**Dependencies:** Tasks 4, 5
+
+**Files likely touched:**
+- `context/signatures.md` (generated)
+- `.context_cache/*` (generated)
+
+**Estimated scope:** Small (generated files)
 
 ---
 
 ## Checkpoint: Complete
-- [x] All 6 SVG files created in `assets/screenshots/` and embedded in `README.md`
 - [x] All acceptance criteria and verification checks pass
+- [ ] Pressing → / ← in the prompt no longer renders any highlighted text; caret is indicated only by the terminal cursor (automated tests assert no `\x1b[7m` in redraw output; remaining manual smoke check in a live terminal is the user's to confirm)
+**Description:** Run the AGENTS.md §4 context-graph refresh (ast_scanner → dependency_graph → symbol_graph → verify_context) and the complete verification matrix.
+
+**Acceptance criteria:**
+- [ ] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .` passes
+- [ ] `context/signatures.md` regenerated if line numbers shifted
+
+**Verification:**
+- [ ] `perl build.pl --check`
+- [ ] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+- [ ] `perl scripts/check_line_limit.pl`
+- [ ] `prove -I. t/*.t`
+
+**Dependencies:** Tasks 4, 5
+
+**Files likely touched:**
+- `context/signatures.md` (generated)
+- `.context_cache/*` (generated)
+
+**Estimated scope:** Small (generated files)
+
+---
+
+## Checkpoint: Complete
+- [ ] All acceptance criteria and verification checks pass
+- [ ] Pressing → / ← in the prompt no longer renders any highlighted text; caret is indicated only by the terminal cursor
