@@ -208,7 +208,7 @@ sub mcp_handle_elicitation {
 
 sub _mcp_cancel_task {
     my ($server, $task_id) = @_;
-    eval { mcp_http_post($server, mcp_build_tasks_cancel_request($task_id, undef, $server)) };
+    eval { mcp_transport_send($server, mcp_build_tasks_cancel_request($task_id, undef, $server)) };
     return;
 }
 
@@ -235,7 +235,7 @@ sub _mcp_poll_task {
                            : ref($task->{inputRequest}) eq 'HASH' ? $task->{inputRequest}
                            :                                        $task;
             my $elicit_resp = mcp_handle_elicitation($elicit_req);
-            my ($upd_res, $upd_err) = mcp_http_post(
+            my ($upd_res, $upd_err) = mcp_transport_send(
                 $server,
                 mcp_build_tasks_update_request($task_id, $elicit_resp, undef, $server)
             );
@@ -258,7 +258,7 @@ sub _mcp_poll_task {
         } else {
             select(undef, undef, undef, $interval);
         }
-        my ($poll_res, $poll_err) = mcp_http_post($server, mcp_build_tasks_get_request($task_id, undef, $server));
+        my ($poll_res, $poll_err) = mcp_transport_send($server, mcp_build_tasks_get_request($task_id, undef, $server));
         if (!$poll_res || !$poll_res->{_success} || !exists $poll_res->{result}) {
             return "Error: " . _mcp_extract_error_msg($poll_res, $poll_err, "Task '$task_id' polling failed");
         }
@@ -294,12 +294,13 @@ sub mcp_execute_tool {
     }
 
     # Manual mode confirmation
-    unless (confirm_tool("Call remote MCP tool '$tool_name'?")) {
+    my $scope = _mcp_is_stdio_server($server) ? 'local' : 'remote';
+    unless (confirm_tool("Call $scope MCP tool '$tool_name'?")) {
         return "Cancelled by user.";
     }
 
     my $call_req = mcp_build_tools_call_request($remote_name, $arguments, undef, $server);
-    my ($call_res, $call_err) = mcp_http_post($server, $call_req);
+    my ($call_res, $call_err) = mcp_transport_send($server, $call_req);
 
     if (!$call_res || !$call_res->{_success} || !exists $call_res->{result}) {
         my $err_msg = _mcp_extract_error_msg($call_res, $call_err, "Call to '$tool_name' failed");
@@ -352,12 +353,13 @@ sub mcp_read_resource {
         return "Error: MCP server '$server_name' is not connected";
     }
 
-    unless (confirm_tool("Read remote MCP resource '$uri' on '$server_name'?")) {
+    my $scope = _mcp_is_stdio_server($server) ? 'local' : 'remote';
+    unless (confirm_tool("Read $scope MCP resource '$uri' on '$server_name'?")) {
         return "Cancelled by user.";
     }
 
     my $req = mcp_build_resources_read_request($uri, undef, $server);
-    my ($res, $err) = mcp_http_post($server, $req);
+    my ($res, $err) = mcp_transport_send($server, $req);
 
     if (!$res || !$res->{_success} || !exists $res->{result}) {
         my $err_msg = _mcp_extract_error_msg($res, $err, "resources/read for '$uri' failed");

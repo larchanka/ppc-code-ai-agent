@@ -7,6 +7,8 @@ sub _mcp_cmd_help {
     print $out_fh "  /mcp list                       - List configured MCP servers, tools, and skills\n";
     print $out_fh "  /mcp skills                     - List all discovered remote MCP skills\n";
     print $out_fh "  /mcp add <name> <url> [headers] - Add and connect a new remote MCP server\n";
+    print $out_fh "  /mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]\n";
+    print $out_fh "                                  - Add and connect a local stdio MCP server\n";
     print $out_fh "  /mcp remove <name>              - Remove an MCP server and its tools\n";
     print $out_fh "  /mcp refresh                    - Reconnect and refresh tools from all servers\n";
     return undef;
@@ -31,11 +33,25 @@ sub _mcp_format_named_count {
         : "    $label (0)\n";
 }
 
+sub _mcp_format_server_target {
+    my ($srv) = @_;
+    my $is_stdio = (($srv->{transport} || '') eq 'stdio')
+        || (defined $srv->{command} && !defined $srv->{url});
+    if ($is_stdio) {
+        my $cmd = defined $srv->{command} ? $srv->{command} : '';
+        my @args = (ref($srv->{args}) eq 'ARRAY') ? @{$srv->{args}} : ();
+        my $cmdline = join(' ', grep { defined $_ && length $_ } ($cmd, @args));
+        my $pid_str = (defined $srv->{pid} && $srv->{pid} > 0) ? " (pid $srv->{pid})" : '';
+        return "stdio: $cmdline$pid_str";
+    }
+    return defined $srv->{url} ? $srv->{url} : '';
+}
+
 sub _mcp_cmd_list {
     my ($out_fh) = @_;
     if (!keys %MCP_SERVERS) {
         print $out_fh "No MCP servers configured.\n";
-        print $out_fh "Use '/mcp add <name> <url> [headers]' to connect a server.\n";
+        print $out_fh "Use '/mcp add <name> <url> [headers]' or '/mcp add <name> <command> [args...]' to connect a server.\n";
         return 0;
     }
 
@@ -43,9 +59,9 @@ sub _mcp_cmd_list {
     for my $name (sort keys %MCP_SERVERS) {
         my $srv    = $MCP_SERVERS{$name};
         my $status = defined $srv->{status} ? $srv->{status} : 'unknown';
-        my $url    = defined $srv->{url} ? $srv->{url} : '';
+        my $target = _mcp_format_server_target($srv);
         my $proto  = _mcp_format_server_proto($srv);
-        print $out_fh "  * $name [$status]$proto - $url\n";
+        print $out_fh "  * $name [$status]$proto - $target\n";
 
         print $out_fh _mcp_format_named_count('Tools', $srv->{tools});
         my @skill_names = map { $_->{name} }
@@ -60,45 +76,160 @@ sub _mcp_cmd_list {
     return scalar keys %MCP_SERVERS;
 }
 
+sub _mcp_tokenize_args {
+    my ($str) = @_;
+    my @tokens;
+    my $cur = '';
+    my $in_tok = 0;
+    pos($str) = 0;
+    while (pos($str) < length($str)) {
+        if ($str =~ /\G\s+/gc) {
+            if ($in_tok) {
+                push @tokens, $cur;
+                $cur = '';
+                $in_tok = 0;
+            }
+        } elsif ($str =~ /\G'([^']*)'/gc) {
+            $cur .= $1;
+            $in_tok = 1;
+        } elsif ($str =~ /\G"((?:\\.|[^"\\])*)"/gc) {
+            my $inner = $1;
+            $inner =~ s/\\(["\\])/$1/g;
+            $cur .= $inner;
+            $in_tok = 1;
+        } elsif ($str =~ /\G\\(.)/gc) {
+            $cur .= $1;
+            $in_tok = 1;
+        } elsif ($str =~ /\G([^\s'"\\]+)/gc) {
+            $cur .= $1;
+            $in_tok = 1;
+        } else {
+            return (undef, 'Unterminated quote in arguments');
+        }
+    }
+    push @tokens, $cur if $in_tok;
+    return (\@tokens, undef);
+}
+
+sub _mcp_parse_http_headers {
+    my ($headers_raw, $out_fh) = @_;
+    my $headers = {};
+    return $headers unless defined $headers_raw && length $headers_raw;
+    $headers_raw =~ s/^\s+|\s+$//g;
+    if ($headers_raw =~ /^\{.*\}$/s) {
+        eval { $headers = MiniJSON::decode($headers_raw); };
+        if ($@ || ref($headers) ne 'HASH') {
+            print $out_fh "Warning: Could not parse headers as JSON: $@\n" if $@;
+            $headers = {};
+        }
+    } elsif ($headers_raw =~ /^([^:]+)\s*:\s*(.*)$/) {
+        my ($k, $v) = ($1, $2);
+        $v =~ s/^\s+|\s+$//g;
+        $headers->{$k} = $v;
+    }
+    return $headers;
+}
+
+sub _mcp_parse_stdio_add_tokens {
+    my ($tokens) = @_;
+    my %env;
+    my $cwd;
+    my $i = 0;
+    my $n = scalar @$tokens;
+    while ($i < $n) {
+        my $tok = $tokens->[$i];
+        if ($tok eq '--') {
+            $i++;
+            last;
+        } elsif ($tok =~ /^(--env|--cwd)(?:=(.*))?$/s) {
+            my ($flag, $val) = ($1, $2);
+            if (!defined $val) {
+                $val = ($i + 1 < $n) ? $tokens->[++$i] : undef;
+                return (undef, "Missing " . ($flag eq '--env' ? 'KEY=VAL' : 'PATH') . " for $flag")
+                    unless defined $val && length $val;
+            }
+            if ($flag eq '--env') {
+                return (undef, "Invalid --env value '$val' (expected KEY=VAL)")
+                    unless $val =~ /^([^=\s]+)=(.*)$/s;
+                $env{$1} = $2;
+            } else {
+                return (undef, "Missing PATH for --cwd") unless length $val;
+                $cwd = $val;
+            }
+            $i++;
+        } elsif ($tok =~ /^-/) {
+            return (undef, "Unknown option '$tok' (use '--' before command)");
+        } else {
+            last;
+        }
+    }
+    return (undef, "Missing <command> for stdio MCP server") if $i >= $n;
+    my $cmd = $tokens->[$i];
+    my @cmd_args = @{$tokens}[($i + 1) .. ($n - 1)];
+    my %spec = (
+        transport  => 'stdio',
+        command    => $cmd,
+        args       => \@cmd_args,
+        env        => \%env,
+        status     => 'disconnected',
+        session_id => undef,
+        tools      => [],
+    );
+    $spec{cwd} = $cwd if defined $cwd;
+    return (\%spec, undef);
+}
+
+sub _mcp_print_add_usage {
+    my ($out_fh) = @_;
+    print $out_fh "Usage: /mcp add <name> <url> [headers]\n";
+    print $out_fh "       /mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]\n";
+}
+
 sub _mcp_cmd_add {
     my ($args_str, $out_fh) = @_;
     $args_str = '' unless defined $args_str;
     $args_str =~ s/^\s+|\s+$//g;
 
-    unless ($args_str =~ /^(\S+)\s+(\S+)(?:\s+(.*))?$/s) {
-        print $out_fh "Usage: /mcp add <name> <url> [headers]\n";
+    unless ($args_str =~ /^(\S+)\s+(.*)$/s) {
+        _mcp_print_add_usage($out_fh);
         return undef;
     }
-    my ($name, $url, $headers_raw) = ($1, $2, $3);
+    my ($name, $rest) = ($1, $2);
 
-    my $headers = {};
-    if (defined $headers_raw && length $headers_raw) {
-        $headers_raw =~ s/^\s+|\s+$//g;
-        if ($headers_raw =~ /^\{.*\}$/s) {
-            eval { $headers = MiniJSON::decode($headers_raw); };
-            if ($@ || ref($headers) ne 'HASH') {
-                print $out_fh "Warning: Could not parse headers as JSON: $@\n" if $@;
-                $headers = {};
-            }
-        } elsif ($headers_raw =~ /^([^:]+)\s*:\s*(.*)$/) {
-            my ($k, $v) = ($1, $2);
-            $v =~ s/^\s+|\s+$//g;
-            $headers->{$k} = $v;
+    my $server_spec;
+    if ($rest =~ m{^(https?://\S+)(?:\s+(.*))?$}si) {
+        my ($url, $headers_raw) = ($1, $2);
+        $server_spec = {
+            name       => $name,
+            transport  => 'http',
+            url        => $url,
+            headers    => _mcp_parse_http_headers($headers_raw, $out_fh),
+            status     => 'disconnected',
+            session_id => undef,
+            tools      => [],
+        };
+    } else {
+        my ($tokens, $tok_err) = _mcp_tokenize_args($rest);
+        if ($tok_err) {
+            print $out_fh "Error: $tok_err\n";
+            _mcp_print_add_usage($out_fh);
+            return undef;
         }
+        my ($spec, $parse_err) = _mcp_parse_stdio_add_tokens($tokens);
+        if ($parse_err) {
+            print $out_fh "Error: $parse_err\n";
+            _mcp_print_add_usage($out_fh);
+            return undef;
+        }
+        $spec->{name} = $name;
+        $server_spec = $spec;
     }
 
     if (exists $MCP_SERVERS{$name}) {
         mcp_disconnect_server($name);
     }
 
-    $MCP_SERVERS{$name} = {
-        name       => $name,
-        url        => $url,
-        headers    => $headers,
-        status     => 'disconnected',
-        session_id => undef,
-        tools      => [],
-    };
+    $MCP_SERVERS{$name} = $server_spec;
 
     my ($ok, $count_or_err) = mcp_connect_server($name);
     if ($ok) {
