@@ -111,11 +111,11 @@ our @TOOLS = (
             properties => {
                 task => {
                     type => 'string',
-                    description => 'Clear, detailed task description and instructions for the sub-agent',
+                    description => 'Self-contained task brief (the sub-agent sees none of this conversation): goal, exact file paths, constraints, and what to return',
                 },
                 subagent_type => {
                     type => 'string',
-                    description => 'Sub-agent role: "plan" (strictly read-only exploration using read_file and list_dir) or "build" (default, full read, write, edit, and shell access)',
+                    description => 'Sub-agent role: "plan" (strictly read-only exploration using read_file, list_dir, grep and glob) or "build" (default, full read, write, edit, and shell access)',
                 },
                 model => {
                     type => 'string',

@@ -145,7 +145,7 @@ sub run_subagent {
     $subagent_type = _normalize_subagent_type($subagent_type);
     local ($MODEL, $API_URL) = _resolve_subagent_model($model);
 
-    my $max_turns = 50;
+    my $max_turns = $SUBAGENT_MAX_TURNS;
     my $max_continuations = 3;
     my $tools_ref = get_subagent_tools($subagent_type);
     my $effective_prompt = get_subagent_system_prompt($subagent_type, $max_turns);
