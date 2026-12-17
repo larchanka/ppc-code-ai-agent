@@ -182,11 +182,11 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `get_subagent_tools($type)`: Returns filtered tool list for sub-agents (`plan`: strictly read-only `read_file` and `list_dir`; `build`: full tools excluding recursive `invoke_subagent`).
 - `run_subagent($task, $subagent_type, [$model])` (`src/subagents.pl`): Executes synchronous turn-based sub-agent loop up to 50 turns with isolated conversation session, optional custom `model` override (`_resolve_subagent_model`, localizing `$MODEL` and `$API_URL`), turn countdown context injection, auto-continuation on truncated or thinking-only turns, and visual tree formatting.
 
-#### Remote Model Context Protocol (MCP) Client (`src/mcp.pl`)
+#### Model Context Protocol (MCP) Client (`src/mcp_config.pl`, `src/mcp_protocol.pl`, `src/mcp_transport.pl`, `src/mcp_stdio.pl`, `src/mcp_client.pl`, `src/mcp_exec.pl`, `src/mcp.pl`)
 - `get_mcp_config_path()`: Discovers configuration file path checking `CODE_MCP_CONFIG` / `CLAUDE_MCP_CONFIG`, `./mcp_servers.json`, and `~/.code-agent/mcp.json`.
-- `parse_mcp_config($json_text)`: Parses JSON string containing server definitions in `{ "mcpServers": { ... } }` or flat `{ "server": { ... } }` format into normalized server descriptors.
+- `parse_mcp_config($json_text)`: Parses JSON string containing HTTP (`url`/`endpoint`) and local stdio (`command`, `args`, `env`, `cwd`) server definitions in `{ "mcpServers": { ... } }` or flat `{ "server": { ... } }` format into normalized server descriptors with `transport => 'http' | 'stdio'`.
 - `load_mcp_config([$file])`: Reads and parses server definitions from discovered or explicit config path, merging with inline servers from `CODE_MCP_SERVERS` / `CLAUDE_MCP_SERVERS`.
-- `save_mcp_config([$file])`: Serializes current `%MCP_SERVERS` definitions into `{"mcpServers": {...}}` JSON and writes to `~/.code-agent/mcp.json` (or explicit path) with `0600` permissions.
+- `save_mcp_config([$file])`: Serializes current `%MCP_SERVERS` definitions (both HTTP and stdio, excluding runtime fields) into `{"mcpServers": {...}}` JSON and writes to `~/.code-agent/mcp.json` (or explicit path) with `0600` permissions.
 - `mcp_build_meta([$protocol_version])`: Builds MCP 2.0 `_meta` payload (`protocolVersion`, `clientInfo`, `clientCapabilities` for `tasks`, `skills`, `elicitation`).
 - `mcp_build_request($method, $params, $id, [$opts])`: Constructs standard JSON-RPC 2.0 request payload (injecting `params._meta` in MCP 2.0 mode).
 - `mcp_build_notification($method, $params)`: Constructs standard JSON-RPC 2.0 notification payload (omitting `id`).
@@ -201,14 +201,16 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `mcp_normalize_tool_schema($tool_def)`: Normalizes MCP tool definitions, mapping `inputSchema` to `input_schema` for provider compatibility.
 - `mcp_normalize_tool($server_name, $tool_def)`: Namespaces tool names as `mcp__<server>__<tool>` and populates metadata for registration.
 - `mcp_http_post($server_info, $payload_hash)`: Executes secure HTTP POST via curl config files (`-K`, `0600` permissions) with `MCP-Protocol-Version` and custom headers, `mcp-session-id` tracking, and 20s timeout.
-- `mcp_connect_server($name)`: Negotiates `server/discover` (with automatic 1.x `initialize` fallback), registers tools into `%MCP_TOOLS` / `@TOOLS`, and discovers `skills/list` into `%MCP_SKILLS`.
-- `mcp_disconnect_server($name)`: Disconnects server and purges its tools and skills from `@TOOLS`, `%MCP_TOOLS`, and `%MCP_SKILLS`.
+- `mcp_stdio_spawn($server_info)` / `mcp_stdio_send($server_info, $payload_hash)` / `mcp_stdio_close($server_info)` (`src/mcp_stdio.pl`): Spawns local command servers (`pipe`/`fork`/`POSIX::setsid`/`exec` with `env` and `cwd`), exchanges newline-delimited JSON-RPC 2.0 over non-blocking `select()` with `$MCP_TIMEOUT`, `check_interrupt()`, `STDERR` capture, and interleaved notification/`ping`/elicitation handling, and reaps process groups cleanly (guarded by `_stdio_owner_pid == $$` on `END`).
+- `mcp_transport_send($server_info, $payload_hash)` (`src/mcp_transport.pl`): Dispatches `stdio` servers to `mcp_stdio_send()` and `http` servers to `mcp_http_post()`.
+- `mcp_connect_server($name)`: Negotiates `initialize` -> `notifications/initialized` (directly for stdio servers, or via `server/discover` with automatic 1.x fallback for HTTP), registers tools into `%MCP_TOOLS` / `@TOOLS`, and discovers `skills/list` into `%MCP_SKILLS`.
+- `mcp_disconnect_server($name)` / `mcp_disconnect_all()`: Disconnects server(s), closes stdio child processes, and purges tools and skills from `@TOOLS`, `%MCP_TOOLS`, and `%MCP_SKILLS`.
 - `mcp_unregister_server_tools($name)` / `mcp_unregister_server_skills($name)`: Removes tools or skills belonging to `$name` from `@TOOLS` / `%MCP_SKILLS`.
-- `mcp_execute_tool($tool_name, $arguments)`: Dispatches tool call over JSON-RPC `tools/call`, polls async tasks (`tasks/get`) with interactive `form`/`url` elicitation (`mcp_handle_elicitation`, `tasks/update`), and returns formatted result string.
+- `mcp_execute_tool($tool_name, $arguments)`: Prompts `confirm_tool()` (`"Call local MCP tool ..."` for stdio, `"Call remote MCP tool ..."` for HTTP), dispatches `tools/call` via `mcp_transport_send()`, polls async tasks (`tasks/get`) with interactive `form`/`url` elicitation (`mcp_handle_elicitation`, `tasks/update`), and returns formatted result string.
 - `mcp_handle_elicitation($req)` / `mcp_read_resource($server_name, $uri)`: Handles interactive MCP 2.0 elicitation prompts and confirmed `resources/read` skill retrieval with `<untrusted_tool_output>` spotlighting.
 - `mcp_format_call_result($result)`: Extracts and joins `text` blocks from tool call response content array.
 - `mcp_init_all()`: Discovers and initiates connections to all configured servers at agent startup.
-- `handle_mcp_command($in_fh, $out_fh, $args)`: Subcommand dispatcher for `/mcp` (`list`, `add`, `remove`, `refresh`, `skills`).
+- `handle_mcp_command($in_fh, $out_fh, $args)`: Subcommand dispatcher for `/mcp` (`list`, `add` for both HTTP URLs and local `--env`/`--cwd`/`--` commands, `remove`, `refresh`, `skills`).
 
 #### Lifecycle Hooks (`src/hooks.pl`)
 - `run_hook($event, $data)`: Runs the hook script for `$event` (if any) and returns a result hash (`status` = `skipped|ok|block|error`, `reason`, `updated_input`, `updated_result`, `additional_context`, `warning`). Never dies; fail-open.

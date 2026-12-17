@@ -1,89 +1,70 @@
-# Implementation Plan: Remove false "selection" highlight on cursor-right in the line editor
+# Implementation Plan: Local MCP Servers via Commands (Stdio Transport)
 
 ## Overview
-When the user presses → (Right Arrow) in the `User>` prompt, everything to the right of
-the caret is rendered in reverse video (ANSI SGR 7, `\x1b[7m`). Because SGR 7 is also the
-selection indicator used by the `/models` and `/sessions` menus, the tail of the input
-line looks "selected" even though the editor has no selection concept. The fix removes
-the reverse-video tail from the line editor's redraw path so that text renders in the
-normal input color and the caret is indicated solely by the (already visible) hardware
-cursor, which the editor already repositions precisely after each redraw.
-
-## Root Cause Analysis
-
-### Code path
-1. `src/main.pl:321` — REPL calls `read_line_interactive("\n${COLOR_MODEL}> ${COLOR_RESET}", 1, $COLOR_USER)`.
-2. `src/terminal.pl:277-282` — `ESC [ C` (→) advances `$pos` by one UTF-8 character and calls `$redraw->()`.
-3. `src/terminal.pl:66-155` — `$redraw` closure:
-   - Computes `$cursor_width` (prompt + bytes before `$pos`) and `$full_width`.
-   - **Lines 121-130**: `if ($cursor_width < $full_width)` → prints
-     `"\r\x1b[0J" . $color . $redraw_prompt . $before . "\x1b[7m" . $after . "\x1b[0m" . $color`.
-   - Lines 138-150: repositions the real cursor with `CUU` + `CHA` (`\x1b[<n>G`).
-
-### Why it looks like a selection
-- `\x1b[7m` is reverse video — the same attribute the menus use for their selection bar:
-  `src/models_menu.pl:132` (`"\x1b[1;7m"`), `src/sessions_menu.pl:178` (`"\x1b[1;7m"`).
-- The editor state is only `$buf` + `$pos` (`src/terminal.pl:46-47`); there is no mark/anchor,
-  so nothing is actually selected. The highlight is a deliberate caret-visibility aid
-  (comment at `src/terminal.pl:121-123`) that misreads as selection.
-- The fast path (`src/terminal.pl:346-366`) is disabled whenever `$pos != length($buf)`,
-  so every keystroke after a → does a full redraw and re-emits the reverse tail, reinforcing
-  the "I selected something" impression.
-
-### What is NOT the cause (ruled out)
-- No stale SGR: the span is closed with `\x1b[0m` and `$color` is re-applied.
-- No cursor save/restore issue: `CUU`/`CHA` at lines 138-150 place the hardware caret correctly.
-- No byte-offset/UTF-8 mismatch: `$before`/`$after` are split on the character boundary `$pos`
-  and decoded before printing; `_walk_position` / `_display_width_chars` strip CSI
-  sequences (`src/terminal_geometry.pl:66, 284`), so layout math is unaffected.
+Add first-class support for local MCP (Model Context Protocol) servers launched as child processes over stdio (`command`, `args`, `env`, `cwd`), alongside existing remote HTTP/HTTPS MCP servers. The implementation will remain 100% pure Perl 5.8.6 with zero external CPAN dependencies, preserve all existing remote MCP functionality and test mocks, enforce `confirm_tool()` and `<untrusted_tool_output>` spotlighting, and respect the 500-line per-file limit.
 
 ## Architecture Decisions
-- **Caret indicator = hardware cursor only.** The editor already calls `cursor_show()` on
-  entry (`src/terminal.pl:16`) and commit `7b32fe58` ("Hide cursor while model works and show
-  only for user input") guarantees the caret is visible during input. A second, attribute-based
-  indicator is redundant and conflicts with the app-wide "reverse video = selection" convention.
-- **SGR 7 reserved for menus.** Reverse video remains used exclusively by `models_menu.pl` and
-  `sessions_menu.pl` selection rows. The line editor will never emit `\x1b[7m`.
-- **Single render branch.** Collapse the two `print` branches in `$redraw` into one, keeping
-  the existing CUU/CHA cursor repositioning unchanged. This also removes the `$color` reset /
-  re-apply churn mid-line.
-- **Keep debug logging.** `_debug_log` lines remain (minus the "reverse-video tail" wording)
-  so `CODE_DEBUG_INPUT` diagnostics still show the exact escape sequence sent.
+
+1. **Unified Server Data Model (`%MCP_SERVERS`)**
+   - Add `transport => 'http' | 'stdio'` to each server hash in `%MCP_SERVERS` (defaulting to `'http'` when `url` is present for backwards compatibility with callers/tests that construct server hashes directly).
+   - For `stdio` servers: store `command` (string), `args` (arrayref of strings), `env` (hashref of env overrides), optional `cwd` (string), and runtime process state (`pid`, `_stdio_in`, `_stdio_out`, `_stdio_err`, `_stdio_buf`, `_stdio_stderr_buf`, `_stdio_owner_pid`).
+
+2. **Dedicated Stdio Transport Module (`src/mcp_stdio.pl`)**
+   - Keep `src/mcp_transport.pl` focused on HTTP/curl (already 333 lines) and place stdio process spawning, framed JSON-RPC I/O, and cleanup in `src/mcp_stdio.pl`, registered in `build.pl` `@MODULES` right after `src/mcp_transport.pl`.
+   - Use core `pipe()` + `fork()` + `POSIX::setsid()` + `exec($cmd, @args)` (list-form `exec` to avoid `/bin/sh` quoting/injection bugs, matching `src/tools_exec.pl` patterns) with child `env` overrides and optional `cwd`.
+   - Use non-blocking 4-arg `select()` + `sysread()`/`syswrite()` with `$MCP_TIMEOUT`, `local $SIG{PIPE} = 'IGNORE'`, and `check_interrupt()` polling so hung servers or user Esc/Ctrl+C interrupts never block the REPL.
+   - Drain `STDERR` in the same `select()` loop into a bounded rolling buffer (`_stdio_stderr_buf`) for rich error diagnostics if a server fails to start or crashes, preventing pipe deadlock.
+   - Handle interleaved JSON-RPC messages on `STDOUT`: skip server notifications (no `id`), reply `{ result => {} }` to `ping`, and route `elicitation/create` to `mcp_handle_elicitation()` until the response matching the pending request `id` arrives.
+
+3. **Transport Dispatch & Handshake Compatibility**
+   - Introduce `mcp_transport_send($server, $payload)` in `src/mcp_transport.pl` (or `src/mcp_stdio.pl` dispatch):
+     - If `($server->{transport} || '') eq 'stdio'` (or `defined $server->{command}` without `url`): route to `mcp_stdio_send($server, $payload)`.
+     - Otherwise: route directly to `mcp_http_post($server, $payload)` so all existing tests mocking `*main::mcp_http_post` continue to work unchanged.
+   - Update `src/mcp_client.pl` and `src/mcp_exec.pl` to call `mcp_transport_send()` instead of `mcp_http_post()`.
+   - In `_mcp_handshake($server)`: for `stdio` servers (unless `protocol_version` is explicitly pinned to `2026-07-28`), go directly to `_mcp_handshake_1x` (`initialize` -> `notifications/initialized`) as required by the MCP stdio specification, avoiding servers that error or exit on an unknown `server/discover` initial method.
+
+4. **Process Lifecycle & Clean Shutdown**
+   - `mcp_disconnect_server($name)` gracefully closes child `STDIN`, waits briefly via `waitpid($pid, WNOHANG)`, and kills the process group (`TERM` -> `KILL`) if still running, closing pipes and reaping the child.
+   - Add `mcp_disconnect_all()` and an `END` guard (checking `_stdio_owner_pid == $$` so forked subshells/curl children never reap the parent's MCP servers).
+
+5. **Config Parsing, Persistence, and `/mcp` CLI**
+   - `src/mcp_config.pl`: `parse_mcp_config()` supports `{ "command": "...", "args": [...], "env": {...}, "cwd": "..." }` (and optional `"type": "stdio"` / `"transport": "stdio"`), while ignoring entries that have neither `url`/`endpoint` nor `command`. `save_mcp_config()` serializes both `http` and `stdio` entries cleanly.
+   - `src/mcp.pl`: `/mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]` supports local command servers (detecting `--`, `--env`/`--cwd`, or non-`http(s)://` target, with basic shell-quote tokenizing for arguments), and `/mcp list` displays `stdio: <command> <args...>` (with PID when connected).
+   - `src/mcp_exec.pl`: `confirm_tool()` uses `"Call local MCP tool '$tool_name'?"` for stdio servers and keeps `"Call remote MCP tool '$tool_name'?"` for HTTP servers (preserving existing test assertions).
 
 ## Task List
 
-### Phase 1: Regression test first (red)
-- [ ] Task 1: Add `t/line_editor_cursor.t` asserting → produces no `\x1b[7m` and positions the caret via `\x1b[<col>G`
+### Phase 1: Config & Transport Foundation
+- [ ] Task 1: Support stdio server schema in `parse_mcp_config()` and `save_mcp_config()`
+- [ ] Task 2: Implement `src/mcp_stdio.pl` process spawn, framed JSON-RPC I/O, and cleanup
 
-### Checkpoint: Test fails for the right reason
-- [ ] New test fails on current code with a clear "found \x1b[7m" / wrong CHA column diagnostic
+### Checkpoint: Foundation
+- [ ] `perl build.pl` succeeds, `perl -c` and `scripts/check_minimum_version.pl` pass, unit tests for config and stdio transport pass
 
-### Phase 2: Fix (green)
-- [ ] Task 2: Remove the reverse-video tail branch in `$redraw` (`src/terminal.pl:121-134`) and always render `$full_text` in `$color`
-- [ ] Task 3: Rebuild artifact (`perl build.pl`) and confirm Task 1 test passes
+### Phase 2: Client Lifecycle & Tool Execution Integration
+- [ ] Task 3: Add `mcp_transport_send()` dispatch and wire `src/mcp_client.pl` & `src/mcp_exec.pl`
+- [ ] Task 4: Wire stdio disconnect/reap into `mcp_disconnect_server()` and agent exit
 
-### Checkpoint: Fix verified
-- [ ] `prove -I. t/line_editor_cursor.t t/terminal_size_probe.t` pass
-- [ ] `perl build.pl --check` is in sync; `perl -c code-agent.pl` clean
-- [ ] Manual: type `hello`, press ← twice, confirm no highlight; press → twice, confirm no highlight; Backspace/Delete at mid-line still correct
+### Checkpoint: End-to-End Local MCP Flow
+- [ ] Mock stdio MCP server connects, discovers tools/skills, executes tools with `confirm_tool()` + `<untrusted_tool_output>`, and cleans up child process on disconnect/exit
 
-### Phase 3: Guards, docs, context
-- [ ] Task 4: Add a source-level guard test: `src/terminal.pl` must not contain `\x1b[7m` / `\x1b[1;7m` (prevents reintroduction)
-- [ ] Task 5: Update `context/modules.md` line-editor description and `README.md` keyboard table row for Left/Right Arrow (document hardware-cursor-only indication)
-- [ ] Task 6: Refresh symbol graph / verify context (AGENTS.md §4) and run the full suite + line-limit + minimum-version checks
+### Phase 3: Interactive `/mcp` CLI, Docs & Wiki
+- [ ] Task 5: Support local command servers (`--env`, `--cwd`, `--`) in `/mcp add`, `/mcp list`, and `/mcp` help
+- [ ] Task 6: Update `README.md`, `context/`, and verify full test suite & build checks
+- [ ] Task 7: Update GitHub Wiki (`ppc-code-ai-agent.wiki.git`) with local stdio MCP docs
 
 ### Checkpoint: Complete
-- [ ] `prove -I. t/*.t`, `perl scripts/check_line_limit.pl`, `perl scripts/check_minimum_version.pl --perl 5.008006 ...` all pass
-- [ ] No file in `src/*.pl`, `t/*.t` exceeds 500 lines
+- [ ] All `prove -I. t/*.t` tests pass, `scripts/check_line_limit.pl` passes, `scripts/check_minimum_version.pl` passes, context graph refreshed
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Caret becomes hard to see on vintage LCD/CRT (original motivation for SGR 7) | Med | Hardware cursor is explicitly shown during input (`cursor_show()` at `src/terminal.pl:16`); Terminal.app's block cursor is prominent. If still needed, prefer a future opt-in env flag (`CODE_CARET_HIGHLIGHT`) — out of scope for this fix. |
-| Multiline input (wrapped prompt) cursor repositioning regresses | Low | CUU/CHA logic at lines 138-150 is untouched; Task 1 includes a wrapped-line case asserting the CHA column. |
-| `$color` reset changes appearance when `$COLOR_USER` is set | Low | Single `print "\r\x1b[0J", $color, $full_text` keeps the whole line in `$color`, matching the cursor-at-end branch that already exists. |
-| `t/terminal_size_probe.t` already ~300 lines; new test must stay under 500 | Low | New assertions live in a dedicated `t/line_editor_cursor.t` reusing the same fake-`stty` harness pattern, not appended. |
+| Child process hangs or never sends newline | High | Non-blocking `select()` loop with `$MCP_TIMEOUT`, `check_interrupt()`, and bounded `STDERR` draining |
+| Zombie or orphan MCP server processes after exit/crash | High | `POSIX::setsid()` process group, `mcp_disconnect_all()` on exit + `END` block guarded by `_stdio_owner_pid == $$` |
+| Forked `run_shell`/`curl` children triggering `END` cleanup | High | Track `_stdio_owner_pid = $$` on spawn; skip cleanup in `END` when `$$ != _stdio_owner_pid` |
+| `SIGPIPE` kills `code-agent.pl` if stdio server crashes | Medium | `local $SIG{PIPE} = 'IGNORE'` around `syswrite`, treat write failure as transport error and mark server `error` |
+| Breaking existing HTTP MCP mocks (`*main::mcp_http_post`) | Medium | Keep `mcp_http_post()` as the HTTP branch of `mcp_transport_send()` |
+| Perl 5.8.6 / Tiger compatibility or >500 line file | Medium | Separate `src/mcp_stdio.pl`, run `check_minimum_version.pl` and `check_line_limit.pl` after each phase |
 
 ## Open Questions
-- Should an opt-in caret highlight (e.g. underline `SGR 4` or reverse) be offered via env var for CRT users? Default recommendation: ship without it; add only if a user requests it.
-- Should the `Left/Right Arrow` README row mention that there is no text selection in the editor? (Cosmetic; recommended yes.)
+- None (resolved: `--env KEY=VAL` and `--cwd PATH` will be supported in `/mcp add`, and the GitHub Wiki will be updated).

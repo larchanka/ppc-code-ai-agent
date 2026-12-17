@@ -94,6 +94,7 @@ JSON
 
     # Server 'weather' attributes
     is($servers->{weather}{name}, 'weather', "Server name is set");
+    is($servers->{weather}{transport}, 'http', "HTTP server transport is 'http'");
     is($servers->{weather}{url}, 'http://127.0.0.1:8000/mcp', "Server URL is set");
     is($servers->{weather}{headers}{Authorization}, 'Bearer secret-token', "Authorization header normalized");
     is($servers->{weather}{headers}{'X-Custom-Header'}, 'value123', "Custom header normalized");
@@ -143,27 +144,53 @@ JSON
     is($servers->{api}{headers}{'X-Env'}, 'testing', "Parsed X-Env from array");
 }
 
-# Test 7: Non-remote servers without url/endpoint are ignored
+# Test 7: Stdio servers and invalid entries without url/endpoint or command
 {
     my $json = <<'JSON';
 {
   "mcpServers": {
     "stdio_server": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem"]
+      "type": "stdio",
+      "command": "  npx  ",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem"],
+      "env": {
+        "MCP_TOKEN": "tok-123",
+        "DEBUG": "1"
+      },
+      "cwd": "/tmp/work",
+      "protocolVersion": "2024-11-05"
     },
     "valid_remote": {
       "endpoint": "http://localhost:4000/mcp"
+    },
+    "invalid_empty": {
+      "type": "stdio",
+      "args": ["--help"]
+    },
+    "invalid_no_target": {
+      "headers": { "X-Test": "1" }
     }
   }
 }
 JSON
 
     my $servers = parse_mcp_config($json);
-    is(scalar(keys %$servers), 1, "Only remote server with url/endpoint was retained");
-    ok(!exists $servers->{stdio_server}, "stdio server without url was skipped");
+    is(scalar(keys %$servers), 2, "Retained 1 stdio server and 1 remote server; ignored invalid entries");
+    ok(exists $servers->{stdio_server}, "stdio server with command was parsed");
+    is($servers->{stdio_server}{transport}, 'stdio', "stdio server transport is 'stdio'");
+    is($servers->{stdio_server}{command}, 'npx', "stdio command whitespace is trimmed");
+    is_deeply($servers->{stdio_server}{args}, ['-y', '@modelcontextprotocol/server-filesystem'], "stdio args parsed");
+    is_deeply($servers->{stdio_server}{env}, { MCP_TOKEN => 'tok-123', DEBUG => '1' }, "stdio env parsed");
+    is($servers->{stdio_server}{cwd}, '/tmp/work', "stdio cwd parsed");
+    is($servers->{stdio_server}{protocol_version}, '2024-11-05', "stdio protocolVersion parsed");
+    is($servers->{stdio_server}{status}, 'disconnected', "stdio initial status is disconnected");
+    is_deeply($servers->{stdio_server}{tools}, [], "stdio initial tools is empty array");
+
     ok(exists $servers->{valid_remote}, "Server with 'endpoint' field was parsed");
+    is($servers->{valid_remote}{transport}, 'http', "Endpoint server transport is 'http'");
     is($servers->{valid_remote}{url}, 'http://localhost:4000/mcp', "Endpoint mapped to url field");
+    ok(!exists $servers->{invalid_empty}, "Entry with type=stdio but no command was ignored");
+    ok(!exists $servers->{invalid_no_target}, "Entry with neither url/endpoint nor command was ignored");
 }
 
 # Test 8: Error handling & graceful degradation on invalid JSON or missing files
@@ -283,6 +310,99 @@ JSON
 
     my $reloaded_after_remove = load_mcp_config();
     ok(!exists $reloaded_after_remove->{persist_srv}, "Removal persisted to disk");
+}
+
+# Test 55: save_mcp_config persists stdio servers cleanly without runtime fields
+{
+    my $tmp_dir = tempdir(CLEANUP => 1);
+    local $ENV{HOME} = $tmp_dir;
+    local $ENV{CODE_MCP_CONFIG} = undef;
+    local $ENV{CLAUDE_MCP_CONFIG} = undef;
+    local $ENV{CODE_MCP_SERVERS} = undef;
+    local $ENV{CLAUDE_MCP_SERVERS} = undef;
+
+    local %main::MCP_SERVERS = (
+        local_stdio => {
+            name             => 'local_stdio',
+            transport        => 'stdio',
+            command          => 'perl',
+            args             => ['server.pl', '--port', '0'],
+            env              => { API_KEY => 'abc', MODE => 'test' },
+            cwd              => '/tmp/mcp-dir',
+            protocol_version => '2024-11-05',
+            status           => 'connected',
+            pid              => 99999,
+            _stdio_in        => 'fake_fh',
+            _stdio_buf       => 'leftover',
+            _stdio_owner_pid => 12345,
+            tools            => ['tool_a'],
+        },
+        remote_http => {
+            name      => 'remote_http',
+            transport => 'http',
+            url       => 'http://127.0.0.1:8080/mcp',
+            headers   => { 'X-Auth' => 'tok' },
+            status    => 'connected',
+        },
+    );
+
+    my ($ok, $path) = save_mcp_config();
+    ok($ok, "save_mcp_config succeeds with mixed stdio and http servers");
+
+    my $raw_json = mcp_read_file($path);
+    my $decoded = MiniJSON::decode($raw_json);
+    my $saved_stdio = $decoded->{mcpServers}{local_stdio};
+    ok(defined $saved_stdio, "stdio server written to mcpServers");
+    is($saved_stdio->{command}, 'perl', "saved stdio command");
+    is_deeply($saved_stdio->{args}, ['server.pl', '--port', '0'], "saved stdio args");
+    is_deeply($saved_stdio->{env}, { API_KEY => 'abc', MODE => 'test' }, "saved stdio env");
+    is($saved_stdio->{cwd}, '/tmp/mcp-dir', "saved stdio cwd");
+    is($saved_stdio->{protocolVersion}, '2024-11-05', "saved stdio protocolVersion");
+    for my $rt_key (qw(status pid _stdio_in _stdio_buf _stdio_owner_pid tools session_id)) {
+        ok(!exists $saved_stdio->{$rt_key}, "runtime field '$rt_key' not persisted");
+    }
+
+    my $reloaded = load_mcp_config();
+    is($reloaded->{local_stdio}{transport}, 'stdio', "reloaded stdio transport");
+    is($reloaded->{local_stdio}{command}, 'perl', "reloaded stdio command");
+    is_deeply($reloaded->{local_stdio}{args}, ['server.pl', '--port', '0'], "reloaded stdio args");
+    is_deeply($reloaded->{local_stdio}{env}, { API_KEY => 'abc', MODE => 'test' }, "reloaded stdio env");
+    is($reloaded->{local_stdio}{cwd}, '/tmp/mcp-dir', "reloaded stdio cwd");
+    is($reloaded->{local_stdio}{protocol_version}, '2024-11-05', "reloaded stdio protocol_version");
+    is($reloaded->{remote_http}{transport}, 'http', "reloaded http transport");
+    is($reloaded->{remote_http}{url}, 'http://127.0.0.1:8080/mcp', "reloaded http url");
+
+    # Minimal stdio server omits empty args/env/cwd/protocolVersion on save
+    local %main::MCP_SERVERS = (
+        minimal_stdio => {
+            name      => 'minimal_stdio',
+            transport => 'stdio',
+            command   => '/usr/bin/cat',
+            args      => [],
+            env       => {},
+        },
+    );
+    my ($ok_min, $min_path) = save_mcp_config();
+    ok($ok_min, "save_mcp_config succeeds for minimal stdio server");
+    my $min_decoded = MiniJSON::decode(mcp_read_file($min_path));
+    is_deeply(
+        $min_decoded->{mcpServers}{minimal_stdio},
+        { command => '/usr/bin/cat' },
+        "minimal stdio server omits empty args, env, cwd, and protocolVersion"
+    );
+    my $min_reloaded = load_mcp_config();
+    is_deeply($min_reloaded->{minimal_stdio}{args}, [], "minimal stdio defaults args to []");
+    is_deeply($min_reloaded->{minimal_stdio}{env}, {}, "minimal stdio defaults env to {}");
+    ok(!exists $min_reloaded->{minimal_stdio}{cwd}, "minimal stdio has no cwd");
+
+    # Bare relative filename without '/' should write a file, not create a directory
+    my $orig_cwd = abs_path('.');
+    chdir $tmp_dir or die "chdir failed: $!";
+    my ($ok_rel, $rel_path) = save_mcp_config('mcp_servers.json');
+    chdir $orig_cwd or die "chdir back failed: $!";
+    ok($ok_rel, "save_mcp_config succeeds with bare relative filename");
+    is($rel_path, 'mcp_servers.json', "save_mcp_config returns bare relative filename");
+    ok(-f File::Spec->catfile($tmp_dir, 'mcp_servers.json'), "bare relative filename created as regular file, not directory");
 }
 
 done_testing();

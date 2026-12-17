@@ -49,11 +49,21 @@ sub mcp_disconnect_server {
     mcp_unregister_server_tools($server_name);
     mcp_unregister_server_skills($server_name);
     my $server = $MCP_SERVERS{$server_name};
+    mcp_stdio_close($server) if _mcp_is_stdio_server($server);
     $server->{status}     = 'disconnected';
     $server->{tools}      = [];
     $server->{skills}     = [];
     $server->{session_id} = undef;
     return 1;
+}
+
+# Disconnects all registered MCP servers cleanly.
+sub mcp_disconnect_all {
+    my $count = 0;
+    for my $name (sort keys %MCP_SERVERS) {
+        $count += mcp_disconnect_server($name);
+    }
+    return $count;
 }
 
 sub _mcp_fetch_paginated {
@@ -63,7 +73,7 @@ sub _mcp_fetch_paginated {
 
     while (1) {
         my $req = $build_req_cb->($cursor, undef, $server);
-        my ($res, $err) = mcp_http_post($server, $req);
+        my ($res, $err) = mcp_transport_send($server, $req);
 
         if (!$res || !$res->{_success} || !exists $res->{result}) {
             my $err_msg = _mcp_extract_error_msg($res, $err, "$method_name failed");
@@ -175,7 +185,7 @@ sub _mcp_handshake_1x {
     delete $server->{protocol_version};
 
     my $init_req = mcp_build_init_request();
-    my ($init_res, $init_err) = mcp_http_post($server, $init_req);
+    my ($init_res, $init_err) = mcp_transport_send($server, $init_req);
     if (!$init_res || !$init_res->{_success} || !exists $init_res->{result}) {
         return (0, _mcp_extract_error_msg($init_res, $init_err, 'Initialization failed'));
     }
@@ -183,7 +193,7 @@ sub _mcp_handshake_1x {
     _mcp_apply_handshake_metadata($server, $init_res->{result}, '1.x', $MCP_LEGACY_PROTOCOL_VERSION);
 
     my $init_notif = mcp_build_init_notification();
-    mcp_http_post($server, $init_notif);
+    mcp_transport_send($server, $init_notif);
     return (1, undef);
 }
 
@@ -191,10 +201,13 @@ sub _mcp_handshake {
     my ($server) = @_;
     my $pinned = $server->{protocol_version} || $server->{protocolVersion} || '';
     return _mcp_handshake_1x($server) if $pinned eq $MCP_LEGACY_PROTOCOL_VERSION;
+    if (_mcp_is_stdio_server($server) && $pinned ne $MCP_PROTOCOL_VERSION) {
+        return _mcp_handshake_1x($server);
+    }
 
     $server->{mcp_mode} = '2.0';
     my $disc_req = mcp_build_discover_request();
-    my ($disc_res, $disc_err) = mcp_http_post($server, $disc_req);
+    my ($disc_res, $disc_err) = mcp_transport_send($server, $disc_req);
 
     if ($disc_res && $disc_res->{_success} && exists $disc_res->{result}) {
         _mcp_apply_handshake_metadata($server, $disc_res->{result}, '2.0', $MCP_PROTOCOL_VERSION);

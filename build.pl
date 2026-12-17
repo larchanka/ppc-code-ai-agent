@@ -32,6 +32,7 @@ my @MODULES = (
     'src/mcp_config.pl',
     'src/mcp_protocol.pl',
     'src/mcp_transport.pl',
+    'src/mcp_stdio.pl',
     'src/mcp_client.pl',
     'src/mcp_exec.pl',
     'src/mcp.pl',
