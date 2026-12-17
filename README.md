@@ -52,7 +52,7 @@ Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js
 
 > **Flagship Proof Point — Built on a PowerPC G4**: PPCodeAgent isn't a toy demo. On a real **PowerPC G4 running Mac OS X Leopard**, PPCodeAgent orchestrated autonomous sub-agents to design, implement, and debug an entire playable game end-to-end.
 
-**Honest Resource Model**: LLM inference runs remotely — via **Anthropic Claude**, **Google Gemini**, or a LAN OpenAI-compatible server (**Ollama**, `llama.cpp`, LocalAI) — while the local agent loop, file I/O, Git/shell tooling, and sub-agent orchestration stay inside a **~9–15 MB Perl process**. (Child processes spawned by `run_shell` and external/remote MCP servers use memory independently of the main agent process.)
+**Honest Resource Model**: LLM inference runs remotely — via **Anthropic Claude**, **Google Gemini**, or a LAN OpenAI-compatible server (**Ollama**, `llama.cpp`, LocalAI) — while the local agent loop, file I/O, Git/shell tooling, and sub-agent orchestration stay inside a **~9–15 MB Perl process**. (Child processes spawned by `run_shell` and external/local or remote MCP servers use memory independently of the main agent process.)
 
 **What makes PPCodeAgent run anywhere:**
 - **Minimal Footprint (~9–15 MB RAM) & Zero CPAN Dependencies**: 100% pure Perl standard library targeting **Perl 5.8.6** (stock Mac OS X 10.4 Tiger) as its strict compatibility floor — no Node.js, Python 3, Rust, compilers, or package managers required.
@@ -62,11 +62,11 @@ Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js
 - **Multi-Provider AI**: Connects to **Anthropic Claude**, **Google Gemini** (with a free tier requiring no credit card), or **Local OpenAI-compatible models** (Ollama, `llama.cpp`, LocalAI on your LAN) with interactive runtime switching (`/claude`, `/gemini`, `/openai`, `/local`), endpoint normalization, and persistent config in `~/.code-agent/env`.
 - **Context & Token Budgeting**: Bounded context management with automatic and manual `/compact` tool output compaction, preserving strict `tool_use`/`tool_result` ID pairs while keeping pure-Perl JSON processing fast on constrained CPUs.
 - **Automated Perl 5.8.6 CI Enforcement**: Continuous integration enforces strict Perl 5.8.6 syntax compatibility across every commit using `scripts/check_minimum_version.pl` and GitHub Actions.
-- **Agentic Tool Execution & Remote MCP 2.0**: Autonomously inspects directories, searches files in-process (`grep`/`glob`), reads and edits code, runs shell commands with timeout/memory caps, fetches URLs, and connects to remote Model Context Protocol (MCP 2.0 `2026-07-28` with automatic `1.x` fallback, async tasks, interactive elicitation, and remote skills) servers.
+- **Agentic Tool Execution & MCP (Local Stdio + Remote HTTP)**: Autonomously inspects directories, searches files in-process (`grep`/`glob`), reads and edits code, runs shell commands with timeout/memory caps, fetches URLs, and connects to both **local stdio** command servers (`command`, `args`, `env`, `cwd`) and **remote HTTP** Model Context Protocol (MCP 2.0 `2026-07-28` with automatic `1.x` fallback, async tasks, interactive elicitation, and remote skills) servers.
 - **Custom Instructions & Skills Discovery**: Automatically loads global (`~/.agents/AGENTS.md`) and project (`./AGENTS.md`) instructions, plus indexes global (`~/.agents/skills/<name>/SKILL.md`) and project (`./.agents/skills/<name>/SKILL.md`) skills via bounded 4 KB frontmatter scanning for lazy on-demand loading via `read_file`.
 - **Autonomous Sub-Agents**: Delegates complex tasks to specialized sub-agents with isolated conversation contexts (`plan` for read-only exploration and `build` for implementation), preserving context tokens and displaying progress in an indented tree view.
 - **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY`, with backward-compatible fallback to `CLAUDE_*`).
-- **Safety Modes & Persistent Sessions**: Switch between **Manual Mode** (`/manual`, requiring confirmation for disk writes, shell commands, and remote MCP calls) and **Autonomous Mode** (`/auto`), with automatic session saving, LLM auto-titling, `/sessions` switcher, and `/new` resets.
+- **Safety Modes & Persistent Sessions**: Switch between **Manual Mode** (`/manual`, requiring confirmation for disk writes, shell commands, and MCP calls) and **Autonomous Mode** (`/auto`), with automatic session saving, LLM auto-titling, `/sessions` switcher, and `/new` resets.
 - **80-Column Terminal UX & Double-`Esc` Interrupt**: Built-in VT100 line editor with history navigation, arrow keys, terminal-aware Markdown rendering, an optional typewriter effect (`slow_print`), and quick double-`Esc` (`Esc` twice within `0.5s`) to interrupt in-flight requests cleanly — tuned for both vintage `Terminal.app` and minimal Linux TTY/SSH sessions.
 
 ---
@@ -121,7 +121,7 @@ code --session <id>                   # Resume a specific session by ID or uniqu
 
 - **Project-scoped `-c` / `--continue`**: Looks up the most recently updated saved session matching the current working directory (`cwd`). If no session exists for the current directory, it falls back to starting a new session. Cannot be combined with `--session`.
 - **One-shot `-p` / `--print`**: Suppresses the startup banner, interactive REPL prompt, and `Goodbye.` footer, prints the assistant response, saves the session, and exits (`0` on success; `1` on empty prompt, blocked hook, API error, or interrupt).
-- **Headless tool execution**: `-p` / `--print` preserves `confirm_tool()` safety gating. For automated/non-TTY runs that execute file writes, shell commands, or remote MCP calls, set `CODE_AUTO_MODE=1` (e.g., `CODE_AUTO_MODE=1 code -p 'Run tests'`).
+- **Headless tool execution**: `-p` / `--print` preserves `confirm_tool()` safety gating. For automated/non-TTY runs that execute file writes, shell commands, or MCP calls, set `CODE_AUTO_MODE=1` (e.g., `CODE_AUTO_MODE=1 code -p 'Run tests'`).
 
 ---
 
@@ -146,7 +146,7 @@ Available commands:
   /openai   - Switch to OpenAI-compatible endpoint (alias: /local)
   /auto     - Enable auto mode (run tools without confirmation)
   /manual   - Enable manual mode (require tool confirmation)
-  /mcp      - Manage remote Model Context Protocol (MCP) servers
+  /mcp      - Manage local stdio and remote HTTP Model Context Protocol (MCP) servers
   /help     - Show available commands
   exit      - Exit the agent (or Ctrl-D)
 ```
@@ -168,7 +168,7 @@ Available commands:
 | `/claude` | Switch active provider to **Anthropic Claude** (Claude Sonnet 4.5 / 3.7). |
 | `/gemini` | Switch active provider to **Google Gemini** (Gemini 2.5 Flash / Flash-Lite). |
 | `/openai`, `/local` | Switch active provider to **Local / OpenAI endpoint** (Ollama / LAN LLM). Interactively prompts for base URL (default `http://localhost:11434/v1`) and normalizes/persists config if unset. |
-| `/mcp` | **Model Context Protocol**: Manage, inspect, and connect remote MCP servers, tools, and skills (`/mcp list`, `add`, `remove`, `refresh`, `skills`). |
+| `/mcp` | **Model Context Protocol**: Manage, inspect, and connect local stdio and remote HTTP MCP servers, tools, and skills (`/mcp list`, `add`, `remove`, `refresh`, `skills`). |
 | `/exit`, `/quit` | Exit the agent and return to shell. |
 
 <p align="center">
@@ -200,7 +200,7 @@ Available commands:
 
 ## 🛠️ Agent Tools & Capabilities
 
-PPCodeAgent is equipped with 9 native tools (plus optional remote MCP tools) that let it act as an autonomous coding and system assistant on your machine:
+PPCodeAgent is equipped with 9 native tools (plus optional local/remote MCP tools) that let it act as an autonomous coding and system assistant on your machine:
 
 - **`read_file`**: Read file contents with automatic UTF-8 decoding, optionally slicing a specific line range via `start_line` and `end_line` (1-based, inclusive).
 - **`write_file`**: Create or overwrite files on the filesystem.
@@ -210,7 +210,7 @@ PPCodeAgent is equipped with 9 native tools (plus optional remote MCP tools) tha
 - **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
 - **`run_shell`**: Execute Unix commands in the host shell (`sh`/`bash`) with process-group isolation and configurable timeouts (`CODE_SHELL_TIMEOUT`, `CLAUDE_SHELL_TIMEOUT`, `SHELL_TIMEOUT`, or `timeout` param, default 30s) and strict output capture caps (`CODE_SHELL_MAX_OUTPUT`, `CLAUDE_SHELL_MAX_OUTPUT`, `SHELL_MAX_OUTPUT`, or `max_output` param, default 8KB) to prevent runaway commands from hanging or exhausting RAM on constrained hardware.
 - **`fetch_url`**: Fetch web pages and API responses directly using system `curl` or the bundled modern TLS 1.2/1.3 PowerPC `curl` and Mozilla root certificates (`cacert.pem`). Includes strict URL scheme validation (`http://`, `https://`), user confirmation, 32KB output truncation cap (`CODE_FETCH_MAX_OUTPUT`, `CLAUDE_FETCH_MAX_OUTPUT`, or `FETCH_MAX_OUTPUT`, default 32KB), and prompt injection defense fences (`<untrusted_tool_output tool="fetch_url">`).
-- **`mcp_read_resource`**: Read remote MCP resource or skill URIs (`resources/read`) from connected MCP servers with `confirm_tool()` gating and `<untrusted_tool_output>` spotlighting.
+- **`mcp_read_resource`**: Read MCP resource or skill URIs (`resources/read`) from connected local or remote MCP servers with `confirm_tool()` gating and `<untrusted_tool_output>` spotlighting.
 - **`invoke_subagent`**: Delegate complex, multi-turn tasks to an isolated sub-agent (`plan` or `build`) with its own turn budget, conversation history, and optional `model` override (defaults to the main agent's active model).
 
 ### Sub-Agent Delegation & Context Isolation
@@ -244,6 +244,36 @@ When dealing with large codebases or exploratory analysis, running multiple tool
    [Confirm] [Sub-agent: build] Edit file 'src/tools.pl' (lines 10-20)?
    Proceed? [y/N]
    ```
+
+### Model Context Protocol (MCP) Servers
+
+PPCodeAgent supports both **local stdio** command servers and **remote HTTP/HTTPS** MCP servers:
+
+- **Configuration (`~/.code-agent/mcp.json`, `./mcp_servers.json`, or `CODE_MCP_CONFIG`)**:
+  ```json
+  {
+    "mcpServers": {
+      "filesystem": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/dir"],
+        "env": { "NODE_ENV": "production" },
+        "cwd": "/path/to/dir"
+      },
+      "remote_api": {
+        "url": "https://mcp.example.com/mcp",
+        "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+      }
+    }
+  }
+  ```
+- **Interactive Management (`/mcp`)**:
+  - `/mcp` or `/mcp list` — Show configured servers, status, transport target (`stdio: <command> <args...> (pid <pid>)` or HTTP URL), tools, and skills.
+  - `/mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]` — Add, connect, and persist a local stdio MCP server.
+  - `/mcp add <name> <url> [headers]` — Add, connect, and persist a remote HTTP MCP server.
+  - `/mcp remove <name>` / `/mcp refresh` / `/mcp skills` — Disconnect and remove a server, reconnect all servers, or list discovered skills.
+- **Safety & Lifecycle**:
+  - Local stdio servers spawn via `fork`/`exec` without shell interpolation, communicate over newline-delimited JSON-RPC 2.0 with non-blocking `select()` timeouts and `Esc`×2 interrupt support, and are cleanly terminated/reaped on `/mcp remove`, `/mcp refresh`, and agent exit.
+  - All MCP tool calls (`mcp__<server>__<tool>`) and `mcp_read_resource` calls require `confirm_tool()` approval in `/manual` mode and wrap outputs in `<untrusted_tool_output>` fences.
 
 ### Permission & Safety Model
 
@@ -497,11 +527,11 @@ If you prefer to run private models without internet access, you can run [Ollama
 
 ## ⚙️ Configuration & Environment (`~/.code-agent/`)
 
-`code-agent` stores configuration, runtime files, sessions, environment profiles, and remote MCP settings in `~/.code-agent/`:
+`code-agent` stores configuration, runtime files, sessions, environment profiles, and MCP settings in `~/.code-agent/`:
 - `~/.code-agent/env`: Provider selection, API keys, and runtime preferences (`chmod 0600`).
 - `~/.code-agent/system.info`: Detected host hardware and OS environment profile (used to synthesize `<system_environment>` prompt rules).
 - `~/.code-agent/sessions/`: Persisted conversation sessions (`<id>.json`, `chmod 0600`) and rebuildable `index.json`.
-- `~/.code-agent/mcp.json`: Remote MCP server configurations.
+- `~/.code-agent/mcp.json`: Local stdio and remote HTTP MCP server configurations.
 - `~/.code-agent/hooks/`: Optional lifecycle hook scripts (`<event>.pl`); see Lifecycle Hooks.
 - `~/.code-agent/build/`: Installed agent script (`code-agent.pl`) and CA bundle (`src/cacert.pem`).
 - `~/.code-agent/toolchain/`: Prebuilt TLS 1.2/1.3 curl binary (`bin/curl`, on PowerPC Tiger/Leopard).
