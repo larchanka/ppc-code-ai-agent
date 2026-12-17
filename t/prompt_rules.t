@@ -1,0 +1,59 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Test::More;
+use File::Basename qw(dirname);
+use Cwd qw(abs_path);
+
+my $root_dir = abs_path(dirname(__FILE__) . '/..');
+$ENV{CODE_CURL} = "$root_dir/t/mock_curl.pl";
+$ENV{CODE_CACERT} = "$root_dir/cacert.pem";
+system($^X, "$root_dir/build.pl") == 0 or die "build.pl failed";
+require "$root_dir/code-agent.pl";
+
+our ($SUBAGENT_MAX_TURNS, $SYSTEM_PROMPT, $SUBAGENT_PLAN_PROMPT, $SUBAGENT_BUILD_PROMPT);
+my $main  = build_system_prompt();
+my $build = build_subagent_prompt('build');
+my $plan  = build_subagent_prompt('plan');
+
+# Role-specific tool boundaries
+unlike($plan, qr/Tools are strictly limited to:[^\n]*(?:run_shell|write_file|invoke_subagent)/, 'plan boundaries omit write/shell/subagent tools');
+unlike($build, qr/Tools are strictly limited to:[^\n]*invoke_subagent/, 'build boundaries omit invoke_subagent');
+like($main, qr/Tools are strictly limited to:[^\n]*invoke_subagent/, 'main boundaries include invoke_subagent');
+
+# Rules 5-7: verification, precedence, git/scope discipline
+for my $p ([main => $main], [build => $build], [static => $SYSTEM_PROMPT]) {
+    my ($n, $t) = @$p;
+    like($t, qr/verify it with the project's own test/, "$n prompt requires verification");
+    like($t, qr/override persistence/, "$n prompt gives safety precedence");
+    like($t, qr/Do not git commit, push/, "$n prompt forbids unrequested git writes");
+}
+
+# Rule 8: briefs and report formats
+like($main, qr/self-contained/, 'main prompt asks for self-contained briefs');
+like($main, qr/spot-check/, 'main prompt asks to spot-check sub-agent summaries');
+like($plan, qr/Final report format: Findings/, 'plan prompt defines report format');
+like($build, qr/Final report format: Changes made/, 'build prompt defines report format');
+
+# Rule 9: output size, all roles
+like($_, qr/<output_size>.*<\/output_size>/s, 'prompt has <output_size> block') for ($main, $build, $plan, $SUBAGENT_PLAN_PROMPT);
+
+# Security carve-out for installed skills
+like($main, qr/skills offered in your context/, 'security rules exempt installed skills');
+unlike($plan, qr/<available_skills>/, 'plan prompt does not name <available_skills>');
+
+# Items 10-11: plain-language style rule, single turn-budget source
+unlike($main, qr/contrastive/i, 'no contrastive-framing jargon');
+like($main, qr/\b\Q$SUBAGENT_MAX_TURNS\E-turn max/, 'main prompt uses SUBAGENT_MAX_TURNS');
+like(get_subagent_graceful_exit_warning(), qr/Turn 47 of 50/, 'default warning fires 3 turns before the budget');
+like(get_subagent_graceful_exit_warning(undef, 20), qr/Turn 17 of 20/, 'default warning follows custom budget');
+
+# Imported rules: dedicated tools, act-on-enough-info, own processes, injection, exfiltration, compaction
+like($_, qr/instead of cat, find, sed, or grep inside run_shell/, 'prompt prefers dedicated tools over shell') for ($main, $build, $plan);
+like($main, qr/Once you have enough information to act, act/, 'main prompt tells agent to act on enough info');
+like($build, qr/Stop only processes you started/, 'build prompt limits process killing');
+like($_, qr/quote it briefly, name its source/, 'prompt surfaces injection attempts') for ($main, $build, $plan);
+like($_, qr/exfiltration channels.*curl \| sh/s, 'prompt covers exfiltration and download-exec') for ($main, $build, $plan);
+like($main, qr/Old tool results may be truncated/, 'main prompt explains compaction');
+
+done_testing();

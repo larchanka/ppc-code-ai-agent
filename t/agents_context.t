@@ -189,8 +189,8 @@ our $SYSTEM_PROMPT;
         'get_current_datetime_string returns human-readable formatted date/time');
 
     my $fixed_epoch = 1700000000;
-    my $fixed_str = get_current_datetime_string($fixed_epoch);
-    my $expected_fixed = "Current date and time: $fixed_str";
+    my $fixed_str = get_current_date_string($fixed_epoch);
+    my $expected_fixed = "Current date: $fixed_str";
 
     my $tmp_home = tempdir(CLEANUP => 1);
     my $tmp_cwd  = tempdir(CLEANUP => 1);
@@ -199,7 +199,7 @@ our $SYSTEM_PROMPT;
     my $base = "You are an assistant.\n";
     my $effective = get_effective_system_prompt($base, $tmp_home, $tmp_cwd, $fixed_epoch);
     is($effective, "You are an assistant.\n\n$expected_fixed\n",
-        'get_effective_system_prompt appends current date and time');
+        'get_effective_system_prompt appends current date');
 
     # When base prompt is undef, defaults to $SYSTEM_PROMPT
     my $default_prompt = get_effective_system_prompt(undef, $tmp_home, $tmp_cwd, $fixed_epoch);
@@ -233,7 +233,7 @@ our $SYSTEM_PROMPT;
 
     my $req_ant = build_request($messages, []);
     ok(defined $req_ant->{system}, 'build_request (Anthropic) defines system prompt');
-    like($req_ant->{system}, qr/Current date and time:/,
+    like($req_ant->{system}, qr/Current date:/,
         'build_request (Anthropic) includes current date and time');
     like($req_ant->{system}, qr/# Project Instructions \(AGENTS\.md\)/,
         'build_request (Anthropic) automatically includes AGENTS.md instructions');
@@ -246,7 +246,7 @@ our $SYSTEM_PROMPT;
     my $req_gem = build_request($messages, []);
     ok(defined $req_gem->{systemInstruction}->{parts}->[0]->{text},
         'build_request (Gemini) defines systemInstruction text');
-    like($req_gem->{systemInstruction}->{parts}->[0]->{text}, qr/Current date and time:/,
+    like($req_gem->{systemInstruction}->{parts}->[0]->{text}, qr/Current date:/,
         'build_request (Gemini) includes current date and time');
     like($req_gem->{systemInstruction}->{parts}->[0]->{text}, qr/# Project Instructions \(AGENTS\.md\)/,
         'build_request (Gemini) automatically includes AGENTS.md instructions');
@@ -258,7 +258,7 @@ our $SYSTEM_PROMPT;
 
     my $req_oai = build_request($messages, []);
     ok(defined $req_oai->{messages}->[0]->{content}, 'build_request (OpenAI) defines leading system message');
-    like($req_oai->{messages}->[0]->{content}, qr/Current date and time:/,
+    like($req_oai->{messages}->[0]->{content}, qr/Current date:/,
         'build_request (OpenAI) includes current date and time');
     like($req_oai->{messages}->[0]->{content}, qr/# Project Instructions \(AGENTS\.md\)/,
         'build_request (OpenAI) automatically includes AGENTS.md instructions');

@@ -93,14 +93,14 @@ sub generate_and_set_session_title {
 
     # Truncate prompt sample for title request to prevent huge context
     my $prompt_sample = length($first_prompt) > 500 ? substr($first_prompt, 0, 500) . '...' : $first_prompt;
-    my $title_prompt = "Generate a short English title (max 25 characters, ASCII letters, digits, spaces only, no punctuation, no quotes) that summarizes this user request:\n\n$prompt_sample\n\nTitle:";
+    my $title_prompt = "Generate a short English title (max 25 characters, ASCII letters, digits, spaces only, no punctuation, no quotes) that summarizes this user request. Output only the title text, with no label or explanation:\n\n$prompt_sample\n\nTitle:";
 
     my $raw_title = '';
     eval {
         my $body = build_request(
             [{ role => 'user', content => $title_prompt }],
             [],
-            "You are a helpful assistant that generates extremely concise session titles.",
+            "You generate extremely concise session titles. Reply with the title only.",
             32
         );
         my $resp = call_api(

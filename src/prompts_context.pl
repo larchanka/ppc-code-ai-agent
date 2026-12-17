@@ -230,7 +230,18 @@ sub get_current_datetime_string {
         $days[$wday], $months[$mon], $mday, $year + 1900, $hour, $min, $sec);
 }
 
-# Composes base system prompt with current date/time, discovered AGENTS.md instructions,
+# Date only (no time): keeps the system prompt stable within a day so provider
+# prompt caching is not invalidated on every request.
+sub get_current_date_string {
+    my ($epoch) = @_;
+    $epoch = time() unless defined $epoch;
+    my ($sec, $min, $hour, $mday, $mon, $year, $wday) = localtime($epoch);
+    my @days   = qw(Sunday Monday Tuesday Wednesday Thursday Friday Saturday);
+    my @months = qw(January February March April May June July August September October November December);
+    return sprintf("%s, %s %d, %04d", $days[$wday], $months[$mon], $mday, $year + 1900);
+}
+
+# Composes base system prompt with current date, discovered AGENTS.md instructions,
 # and available skills index (when $include_skills is enabled).
 sub get_effective_system_prompt {
     my ($base_prompt, $home_dir, $cwd, $now, $include_skills) = @_;
@@ -240,7 +251,7 @@ sub get_effective_system_prompt {
     my $prompt = $base_prompt;
     $prompt =~ s/\s+$//;
 
-    my $dt_str = "Current date and time: " . get_current_datetime_string($now);
+    my $dt_str = "Current date: " . get_current_date_string($now);
     $prompt .= "\n\n" . $dt_str . "\n";
 
     my $context = get_agents_context($home_dir, $cwd);
