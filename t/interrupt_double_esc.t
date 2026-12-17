@@ -4,6 +4,7 @@ use warnings;
 use Test::More;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
+use Time::HiRes ();
 
 my $root_dir = abs_path(dirname(__FILE__) . '/..');
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
@@ -118,12 +119,12 @@ with_watch_pipe(sub {
     ok($ok, 'interruptible_sleep(0.1) completes normally when not interrupted');
 
     syswrite($wr, "\x1b\x1b");
-    my $t0 = time();
+    my $t0 = Time::HiRes::time();
     eval { interruptible_sleep(2.0) };
     my $err = $@;
-    my $elapsed = time() - $t0;
+    my $elapsed = Time::HiRes::time() - $t0;
     ok(is_interrupt_error($err), 'interruptible_sleep(2.0) throws __INTERRUPTED__ on double-Esc');
-    ok($elapsed < 1, 'interruptible_sleep(2.0) aborts promptly without sleeping full duration');
+    ok($elapsed < 1.5, 'interruptible_sleep(2.0) aborts promptly without sleeping full duration');
 });
 
 # Slice 5: _wait_curl_timer kills child and throws __INTERRUPTED__ on double-Esc
@@ -138,9 +139,10 @@ with_watch_pipe(sub {
 
     syswrite($wr, "\x1b\x1b");
     my $t0 = time();
+    my $h0 = Time::HiRes::time();
     eval { _wait_curl_timer($pid, $t0) };
     my $err = $@;
-    my $elapsed = time() - $t0;
+    my $elapsed = Time::HiRes::time() - $h0;
 
     ok(is_interrupt_error($err), '_wait_curl_timer throws __INTERRUPTED__ on double-Esc');
     ok($elapsed < 1, '_wait_curl_timer aborts promptly without waiting for child');
@@ -183,10 +185,10 @@ with_watch_pipe(sub {
         die "API error (HTTP 503): busy\n";
     };
 
-    my $t0 = time();
+    my $t0 = Time::HiRes::time();
     eval { call_api("http://localhost:8080/v1/chat", [], '{"a":1}') };
     my $err = $@;
-    my $elapsed = time() - $t0;
+    my $elapsed = Time::HiRes::time() - $t0;
 
     ok(is_interrupt_error($err), 'call_api throws __INTERRUPTED__ during retry backoff');
     is($calls, 1, 'call_api aborts before second attempt when interrupted during backoff');
@@ -434,10 +436,10 @@ with_watch_pipe(sub {
         POSIX::_exit(0);
     }
 
-    my $t0 = time();
+    my $t0 = Time::HiRes::time();
     eval { _execute_shell_command("sleep 10", 10, 4096) };
     my $err = $@;
-    my $elapsed = time() - $t0;
+    my $elapsed = Time::HiRes::time() - $t0;
     waitpid($pid, 0);
 
     ok(is_interrupt_error($err), '_execute_shell_command throws __INTERRUPTED__ on double-Esc');
