@@ -7,6 +7,7 @@ use Getopt::Long qw(GetOptions);
 
 my @MODULES = (
     'src/header.pl',
+    'src/term_status.pl',
     'src/tool_params.pl',
     'src/system_info_detect.pl',
     'src/system_info.pl',

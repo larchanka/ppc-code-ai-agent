@@ -91,6 +91,7 @@ sub init_application {
 
     my $cli_opts = parse_cli_args($argv);
     my $headless = (defined $cli_opts && exists $cli_opts->{prompt}) ? 1 : 0;
+    term_status_set_headless($headless);
 
     startup_status_step("loading") unless $headless;
 
@@ -159,6 +160,7 @@ sub init_application {
     }
 
     hook_session_start($resumed_from_cli ? 'resume' : 'startup');
+    term_status_idle() unless $headless;
 
     return (1, $cli_opts);
 }
@@ -196,6 +198,7 @@ sub _handle_request_interrupt {
         push @{$session->{messages}}, { role => 'user', content => $tool_results_ref } if @$tool_results_ref;
     }
     print "\n* Interrupted by user.\n";
+    term_status_clear();
     return 1;
 }
 
@@ -291,10 +294,12 @@ sub execute_user_turn {
     my ($prompt_ok, $prompt_text) = hook_user_prompt_submit($input);
     if (!$prompt_ok) {
         print "\nPrompt blocked by user-prompt-submit hook: $prompt_text\n";
+        term_status_error("Prompt blocked by hook");
         return 0;
     }
     $input = $prompt_text;
 
+    term_status_working();
     push @{$session->{messages}}, { role => 'user', content => $input };
     print "\n";
     my $loop_ok = run_request_loop($session);
@@ -304,6 +309,12 @@ sub execute_user_turn {
     }
 
     save_session($session);
+    if ($loop_ok) {
+        term_status_done();
+    }
+    elsif (term_status_state() ne '') {
+        term_status_error();
+    }
     return $loop_ok ? 1 : 0;
 }
 
@@ -315,6 +326,11 @@ unless (caller) {
         my $prompt_ok = run_prompt_mode($cli_opts->{prompt});
         hook_session_end('exit');
         exit($prompt_ok ? 0 : 1);
+    }
+
+    if (term_status_enabled()) {
+        $SIG{INT}  = sub { term_status_clear(); cursor_show(); exit 130; } if exists $SIG{INT};
+        $SIG{TERM} = sub { term_status_clear(); cursor_show(); exit 143; } if exists $SIG{TERM};
     }
 
 while (1) {
@@ -331,6 +347,7 @@ while (1) {
 
     if ($input eq '/new') {
         handle_new_command();
+        term_status_idle();
         next;
     }
 
@@ -441,6 +458,7 @@ while (1) {
 
 save_session($CURRENT_SESSION) if defined $CURRENT_SESSION;
 hook_session_end('exit');
+term_status_clear();
 
 print "\nGoodbye.\n";
 cursor_show();
