@@ -141,9 +141,11 @@ our @TOOLS = (
 
 sub confirm {
     my ($msg) = @_;
-    print "\n[Confirm] $msg\nProceed? [y/N] ";
-    my $ans = read_line_interactive('', 0);
-    return defined($ans) && $ans =~ /^y/i;
+    return term_status_with_blocked('question', $msg, sub {
+        print "\n[Confirm] $msg\nProceed? [y/N] ";
+        my $ans = read_line_interactive('', 0);
+        return defined($ans) && $ans =~ /^y/i;
+    });
 }
 
 sub confirm_tool {
@@ -153,9 +155,11 @@ sub confirm_tool {
     if (defined $CURRENT_SUBAGENT_TYPE && length $CURRENT_SUBAGENT_TYPE) {
         $prompt = "[Sub-agent: $CURRENT_SUBAGENT_TYPE] $prompt";
     }
-    my $ok = confirm($prompt);
-    die_if_interrupted();
-    return $ok;
+    return term_status_with_blocked('permission', $prompt, sub {
+        my $ok = confirm($prompt);
+        die_if_interrupted();
+        return $ok;
+    });
 }
 
 sub get_subagent_tools {
