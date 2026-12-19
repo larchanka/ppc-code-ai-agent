@@ -91,6 +91,29 @@ sub parse_response_anthropic {
 
 my $gemini_call_seq = 0;
 
+sub _extract_thought_signature {
+    my ($part) = @_;
+    return undef unless ref($part) eq 'HASH';
+    for my $key ('thoughtSignature', 'thought_signature') {
+        my $val = $part->{$key};
+        return $val if defined $val && $val ne '';
+    }
+    return undef;
+}
+
+sub _append_gemini_text_block {
+    my ($blocks, $type, $text, $sig) = @_;
+    if (@$blocks && $blocks->[-1]{type} eq $type) {
+        $blocks->[-1]{text} .= $text;
+        $blocks->[-1]{thought_signature} = $sig
+            if defined $sig && !defined $blocks->[-1]{thought_signature};
+        return;
+    }
+    my $block = { type => $type, text => $text };
+    $block->{thought_signature} = $sig if defined $sig;
+    push @$blocks, $block;
+}
+
 sub parse_response_gemini {
     my ($resp) = @_;
     if ($resp->{error}) {
@@ -99,33 +122,16 @@ sub parse_response_gemini {
     my $candidate = $resp->{candidates} && $resp->{candidates}[0];
     my @blocks;
     for my $part (@{ ($candidate && $candidate->{content}{parts}) || [] }) {
+        my $sig = _extract_thought_signature($part);
         # When Gemini uses thinking, parts representing intermediate thought processes
         # are flagged with thought: true. We normalize them to thinking blocks
         # so live thinking visuals can report elapsed time without spewing raw drafts.
         if ($part->{thought}) {
-            if (@blocks && $blocks[-1]{type} eq 'thinking') {
-                $blocks[-1]{text} .= (defined $part->{text} ? $part->{text} : '');
-                $blocks[-1]{thought_signature} = $part->{thoughtSignature}
-                    if defined $part->{thoughtSignature} && !defined $blocks[-1]{thought_signature};
-            }
-            else {
-                my $block = { type => 'thinking', text => (defined $part->{text} ? $part->{text} : '') };
-                $block->{thought_signature} = $part->{thoughtSignature} if defined $part->{thoughtSignature};
-                push @blocks, $block;
-            }
-            next;
+            my $text = defined $part->{text} ? $part->{text} : '';
+            _append_gemini_text_block(\@blocks, 'thinking', $text, $sig);
         }
-        if (defined $part->{text}) {
-            if (@blocks && $blocks[-1]{type} eq 'text') {
-                $blocks[-1]{text} .= $part->{text};
-                $blocks[-1]{thought_signature} = $part->{thoughtSignature}
-                    if defined $part->{thoughtSignature} && !defined $blocks[-1]{thought_signature};
-            }
-            else {
-                my $block = { type => 'text', text => $part->{text} };
-                $block->{thought_signature} = $part->{thoughtSignature} if defined $part->{thoughtSignature};
-                push @blocks, $block;
-            }
+        elsif (defined $part->{text}) {
+            _append_gemini_text_block(\@blocks, 'text', $part->{text}, $sig);
         }
         elsif ($part->{functionCall}) {
             $gemini_call_seq++;
@@ -139,7 +145,7 @@ sub parse_response_gemini {
             };
             # Reattached as-is when returning functionCall in the next turn
             # (see corresponding elsif in build_request_gemini)
-            $block->{thought_signature} = $part->{thoughtSignature} if defined $part->{thoughtSignature};
+            $block->{thought_signature} = $sig if defined $sig;
             push @blocks, $block;
         }
     }
