@@ -87,43 +87,74 @@ sub build_request_anthropic {
     };
 }
 
+sub _gemini_content_part {
+    my ($block, $is_gemini3_plus, $has_fc_sig_ref) = @_;
+    my $type = $block->{type};
+    my $sig = (defined $block->{thought_signature} && length $block->{thought_signature})
+        ? $block->{thought_signature}
+        : undef;
+
+    if ($type eq 'text') {
+        my $part = { text => $block->{text} };
+        $part->{thoughtSignature} = $sig if defined $sig;
+        return $part;
+    }
+    if ($type eq 'thinking') {
+        return undef unless defined $sig;
+        my $text = defined $block->{text}     ? $block->{text}
+                 : defined $block->{thinking} ? $block->{thinking}
+                 : '';
+        return { thought => \1, text => $text, thoughtSignature => $sig };
+    }
+    if ($type eq 'tool_use') {
+        my $part = { functionCall => { name => $block->{name}, args => $block->{input} } };
+        # Gemini 3.x returns a 400 error unless the same thoughtSignature
+        # received with functionCall is reattached when sending it back
+        # (it worked without it up to Gemini 2.5, but became mandatory in 3.x).
+        if (defined $sig) {
+            $part->{thoughtSignature} = $sig;
+            $$has_fc_sig_ref = 1;
+        }
+        elsif ($is_gemini3_plus && !$$has_fc_sig_ref) {
+            $part->{thoughtSignature} = 'skip_thought_signature_validator';
+        }
+        return $part;
+    }
+    if ($type eq 'tool_result') {
+        # Gemini correlates tool results by name rather than tool_use_id
+        return {
+            functionResponse => {
+                name     => $block->{name},
+                response => { output => $block->{content} },
+            },
+        };
+    }
+    return undef;
+}
+
+sub _gemini_message_parts {
+    my ($msg, $is_gemini3_plus) = @_;
+    return ({ text => $msg->{content} }) unless ref $msg->{content};
+
+    my @parts;
+    my $has_fc_sig = 0;
+    for my $block (@{ $msg->{content} }) {
+        my $part = _gemini_content_part($block, $is_gemini3_plus, \$has_fc_sig);
+        push @parts, $part if defined $part;
+    }
+    return @parts;
+}
+
 sub build_request_gemini {
     my ($messages, $tools, $system, $max_tokens) = @_;
     $max_tokens = $MAX_TOKENS unless defined $max_tokens;
+    my $is_gemini3_plus = defined $MODEL && $MODEL =~ /^gemini-(?:[3-9]|\d{2,})/;
 
     my @contents;
     for my $msg (@$messages) {
-        my $role = $msg->{role} eq 'assistant' ? 'model' : 'user';
-        my @parts;
-        if (!ref $msg->{content}) {
-            push @parts, { text => $msg->{content} };
-        }
-        else {
-            for my $block (@{ $msg->{content} }) {
-                if ($block->{type} eq 'text') {
-                    my $part = { text => $block->{text} };
-                    $part->{thoughtSignature} = $block->{thought_signature} if defined $block->{thought_signature};
-                    push @parts, $part;
-                }
-                elsif ($block->{type} eq 'tool_use') {
-                    my $part = { functionCall => { name => $block->{name}, args => $block->{input} } };
-                    # Gemini 3.x returns a 400 error unless the same thoughtSignature
-                    # received with functionCall is reattached when sending it back
-                    # (it worked without it up to Gemini 2.5, but became mandatory in 3.x).
-                    $part->{thoughtSignature} = $block->{thought_signature} if defined $block->{thought_signature};
-                    push @parts, $part;
-                }
-                elsif ($block->{type} eq 'tool_result') {
-                    # Gemini correlates tool results by name rather than tool_use_id
-                    push @parts, {
-                        functionResponse => {
-                            name     => $block->{name},
-                            response => { output => $block->{content} },
-                        },
-                    };
-                }
-            }
-        }
+        my $role  = $msg->{role} eq 'assistant' ? 'model' : 'user';
+        my @parts = _gemini_message_parts($msg, $is_gemini3_plus);
+        next unless @parts;
         if (@contents && $contents[-1]->{role} eq $role) {
             $contents[-1] = {
                 role  => $role,
