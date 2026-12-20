@@ -1,33 +1,45 @@
-# Implementation Plan: Gemini `thoughtSignature` Preservation & Fallback Handling
+# Implementation Plan: Prevent Doom Loop Tool Calls
 
 ## Overview
-Prevent Gemini 3+ `400 INVALID_ARGUMENT` errors (`Function call is missing a thought_signature in functionCall parts`) by ensuring `parse_response_gemini` (`src/providers_response.pl`) and `build_request_gemini` (`src/providers_request.pl`) faithfully extract, round-trip, and safely fall back for `thoughtSignature` across multi-turn tool calls, `thinking` blocks, parallel `functionCall` parts, and cross-provider/resumed sessions.
+Add consecutive identical tool-call ("doom loop") detection and prevention to both the main agent request loop (`run_request_loop` in `src/main.pl`) and the sub-agent loop (`run_subagent` in `src/subagents.pl`). Using default thresholds of **warn at 3, block at 4 (`w3 b4`)**, the guard warns both the user and the model on the 3rd identical call, and performs a **headless hard stop** on the 4th identical call—blocking execution before `run_tool` / `confirm_tool`, preserving strict `tool_use`/`tool_result` message pairing, and breaking out cleanly to return control to the caller without any interactive confirmation prompt.
 
 ## Architecture Decisions
-- **Accept both `thoughtSignature` and `thought_signature` on ingress**: `parse_response_gemini` will use a small helper `_extract_thought_signature($part)` to read `thoughtSignature` (standard Gemini REST camelCase) or `thought_signature` (snake_case from proxies/gateways) and ignore empty strings.
-- **Round-trip Gemini `thinking` blocks with `thought_signature`**: `build_request_gemini` currently drops all `thinking` blocks, which discards `thoughtSignature` attached to `thought` parts. When a `thinking` block has a non-empty `thought_signature`, serialize it as `{ thought => \1, text => ..., thoughtSignature => ... }`; unsigned `thinking` blocks (e.g., from Anthropic/OpenAI) remain omitted, and messages with empty `@parts` are skipped.
-- **Official `skip_thought_signature_validator` fallback for Gemini 3+**: When targeting Gemini 3+ (`$MODEL =~ /^gemini-(?:[3-9]|\d{2,})/`) and a `tool_use` block lacks a `thought_signature` (e.g., after `/gemini` switch from Anthropic/OpenAI, resumed legacy session, or a proxy stripping signatures), attach `thoughtSignature => 'skip_thought_signature_validator'` to the first `functionCall` in that turn's `functionCall` sequence, while leaving subsequent parallel `functionCall` parts in a turn that already has a `thought_signature` untouched.
-- **Perl 5.8.6 & 500-line compliance**: Keep all edits strictly within `src/providers_response.pl`, `src/providers_request.pl`, and a dedicated `t/gemini_thought_signature.t` test file, then rebuild `code-agent.pl` via `perl build.pl`.
+- **Dedicated `src/doom_loop.pl` module**: `src/main.pl` is already 468 lines (near the 500-line limit enforced by `scripts/check_line_limit.pl` and `t/file_line_limit.t`). Isolating tracker state, canonical signature generation, thresholds, and message builders in `src/doom_loop.pl` keeps `src/main.pl` and `src/subagents.pl` small, readable, and well under 500 lines. Register `src/doom_loop.pl` in `build.pl` (right before `src/tools.pl`) and update `t/build.t` manifest assertions.
+- **Canonical signatures via `MiniJSON::encode`**: `MiniJSON::encode` recursively sorts hash keys (`sort keys %$v`), providing deterministic Perl 5.8.6-compatible canonicalization of tool inputs (`"$name:" . MiniJSON::encode($input)`).
+- **Per-loop tracker isolation**: Each `run_request_loop` and `run_subagent` invocation creates its own fresh tracker via `doom_loop_init()`, preventing cross-turn or parent/sub-agent state leakage.
+- **Headless Tier 3 hard stop with intact message pairing**: On the 4th consecutive identical call (`block`), execution halts before `run_tool`, a blocked `tool_result` is recorded for the triggering `tool_use`, any remaining unexecuted `tool_use` blocks in the same turn receive skipped `tool_result` entries (reusing a shared helper with `complete_interrupted_tool_results`), and the loop exits cleanly (`return 0` in `run_request_loop`, returning a descriptive summary string in `run_subagent`).
+- **Warning placement outside untrusted fences**: At Tier 2 (`warn`, count 3), the model-facing warning is appended *after* `format_tool_result(...)` (`</untrusted_tool_output>`) so it is treated as harness feedback rather than untrusted tool data.
 
 ## Task List
 
-### Phase 1: Response Parsing & Request Serialization
-- [x] Task 1: Normalize `thoughtSignature` extraction in `parse_response_gemini` (`src/providers_response.pl`)
-- [x] Task 2: Preserve signed `thinking` blocks and guard empty `parts` in `build_request_gemini` (`src/providers_request.pl`)
-- [ ] Task 3: Add `skip_thought_signature_validator` fallback for missing `functionCall` signatures on Gemini 3+ (`src/providers_request.pl`)
+### Phase 1: Foundation (`src/doom_loop.pl` & `src/ui.pl`)
+- [ ] Task 1: Create `src/doom_loop.pl` with tracker state, canonical signatures, thresholds (`w3 b4`), and message helpers, and register in `build.pl` / `t/build.t`
+- [ ] Task 2: Add doom-loop terminal formatting helpers (`format_doom_loop_warning`, `format_doom_loop_stop`) in `src/ui.pl`
 
-### Checkpoint: Build & Full Verification
-- [ ] `perl build.pl` and `perl build.pl --check` succeed
-- [ ] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
-- [ ] `perl scripts/check_line_limit.pl` passes (all files <= 500 lines)
-- [ ] `prove -I. t/*.t` passes 100%
+### Checkpoint: Foundation
+- [ ] `perl build.pl` succeeds and `perl -c code-agent.pl` passes
+- [ ] `t/build.t` and `t/file_line_limit.t` pass
+
+### Phase 2: Loop Integration (`src/main.pl` & `src/subagents.pl`)
+- [ ] Task 3: Integrate doom-loop guard into `run_request_loop` / `_execute_response_blocks` in `src/main.pl`
+- [ ] Task 4: Integrate doom-loop guard into `run_subagent` / `_run_subagent_tool_calls` in `src/subagents.pl`
+
+### Checkpoint: Loop Integration
+- [ ] `perl build.pl` succeeds and `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
+- [ ] Existing loop/subagent tests (`t/cli_print_mode.t`, `t/interrupt_double_esc.t`, `t/tool_call_visuals.t`, `t/subagents.t`) pass
+
+### Phase 3: Verification & Context Refresh
+- [ ] Task 5: Add comprehensive unit and integration tests in `t/doom_loop.t`
+- [ ] Task 6: Run full test suite (`prove -I. t/*.t`), line-limit check, and refresh context/symbol graph
+
+### Checkpoint: Complete
+- [ ] All acceptance criteria met
+- [ ] Full `prove -I. t/*.t` passes with zero failures
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Attaching `skip_thought_signature_validator` to 2nd+ parallel `functionCall` when 1st already has a real signature | Medium | Track whether the current `model` message's `functionCall` batch already has a `thought_signature`; only apply the sentinel when a `functionCall` lacks one and no prior `functionCall` in the turn provided it |
-| Sending unsigned Anthropic/OpenAI `thinking` blocks to Gemini | High | Only serialize `thinking` blocks in `build_request_gemini` when `thought_signature` is defined and non-empty |
-| Breaking Perl 5.8.6 compatibility or 500-line limit | Medium | Use only Perl 5.8.6 syntax (`\1` scalar ref for JSON `true`) and verify with `check_minimum_version.pl` and `check_line_limit.pl` |
-
-## Open Questions
-- None.
+| `t/build.t` hardcodes module count (38) and manifest array | High | Update `t/build.t` in Task 1 alongside `build.pl` |
+| `src/main.pl` approaching 500-line limit (currently 468 lines) | Medium | Keep logic in `src/doom_loop.pl` and `src/ui.pl`; keep `src/main.pl` diff minimal (~15-20 lines) |
+| Corrupting session history when blocking mid-turn with multiple `tool_use` blocks | High | Complete `tool_result` entries for all remaining `tool_use` blocks in the turn before breaking out |
+| `t/tool_call_visuals.t` regex matching `execute_user_turn` | Medium | Keep `execute_user_turn` call to `run_request_loop($session)` unchanged |
