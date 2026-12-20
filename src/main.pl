@@ -166,8 +166,9 @@ sub init_application {
 }
 
 sub complete_interrupted_tool_results {
-    my ($content_blocks_ref, $tool_results_ref) = @_;
+    my ($content_blocks_ref, $tool_results_ref, $fallback_msg) = @_;
     return $tool_results_ref unless ref($content_blocks_ref) eq 'ARRAY' && ref($tool_results_ref) eq 'ARRAY';
+    $fallback_msg = 'Interrupted by user.' unless defined $fallback_msg;
 
     my %done;
     for my $res (@$tool_results_ref) {
@@ -181,7 +182,7 @@ sub complete_interrupted_tool_results {
             type        => 'tool_result',
             tool_use_id => $block->{id},
             name        => $block->{name},
-            content     => 'Interrupted by user.',
+            content     => $fallback_msg,
         };
     }
 
@@ -203,7 +204,7 @@ sub _handle_request_interrupt {
 }
 
 sub _execute_response_blocks {
-    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind) = @_;
+    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind, $doom) = @_;
     my $printed_code_ai_prompt = 0;
     for my $block (@$content_blocks_ref) {
         if ($block->{type} eq 'text') {
@@ -218,13 +219,32 @@ sub _execute_response_blocks {
             $printed_code_ai_prompt = 0;
             print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
             $prev_kind = ($block->{name} eq 'invoke_subagent') ? 'subagent' : 'tool';
+
+            my ($action, $count) = $doom ? doom_loop_record($doom, $block->{name}, $block->{input}) : ('ok', 0);
+            if ($action eq 'block') {
+                print format_doom_loop_stop($block->{name}, $count) . "\n";
+                push @$tool_results_ref, {
+                    type        => 'tool_result',
+                    tool_use_id => $block->{id},
+                    name        => $block->{name},
+                    content     => doom_loop_block_message($block->{name}, $count),
+                };
+                complete_interrupted_tool_results($content_blocks_ref, $tool_results_ref, doom_loop_skip_message());
+                return 0;
+            }
+
             record_session_tool_call($block->{name}, $session);
-            my $result = run_tool($block->{name}, $block->{input});
+            my $result    = run_tool($block->{name}, $block->{input});
+            my $warn_note = '';
+            if ($action eq 'warn') {
+                print format_doom_loop_warning($block->{name}, $count, $doom->{block_at}) . "\n";
+                $warn_note = doom_loop_warning_note($block->{name}, $count, $doom->{block_at});
+            }
             push @$tool_results_ref, {
                 type        => 'tool_result',
                 tool_use_id => $block->{id},
                 name        => $block->{name},
-                content     => format_tool_result($block->{name}, $result),
+                content     => format_tool_result($block->{name}, $result) . $warn_note,
             };
         }
     }
@@ -235,11 +255,13 @@ sub run_request_loop {
     my ($session, $watch_fh) = @_;
 
     my $loop_ok = 1;
+    my $doom    = doom_loop_init();
     begin_interrupt_watch($watch_fh);
     eval {
         while (1) {
             my $current_blocks;
             my @tool_results;
+            my $exec_ok = 1;
             my $turn_ok = eval {
                 die_if_interrupted();
                 auto_compact_session_if_needed($session);
@@ -257,7 +279,7 @@ sub run_request_loop {
 
                 push @{$session->{messages}}, { role => 'assistant', content => \@content_blocks };
                 $current_blocks = \@content_blocks;
-                _execute_response_blocks($session, \@content_blocks, \@tool_results, $prev_kind);
+                $exec_ok = _execute_response_blocks($session, \@content_blocks, \@tool_results, $prev_kind, $doom);
                 1;
             };
 
@@ -276,7 +298,10 @@ sub run_request_loop {
 
             if (@tool_results) {
                 push @{$session->{messages}}, { role => 'user', content => \@tool_results };
-                next;
+                if ($exec_ok) {
+                    next;
+                }
+                $loop_ok = 0;
             }
 
             last;

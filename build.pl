@@ -28,6 +28,7 @@ my @MODULES = (
     'src/hooks.pl',
     'src/tools_file.pl',
     'src/tools_exec.pl',
+    'src/doom_loop.pl',
     'src/tools.pl',
     'src/subagents.pl',
     'src/mcp_config.pl',
