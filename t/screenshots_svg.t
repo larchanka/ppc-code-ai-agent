@@ -124,7 +124,7 @@ assert_screenshot_svg({
         ['#60a5fa', '$COLOR_CODE blue'],
         ['#8b949e', '$COLOR_GRAY gray'],
     ],
-    contains => ['PPCodeAgent', 'v1.4.14', 'AI everywhere', 'MCP:', '/help'],
+    contains => ['PPCodeAgent', 'v1.4.15', 'AI everywhere', 'MCP:', '/help'],
 });
 
 assert_screenshot_svg({
