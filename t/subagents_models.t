@@ -111,7 +111,7 @@ configure_provider('anthropic');
                         type  => 'tool_use',
                         id    => "toolu_turn_$call_count",
                         name  => 'list_dir',
-                        input => { path => '.' },
+                        input => { path => "dir_$call_count" },
                     },
                 ],
             };

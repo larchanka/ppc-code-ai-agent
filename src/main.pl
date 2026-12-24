@@ -91,6 +91,7 @@ sub init_application {
 
     my $cli_opts = parse_cli_args($argv);
     my $headless = (defined $cli_opts && exists $cli_opts->{prompt}) ? 1 : 0;
+    term_status_set_headless($headless);
 
     startup_status_step("loading") unless $headless;
 
@@ -159,13 +160,15 @@ sub init_application {
     }
 
     hook_session_start($resumed_from_cli ? 'resume' : 'startup');
+    term_status_idle() unless $headless;
 
     return (1, $cli_opts);
 }
 
 sub complete_interrupted_tool_results {
-    my ($content_blocks_ref, $tool_results_ref) = @_;
+    my ($content_blocks_ref, $tool_results_ref, $fallback_msg) = @_;
     return $tool_results_ref unless ref($content_blocks_ref) eq 'ARRAY' && ref($tool_results_ref) eq 'ARRAY';
+    $fallback_msg = 'Interrupted by user.' unless defined $fallback_msg;
 
     my %done;
     for my $res (@$tool_results_ref) {
@@ -179,7 +182,7 @@ sub complete_interrupted_tool_results {
             type        => 'tool_result',
             tool_use_id => $block->{id},
             name        => $block->{name},
-            content     => 'Interrupted by user.',
+            content     => $fallback_msg,
         };
     }
 
@@ -196,11 +199,12 @@ sub _handle_request_interrupt {
         push @{$session->{messages}}, { role => 'user', content => $tool_results_ref } if @$tool_results_ref;
     }
     print "\n* Interrupted by user.\n";
+    term_status_clear();
     return 1;
 }
 
 sub _execute_response_blocks {
-    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind) = @_;
+    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind, $doom) = @_;
     my $printed_code_ai_prompt = 0;
     for my $block (@$content_blocks_ref) {
         if ($block->{type} eq 'text') {
@@ -215,13 +219,32 @@ sub _execute_response_blocks {
             $printed_code_ai_prompt = 0;
             print tool_call_gap($prev_kind) . format_tool_call($block->{name}, $block->{input}) . "\n";
             $prev_kind = ($block->{name} eq 'invoke_subagent') ? 'subagent' : 'tool';
+
+            my ($action, $count) = $doom ? doom_loop_record($doom, $block->{name}, $block->{input}) : ('ok', 0);
+            if ($action eq 'block') {
+                print format_doom_loop_stop($block->{name}, $count) . "\n";
+                push @$tool_results_ref, {
+                    type        => 'tool_result',
+                    tool_use_id => $block->{id},
+                    name        => $block->{name},
+                    content     => doom_loop_block_message($block->{name}, $count),
+                };
+                complete_interrupted_tool_results($content_blocks_ref, $tool_results_ref, doom_loop_skip_message());
+                return 0;
+            }
+
             record_session_tool_call($block->{name}, $session);
-            my $result = run_tool($block->{name}, $block->{input});
+            my $result    = run_tool($block->{name}, $block->{input});
+            my $warn_note = '';
+            if ($action eq 'warn') {
+                print format_doom_loop_warning($block->{name}, $count, $doom->{block_at}) . "\n";
+                $warn_note = doom_loop_warning_note($block->{name}, $count, $doom->{block_at});
+            }
             push @$tool_results_ref, {
                 type        => 'tool_result',
                 tool_use_id => $block->{id},
                 name        => $block->{name},
-                content     => format_tool_result($block->{name}, $result),
+                content     => format_tool_result($block->{name}, $result) . $warn_note,
             };
         }
     }
@@ -232,11 +255,13 @@ sub run_request_loop {
     my ($session, $watch_fh) = @_;
 
     my $loop_ok = 1;
+    my $doom    = doom_loop_init();
     begin_interrupt_watch($watch_fh);
     eval {
         while (1) {
             my $current_blocks;
             my @tool_results;
+            my $exec_ok = 1;
             my $turn_ok = eval {
                 die_if_interrupted();
                 auto_compact_session_if_needed($session);
@@ -254,7 +279,7 @@ sub run_request_loop {
 
                 push @{$session->{messages}}, { role => 'assistant', content => \@content_blocks };
                 $current_blocks = \@content_blocks;
-                _execute_response_blocks($session, \@content_blocks, \@tool_results, $prev_kind);
+                $exec_ok = _execute_response_blocks($session, \@content_blocks, \@tool_results, $prev_kind, $doom);
                 1;
             };
 
@@ -273,7 +298,10 @@ sub run_request_loop {
 
             if (@tool_results) {
                 push @{$session->{messages}}, { role => 'user', content => \@tool_results };
-                next;
+                if ($exec_ok) {
+                    next;
+                }
+                $loop_ok = 0;
             }
 
             last;
@@ -291,10 +319,12 @@ sub execute_user_turn {
     my ($prompt_ok, $prompt_text) = hook_user_prompt_submit($input);
     if (!$prompt_ok) {
         print "\nPrompt blocked by user-prompt-submit hook: $prompt_text\n";
+        term_status_error("Prompt blocked by hook");
         return 0;
     }
     $input = $prompt_text;
 
+    term_status_working();
     push @{$session->{messages}}, { role => 'user', content => $input };
     print "\n";
     my $loop_ok = run_request_loop($session);
@@ -304,6 +334,12 @@ sub execute_user_turn {
     }
 
     save_session($session);
+    if ($loop_ok) {
+        term_status_done();
+    }
+    elsif (term_status_state() ne '') {
+        term_status_error();
+    }
     return $loop_ok ? 1 : 0;
 }
 
@@ -316,6 +352,11 @@ unless (caller) {
         hook_session_end('exit');
         mcp_disconnect_all();
         exit($prompt_ok ? 0 : 1);
+    }
+
+    if (term_status_enabled()) {
+        $SIG{INT}  = sub { term_status_clear(); cursor_show(); exit 130; } if exists $SIG{INT};
+        $SIG{TERM} = sub { term_status_clear(); cursor_show(); exit 143; } if exists $SIG{TERM};
     }
 
 while (1) {
@@ -332,6 +373,7 @@ while (1) {
 
     if ($input eq '/new') {
         handle_new_command();
+        term_status_idle();
         next;
     }
 
@@ -443,6 +485,7 @@ while (1) {
 save_session($CURRENT_SESSION) if defined $CURRENT_SESSION;
 hook_session_end('exit');
 mcp_disconnect_all();
+term_status_clear();
 
 print "\nGoodbye.\n";
 cursor_show();

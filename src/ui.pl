@@ -242,6 +242,34 @@ sub format_retry_status {
     return $text;
 }
 
+sub _format_dim_line {
+    my ($text) = @_;
+    if (defined $COLOR_DIM && $COLOR_DIM ne '') {
+        my $c_reset = defined $COLOR_RESET ? $COLOR_RESET : '';
+        return "$COLOR_DIM$text$c_reset";
+    }
+    return $text;
+}
+
+sub format_doom_loop_warning {
+    my ($name, $count, $block_at) = @_;
+    $name     = '' unless defined $name;
+    $count    = 0  unless defined $count;
+    $block_at = 0  unless defined $block_at;
+    return _format_dim_line(
+        "! Doom loop warning: '$name' repeated $count/$block_at times with identical arguments"
+    );
+}
+
+sub format_doom_loop_stop {
+    my ($name, $count) = @_;
+    $name  = '' unless defined $name;
+    $count = 0  unless defined $count;
+    return _format_dim_line(
+        "! Doom loop detected: stopped '$name' after $count identical calls"
+    );
+}
+
 sub format_subagent_start {
     my ($subagent_type, $task, $model) = @_;
     my $c_sub   = defined $COLOR_SUBAGENT ? $COLOR_SUBAGENT : '';

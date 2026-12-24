@@ -248,7 +248,8 @@ A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN depe
 
 ### Ordered Assembly Manifest
 1. `src/header.pl`: Pragmas, UTF-8 binmode, constants, colors, cursor helpers, env helpers, globals, `configure_provider`.
-2. `src/system_info.pl`: Hardware and environment detection, `system.info` persistence, ASCII table formatter, and dynamic environment prompt generator.
+2. `src/term_status.pl`: Opt-in OSC 7501 terminal session status reporting (`term_status_enabled`, `format_osc_7501`, `term_status_set`, `term_status_with_blocked`, `term_status_idle`/`working`/`blocked`/`done`/`error`/`clear`, and PID-guarded `END` cleanup).
+3. `src/system_info.pl`: Hardware and environment detection, `system.info` persistence, ASCII table formatter, and dynamic environment prompt generator.
 3. `src/prompts.pl`: System prompts (`$SYSTEM_PROMPT`), sub-agent instructions (`$SUBAGENT_PLAN_PROMPT`, `$SUBAGENT_BUILD_PROMPT`), dynamic environment prompt assembly, AGENTS.md discovery and prompt composition helpers.
 4. `src/json.pl`: Pure-Perl JSON parser and encoder (`MiniJSON`).
 5. `src/transport.pl`: Curl invocation (`call_api`) and shell quotation (`quote`).

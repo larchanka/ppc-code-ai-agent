@@ -318,7 +318,7 @@ close $tf;
                     type  => 'tool_use',
                     id    => 'toolu_loop_' . $turns_executed,
                     name  => 'list_dir',
-                    input => { path => '.' },
+                    input => { path => "dir_$turns_executed" },
                 }
             ]
         };

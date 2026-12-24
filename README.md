@@ -24,7 +24,7 @@
 </p>
 
 ```text
-█·█·█  PPCodeAgent v1.4.12
+█·█·█  PPCodeAgent v1.4.14
  ▀ ▀   AI everywhere
 
  [gemini / gemini-2.5-flash]  mode: manual
@@ -591,6 +591,9 @@ export GEMINI_API_KEY="AIzaSy..."
 
 # Web fetch limits (max response body size in bytes)
 # export CODE_FETCH_MAX_OUTPUT="32768"
+
+# Terminal session status reporting (OSC 7501 for iTerm2 3.7.5+, Ghostty, Herdr; "1" to enable)
+# export CODE_TERM_STATUS="0"
 ```
 
 ### Supported Environment Variables
@@ -626,6 +629,7 @@ export GEMINI_API_KEY="AIzaSy..."
 | `CODE_HOOKS` | Lifecycle hooks kill switch: `0` disables all hooks; any other value enables them (see Lifecycle Hooks) | enabled | — |
 | `CODE_HOOKS_DIR` | Directory holding lifecycle hook scripts (`<event>.pl`) | `~/.code-agent/hooks` | — |
 | `CODE_HOOK_TIMEOUT` | Per-hook timeout in seconds before the process group is killed | `10` | — |
+| `CODE_TERM_STATUS` | Opt-in OSC 7501 terminal session status reporting (`1`/`true`/`yes`/`on`; requires interactive TTY and `TERM != dumb`) | `0` (off) | — |
 | `NO_COLOR` | Disable ANSI color codes when set to `1` | None | — |
 
 ### Managing Your Credentials

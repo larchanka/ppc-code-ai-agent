@@ -200,10 +200,14 @@ sub mcp_handle_elicitation {
     return { action => 'decline' } unless $is_tty;
 
     my $mode = $req->{mode} || (defined $req->{url} ? 'url' : 'form');
-    return _mcp_elicit_form($req) if $mode eq 'form';
-    return _mcp_elicit_url($req)  if $mode eq 'url';
+    return { action => 'decline' } unless $mode eq 'form' || $mode eq 'url';
 
-    return { action => 'decline' };
+    my $msg = (defined $req->{message} && length $req->{message})
+        ? $req->{message}
+        : ($mode eq 'url' ? 'MCP server requests URL authorization' : 'MCP server requests input');
+    return term_status_with_blocked('question', $msg, sub {
+        return $mode eq 'form' ? _mcp_elicit_form($req) : _mcp_elicit_url($req);
+    });
 }
 
 sub _mcp_cancel_task {

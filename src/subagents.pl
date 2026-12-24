@@ -52,8 +52,15 @@ sub _execute_subagent_tool_call {
     return run_tool($t_name, $t_input);
 }
 
+sub _subagent_tree_notice {
+    my ($line) = @_;
+    my $c_sub   = defined $COLOR_SUBAGENT ? $COLOR_SUBAGENT : '';
+    my $c_reset = defined $COLOR_RESET    ? $COLOR_RESET    : '';
+    return "${c_sub}  │${c_reset} $line\n";
+}
+
 sub _run_subagent_tool_calls {
-    my ($subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref) = @_;
+    my ($subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref, $doom) = @_;
     my $countdown_note = get_subagent_countdown_note($turn, $max_turns, $turns_left);
     my @tool_results;
 
@@ -64,17 +71,35 @@ sub _run_subagent_tool_calls {
 
         print format_subagent_tool_call($subagent_type, $turn, $max_turns, $t_name, $t_input);
 
+        my ($action, $count) = $doom ? doom_loop_record($doom, $t_name, $t_input) : ('ok', 0);
+        if ($action eq 'block') {
+            print _subagent_tree_notice(format_doom_loop_stop($t_name, $count));
+            push @tool_results, {
+                type        => 'tool_result',
+                tool_use_id => $call->{id},
+                name        => $t_name,
+                content     => doom_loop_block_message($t_name, $count),
+            };
+            complete_interrupted_tool_results($tool_calls_ref, \@tool_results, doom_loop_skip_message());
+            return (\@tool_results, "Sub-agent stopped by doom-loop guard: '$t_name' was called $count consecutive times with identical arguments.");
+        }
+
         my $result = _execute_subagent_tool_call($subagent_type, $t_name, $t_input);
         my $fenced_result = format_tool_result($t_name, $result);
+        my $warn_note = '';
+        if ($action eq 'warn') {
+            print _subagent_tree_notice(format_doom_loop_warning($t_name, $count, $doom->{block_at}));
+            $warn_note = doom_loop_warning_note($t_name, $count, $doom->{block_at});
+        }
 
         push @tool_results, {
             type        => 'tool_result',
             tool_use_id => $call->{id},
             name        => $t_name,
-            content     => "$fenced_result\n\n$countdown_note",
+            content     => "$fenced_result$warn_note\n\n$countdown_note",
         };
     }
-    return \@tool_results;
+    return (\@tool_results, undef);
 }
 
 sub _finish_subagent_with_status {
@@ -164,6 +189,7 @@ sub run_subagent {
     my $continuation_count = 0;
     my $accumulated_text = '';
     my $final_text = '';
+    my $doom = doom_loop_init();
     my $early_err;
 
     eval {
@@ -197,8 +223,16 @@ sub run_subagent {
 
             $continuation_count = 0;
             $accumulated_text = '';
-            my $tool_results_ref = _run_subagent_tool_calls($subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref);
+            my ($tool_results_ref, $doom_stop_msg) = _run_subagent_tool_calls(
+                $subagent_type, $turn, $max_turns, $turns_left, $tool_calls_ref, $doom
+            );
             push @{$sub_session->{messages}}, { role => 'user', content => $tool_results_ref };
+
+            if (defined $doom_stop_msg) {
+                print format_subagent_finish($subagent_type, $turn, "Stopped (doom loop)");
+                $final_text = $doom_stop_msg;
+                last;
+            }
 
             _inject_subagent_turn_warning($sub_session, $turn, $max_turns, $turns_left);
 
