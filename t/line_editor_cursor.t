@@ -58,6 +58,7 @@ sub run_line_editor {
     my $input     = defined $opts{input} ? $opts{input} : '';
     my $prompt    = defined $opts{prompt} ? $opts{prompt} : "\nUser> ";
     my $color     = defined $opts{color}  ? $opts{color}  : '';
+    my $use_history = $opts{use_history} ? 1 : 0;
 
     # Invalidate _term_size 2-second cache via SIGWINCH handler
     $SIG{WINCH}->() if ref($SIG{WINCH}) eq 'CODE';
@@ -89,7 +90,7 @@ sub run_line_editor {
         binmode STDOUT, ':encoding(UTF-8)';
         select STDOUT;
         $| = 1;
-        $result = read_line_interactive($prompt, 0, $color);
+        $result = read_line_interactive($prompt, $use_history, $color);
     };
     $err = $@;
 
@@ -230,6 +231,78 @@ subtest 'redraw renders the line prefixed by the input $color escape' => sub {
         or diag("expected \\r ESC[0J ESC[90m on each redraw, captured:\n" .
                 unpack('H*', $out));
     unlike($out, qr/\r\x1b\[0JUser> /, 'no redraw renders uncolored prompt text');
+};
+
+# ==================================================================
+# 5. REPL wiring: whole user line ("> " + typed text) in $COLOR_MODEL
+# ==================================================================
+subtest 'REPL wiring: magenta whole-line prompt with no embedded SGR reset' => sub {
+    # Mirror the actual REPL call at src/main.pl (read_line_interactive("\n> ", 1,
+    # $COLOR_MODEL)). $COLOR_MODEL is loaded from the built artifact the same way
+    # banner-style tests load constants; on this TTY-less harness both constants
+    # are blanked, so re-enable their documented escape values (t/banner.t does
+    # the same for $COLOR_GRAY) for the byte-level run. $COLOR_MODEL is pinned to
+    # magenta \x1b[35m via the source-level guard below so the constant cannot
+    # silently change value while this byte-level run stays green.
+    our ($COLOR_MODEL, $COLOR_RESET);
+    local $COLOR_MODEL = "\x1b[35m";
+    local $COLOR_RESET = "\x1b[0m";
+
+    my ($line, $out) = run_line_editor(
+        stty_size    => "24 80\n",
+        prompt       => "\n> ",
+        color        => $COLOR_MODEL,
+        use_history  => 1,
+        input        => "\x1b[12;1Rhello\x1b[D\x1b[D\x1b[C\x1b[C\r",
+    );
+
+    is($line, 'hello', 'returns the typed line under REPL wiring');
+
+    # Whole line (prefix + typed text) is wrapped in magenta on every redraw.
+    my $n = () = ($out =~ /\r\x1b\[0J\x1b\[35m> hello/g);
+    ok($n >= 2, "every redraw emits CR + ED0 + magenta + \"> \" + typed text (found $n)")
+        or diag("captured bytes:\n" . unpack('H*', $out));
+
+    # The old pre-colored prompt embedded ESC[0m between "> " and the typed text,
+    # resetting SGR mid-line so only the ">" was magenta. If the wiring regresses
+    # to "\n${COLOR_MODEL}> ${COLOR_RESET}", this embedded reset reappears.
+    unlike($out, qr/\r\x1b\[0J\x1b\[35m> \x1b\[0m/,
+           'no embedded SGR reset between the "> " prefix and the typed text');
+    unlike($out, qr/> \x1b\[0m/, 'no SGR reset immediately after the "> " prefix anywhere');
+
+    # Exit paths reset SGR before the trailing newline, so the next line is
+    # uncolored (final-exit reset then follows after the \r\n).
+    like($out, qr/\x1b\[0m\r\n/, 'SGR reset is emitted before the trailing newline');
+
+    # The gray input color (\x1b[90m) is no longer part of the prompt wiring.
+    unlike($out, qr/\x1b\[90m/, 'gray $COLOR_USER input color is not used for the prompt line');
+
+    # Static wiring guard: the REPL prompt must stay plain ("\\n> ") with the
+    # whole-line color supplied via the $color argument, in both the source file
+    # and the built artifact's src/main.pl region.
+    my $main_pl  = File::Spec->catfile($root_dir, 'src', 'main.pl');
+    my $artifact = File::Spec->catfile($root_dir, 'code-agent.pl');
+    for my $file ($main_pl, $artifact) {
+        ok(-f $file, "$file exists");
+        open my $fh, '<', $file or die "Cannot read $file: $!";
+        my $src = do { local $/; <$fh> };
+        close $fh;
+        $src = $1 if $file eq $artifact
+            && $src =~ /(# --- BEGIN src\/main\.pl ---\n.*?# --- END src\/main\.pl ---)/s;
+        like($src, qr/read_line_interactive\("\\n> ",\s*1,\s*\$COLOR_MODEL\)/,
+             "$file wires the REPL prompt as read_line_interactive(\"\\n> \", 1, \$COLOR_MODEL)");
+        unlike($src, qr/read_line_interactive\("\\n\$\{COLOR_MODEL\}> /,
+             "$file embeds no SGR escape in the REPL prompt string");
+    }
+
+    # The whole-line color is $COLOR_MODEL, whose source definition must remain
+    # magenta (independent truth for the byte-level assertions above).
+    my $header_pl = File::Spec->catfile($root_dir, 'src', 'header.pl');
+    open my $hfh, '<', $header_pl or die "Cannot read $header_pl: $!";
+    my $header_src = do { local $/; <$hfh> };
+    close $hfh;
+    like($header_src, qr/\$COLOR_MODEL\s*=\s*"\\x1b\[35m";/,
+         'src/header.pl defines $COLOR_MODEL as \x1b[35m (magenta)');
 };
 
 done_testing();
