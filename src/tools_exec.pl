@@ -74,22 +74,58 @@ sub _execute_shell_fallback {
     return (!defined $output || $output eq '') ? '(no output)' : $output;
 }
 
+sub _should_show_shell_timer {
+    my ($timer_label) = @_;
+    return 0 unless defined $timer_label && $timer_label ne '';
+    return 0 unless defined &_is_tty_active && _is_tty_active();
+    return (defined &format_running_status) ? 1 : 0;
+}
+
+sub _clear_shell_timer {
+    my ($printed_timer) = @_;
+    return unless $printed_timer && defined &clear_thinking_line;
+    print clear_thinking_line();
+}
+
+sub _update_shell_timer {
+    my ($timer_label, $elapsed, $last_sec, $printed_timer) = @_;
+    $elapsed = 1 if $elapsed < 1;
+    return ($last_sec, $printed_timer) if $elapsed == $last_sec;
+    print "\r\033[K" . format_running_status($timer_label, $elapsed);
+    return ($elapsed, 1);
+}
+
 sub _wait_forked_child {
+    my $opts = (ref($_[0]) eq 'HASH') ? shift @_ : {};
     my ($pid, $timeout_sec, @cleanup_paths) = @_;
-    my $start_time = _shell_hires_time();
+    my $start_time  = _shell_hires_time();
+    my $timer_label = $opts->{timer_label};
+    my $show_timer  = _should_show_shell_timer($timer_label);
+    my ($last_sec, $printed_timer) = (-1, 0);
+    local $| = $show_timer ? 1 : $|;
+
     while (1) {
         if (defined &check_interrupt && check_interrupt()) {
             _kill_process_tree($pid);
-            for my $p (@cleanup_paths) {
-                unlink $p if defined $p && -f $p;
-            }
+            unlink $_ for grep { defined $_ && -f $_ } @cleanup_paths;
+            _clear_shell_timer($printed_timer);
             die_if_interrupted();
         }
         my $res = waitpid($pid, WNOHANG);
-        return (0, $?) if $res == $pid || $res == -1;
-        if (_shell_hires_time() - $start_time >= $timeout_sec) {
+        if ($res == $pid || $res == -1) {
+            _clear_shell_timer($printed_timer);
+            return (0, $?);
+        }
+        my $now = _shell_hires_time();
+        if ($now - $start_time >= $timeout_sec) {
             _kill_process_tree($pid);
+            _clear_shell_timer($printed_timer);
             return (1, -1);
+        }
+        if ($show_timer) {
+            ($last_sec, $printed_timer) = _update_shell_timer(
+                $timer_label, int($now - $start_time), $last_sec, $printed_timer
+            );
         }
         select(undef, undef, undef, 0.05);
     }
@@ -112,7 +148,7 @@ sub _execute_shell_command {
         exec('/bin/sh', '-c', "(\n$command\n)") or POSIX::_exit(127);
     }
 
-    my ($timed_out) = _wait_forked_child($pid, $timeout, $tmp_out);
+    my ($timed_out) = _wait_forked_child({ timer_label => 'run_shell' }, $pid, $timeout, $tmp_out);
 
     my $output = _slurp_temp_output($tmp_out, $max_output);
 

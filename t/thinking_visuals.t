@@ -160,6 +160,24 @@ our ($COLOR_DIM, $COLOR_RESET);
 }
 
 # ==================================================================
+# 2b. Running status formatting and ANSI dimming / no-color toggles
+# ==================================================================
+{
+    local $COLOR_DIM   = "\x1b[2m";
+    local $COLOR_RESET = "\x1b[0m";
+
+    is(format_running_status('run_shell', 12), "\x1b[2m* Running run_shell 12s...\x1b[0m", 'format_running_status: 12s with color');
+    is(format_running_status('run_shell', 0), "\x1b[2m* Running run_shell 1s...\x1b[0m", 'format_running_status: 0s clamped to 1s with color');
+    is(format_running_status('run_shell', undef), "\x1b[2m* Running run_shell 1s...\x1b[0m", 'format_running_status: undef clamped to 1s with color');
+
+    local $COLOR_DIM   = '';
+    local $COLOR_RESET = '';
+
+    is(format_running_status('run_shell', 12), '* Running run_shell 12s...', 'format_running_status: 12s without color');
+    is(format_running_status('run_shell', 0), '* Running run_shell 1s...', 'format_running_status: 0s clamped to 1s without color');
+}
+
+# ==================================================================
 # 3. Timer finalization vs line clearing behavior
 # ==================================================================
 {

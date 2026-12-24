@@ -166,14 +166,25 @@ sub tool_call_gap {
     return (defined $prev_kind && $prev_kind eq 'text') ? "\n" : '';
 }
 
+sub _format_dim_status {
+    my ($text) = @_;
+    if (defined $COLOR_DIM && $COLOR_DIM ne '') {
+        my $c_reset = defined $COLOR_RESET ? $COLOR_RESET : '';
+        return "$COLOR_DIM$text$c_reset";
+    }
+    return $text;
+}
+
 sub format_thinking_status {
     my ($elapsed) = @_;
     $elapsed = 1 if !defined $elapsed || $elapsed < 1;
-    my $text = "* Thinking ${elapsed}s...";
-    if (defined $COLOR_DIM && $COLOR_DIM ne '') {
-        return "$COLOR_DIM$text$COLOR_RESET";
-    }
-    return $text;
+    return _format_dim_status("* Thinking ${elapsed}s...");
+}
+
+sub format_running_status {
+    my ($name, $elapsed) = @_;
+    $elapsed = 1 if !defined $elapsed || $elapsed < 1;
+    return _format_dim_status("* Running $name ${elapsed}s...");
 }
 
 sub finalize_thinking_line {
@@ -235,11 +246,7 @@ sub startup_status_clear {
 
 sub format_retry_status {
     my ($retry_num, $max_retries, $delay) = @_;
-    my $text = "* API error, retrying in ${delay}s ($retry_num/$max_retries)...";
-    if (defined $COLOR_DIM && $COLOR_DIM ne '') {
-        return "$COLOR_DIM$text$COLOR_RESET";
-    }
-    return $text;
+    return _format_dim_status("* API error, retrying in ${delay}s ($retry_num/$max_retries)...");
 }
 
 sub _format_dim_line {

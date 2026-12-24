@@ -1,70 +1,37 @@
-# Implementation Plan: Local MCP Servers via Commands (Stdio Transport)
+# Implementation Plan: Live Elapsed Timer During `run_shell`
 
 ## Overview
-Add first-class support for local MCP (Model Context Protocol) servers launched as child processes over stdio (`command`, `args`, `env`, `cwd`), alongside existing remote HTTP/HTTPS MCP servers. The implementation will remain 100% pure Perl 5.8.6 with zero external CPAN dependencies, preserve all existing remote MCP functionality and test mocks, enforce `confirm_tool()` and `<untrusted_tool_output>` spotlighting, and respect the 500-line per-file limit.
+Add a live, single-line elapsed timer (`* Running run_shell <N>s...`) to `run_shell` execution in `ppc-claude-agent` when running in an interactive TTY. The timer mirrors the existing API thinking timer (`* Thinking <N>s...` in `src/transport.pl` and `src/ui.pl`), activates only after user confirmation (during actual command execution in `_execute_shell_command` / `_wait_forked_child`), updates once per second in-place via `\r\033[K`, and clears the line cleanly upon completion, timeout, or double-Esc interrupt.
 
 ## Architecture Decisions
-
-1. **Unified Server Data Model (`%MCP_SERVERS`)**
-   - Add `transport => 'http' | 'stdio'` to each server hash in `%MCP_SERVERS` (defaulting to `'http'` when `url` is present for backwards compatibility with callers/tests that construct server hashes directly).
-   - For `stdio` servers: store `command` (string), `args` (arrayref of strings), `env` (hashref of env overrides), optional `cwd` (string), and runtime process state (`pid`, `_stdio_in`, `_stdio_out`, `_stdio_err`, `_stdio_buf`, `_stdio_stderr_buf`, `_stdio_owner_pid`).
-
-2. **Dedicated Stdio Transport Module (`src/mcp_stdio.pl`)**
-   - Keep `src/mcp_transport.pl` focused on HTTP/curl (already 333 lines) and place stdio process spawning, framed JSON-RPC I/O, and cleanup in `src/mcp_stdio.pl`, registered in `build.pl` `@MODULES` right after `src/mcp_transport.pl`.
-   - Use core `pipe()` + `fork()` + `POSIX::setsid()` + `exec($cmd, @args)` (list-form `exec` to avoid `/bin/sh` quoting/injection bugs, matching `src/tools_exec.pl` patterns) with child `env` overrides and optional `cwd`.
-   - Use non-blocking 4-arg `select()` + `sysread()`/`syswrite()` with `$MCP_TIMEOUT`, `local $SIG{PIPE} = 'IGNORE'`, and `check_interrupt()` polling so hung servers or user Esc/Ctrl+C interrupts never block the REPL.
-   - Drain `STDERR` in the same `select()` loop into a bounded rolling buffer (`_stdio_stderr_buf`) for rich error diagnostics if a server fails to start or crashes, preventing pipe deadlock.
-   - Handle interleaved JSON-RPC messages on `STDOUT`: skip server notifications (no `id`), reply `{ result => {} }` to `ping`, and route `elicitation/create` to `mcp_handle_elicitation()` until the response matching the pending request `id` arrives.
-
-3. **Transport Dispatch & Handshake Compatibility**
-   - Introduce `mcp_transport_send($server, $payload)` in `src/mcp_transport.pl` (or `src/mcp_stdio.pl` dispatch):
-     - If `($server->{transport} || '') eq 'stdio'` (or `defined $server->{command}` without `url`): route to `mcp_stdio_send($server, $payload)`.
-     - Otherwise: route directly to `mcp_http_post($server, $payload)` so all existing tests mocking `*main::mcp_http_post` continue to work unchanged.
-   - Update `src/mcp_client.pl` and `src/mcp_exec.pl` to call `mcp_transport_send()` instead of `mcp_http_post()`.
-   - In `_mcp_handshake($server)`: for `stdio` servers (unless `protocol_version` is explicitly pinned to `2026-07-28`), go directly to `_mcp_handshake_1x` (`initialize` -> `notifications/initialized`) as required by the MCP stdio specification, avoiding servers that error or exit on an unknown `server/discover` initial method.
-
-4. **Process Lifecycle & Clean Shutdown**
-   - `mcp_disconnect_server($name)` gracefully closes child `STDIN`, waits briefly via `waitpid($pid, WNOHANG)`, and kills the process group (`TERM` -> `KILL`) if still running, closing pipes and reaping the child.
-   - Add `mcp_disconnect_all()` and an `END` guard (checking `_stdio_owner_pid == $$` so forked subshells/curl children never reap the parent's MCP servers).
-
-5. **Config Parsing, Persistence, and `/mcp` CLI**
-   - `src/mcp_config.pl`: `parse_mcp_config()` supports `{ "command": "...", "args": [...], "env": {...}, "cwd": "..." }` (and optional `"type": "stdio"` / `"transport": "stdio"`), while ignoring entries that have neither `url`/`endpoint` nor `command`. `save_mcp_config()` serializes both `http` and `stdio` entries cleanly.
-   - `src/mcp.pl`: `/mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]` supports local command servers (detecting `--`, `--env`/`--cwd`, or non-`http(s)://` target, with basic shell-quote tokenizing for arguments), and `/mcp list` displays `stdio: <command> <args...>` (with PID when connected).
-   - `src/mcp_exec.pl`: `confirm_tool()` uses `"Call local MCP tool '$tool_name'?"` for stdio servers and keeps `"Call remote MCP tool '$tool_name'?"` for HTTP servers (preserving existing test assertions).
+- **Reuse UI dimming/clearing conventions (`src/ui.pl`):** Add `format_running_status($name, $elapsed)` in `src/ui.pl` using the same `$COLOR_DIM` / `$COLOR_RESET` wrapping and `elapsed < 1` clamping to `1` as `format_thinking_status($elapsed)`. Extract a small shared `_format_dim_status($text)` helper so both `format_thinking_status` and `format_running_status` share the ANSI dim-wrapping logic without duplication.
+- **Integrate timer into `_wait_forked_child` (`src/tools_exec.pl`):** `_execute_shell_command` already forks a child process and polls `waitpid($pid, WNOHANG)` every 50ms in `_wait_forked_child`. Accepting an optional leading options hashref (`{ timer_label => 'run_shell' }`) in `_wait_forked_child` keeps existing callers (like `_tool_fetch_url`) backwards-compatible while letting `run_shell` drive the live timer in the existing poll loop.
+- **Post-confirmation scope:** Placing the timer in `_execute_shell_command` (after `confirm_tool()` returns) ensures the elapsed timer only counts actual shell execution time and never interferes with interactive `y/N` confirmation prompts.
+- **TTY gating & testability:** Gate timer output on `_is_tty_active()` (which honors `CODE_TEST_TTY` / `CLAUDE_TEST_TTY` before `-t STDOUT`), matching `call_api` and `startup_status`. Set `local $| = 1;` while polling so updates flush immediately.
+- **Clean line teardown:** Track whether the timer was printed (`$printed_timer`) and emit `clear_thinking_line()` (`\r\033[K`) before returning on normal exit, timeout, or interrupt (`check_interrupt()`).
+- **Perl 5.8.6 & 500-line compliance:** All changes stay in `src/ui.pl` (366 lines) and `src/tools_exec.pl` (243 lines), well under the 500-line limit, with zero external dependencies and strict Perl 5.8.6 syntax. Rebuild `code-agent.pl` via `perl build.pl`.
 
 ## Task List
 
-### Phase 1: Config & Transport Foundation
-- [ ] Task 1: Support stdio server schema in `parse_mcp_config()` and `save_mcp_config()`
-- [ ] Task 2: Implement `src/mcp_stdio.pl` process spawn, framed JSON-RPC I/O, and cleanup
+### Phase 1: UI Formatting Helper
+- [ ] Task 1: Add `format_running_status` and shared dim-status helper in `src/ui.pl`
 
-### Checkpoint: Foundation
-- [ ] `perl build.pl` succeeds, `perl -c` and `scripts/check_minimum_version.pl` pass, unit tests for config and stdio transport pass
+### Phase 2: Shell Execution Live Timer
+- [ ] Task 2: Add live elapsed timer support to `_wait_forked_child` and `_execute_shell_command` in `src/tools_exec.pl`, then rebuild `code-agent.pl`
 
-### Phase 2: Client Lifecycle & Tool Execution Integration
-- [ ] Task 3: Add `mcp_transport_send()` dispatch and wire `src/mcp_client.pl` & `src/mcp_exec.pl`
-- [ ] Task 4: Wire stdio disconnect/reap into `mcp_disconnect_server()` and agent exit
+### Checkpoint: Build & Core Verification
+- [ ] `perl build.pl` succeeds and `perl build.pl --check` passes
+- [ ] `perl -c code-agent.pl` passes
+- [ ] Existing shell and UI tests pass (`prove -I. t/shell_timeout_truncation.t t/thinking_visuals.t t/tool_call_visuals.t t/interrupt_double_esc.t`)
 
-### Checkpoint: End-to-End Local MCP Flow
-- [ ] Mock stdio MCP server connects, discovers tools/skills, executes tools with `confirm_tool()` + `<untrusted_tool_output>`, and cleans up child process on disconnect/exit
-
-### Phase 3: Interactive `/mcp` CLI, Docs & Wiki
-- [ ] Task 5: Support local command servers (`--env`, `--cwd`, `--`) in `/mcp add`, `/mcp list`, and `/mcp` help
-- [ ] Task 6: Update `README.md`, `context/`, and verify full test suite & build checks
-- [ ] Task 7: Update GitHub Wiki (`ppc-code-ai-agent.wiki.git`) with local stdio MCP docs
-
-### Checkpoint: Complete
-- [ ] All `prove -I. t/*.t` tests pass, `scripts/check_line_limit.pl` passes, `scripts/check_minimum_version.pl` passes, context graph refreshed
+### Phase 3: Tests & Full Suite Verification
+- [ ] Task 3: Create `t/run_shell_timer.t` covering formatting, live TTY timer output, non-TTY suppression, timeout cleanup, and interrupt cleanup
+- [ ] Checkpoint: Full verification (`prove -I. t/*.t`, `check_minimum_version.pl`, `check_line_limit.pl`, and context graph refresh)
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Child process hangs or never sends newline | High | Non-blocking `select()` loop with `$MCP_TIMEOUT`, `check_interrupt()`, and bounded `STDERR` draining |
-| Zombie or orphan MCP server processes after exit/crash | High | `POSIX::setsid()` process group, `mcp_disconnect_all()` on exit + `END` block guarded by `_stdio_owner_pid == $$` |
-| Forked `run_shell`/`curl` children triggering `END` cleanup | High | Track `_stdio_owner_pid = $$` on spawn; skip cleanup in `END` when `$$ != _stdio_owner_pid` |
-| `SIGPIPE` kills `code-agent.pl` if stdio server crashes | Medium | `local $SIG{PIPE} = 'IGNORE'` around `syswrite`, treat write failure as transport error and mark server `error` |
-| Breaking existing HTTP MCP mocks (`*main::mcp_http_post`) | Medium | Keep `mcp_http_post()` as the HTTP branch of `mcp_transport_send()` |
-| Perl 5.8.6 / Tiger compatibility or >500 line file | Medium | Separate `src/mcp_stdio.pl`, run `check_minimum_version.pl` and `check_line_limit.pl` after each phase |
-
-## Open Questions
-- None (resolved: `--env KEY=VAL` and `--cwd PATH` will be supported in `/mcp add`, and the GitHub Wiki will be updated).
+| Fast shell commands (< 50ms) briefly flash and clear `1s...` | Low | `waitpid($pid, WNOHANG)` is checked *before* printing the timer on each iteration, so commands that exit immediately never print the timer; anything still running clears cleanly on exit. |
+| Leftover timer text on timeout or double-Esc interrupt | Medium | Clear the timer line (`\r\033[K`) in `_wait_forked_child` on every exit path (normal return, timeout, and before `die_if_interrupted()`). |
+| `fork()` unavailable fallback (`_execute_shell_fallback`) | Low | Backtick fallback blocks synchronously and cannot poll; timer is naturally skipped when `fork()` fails, preserving fallback behavior. |
+| Module load order between `src/tools_exec.pl` and `src/ui.pl` | Low | `build.pl` concatenates `tools_exec.pl` before `ui.pl`, but `format_running_status` and `clear_thinking_line` are only invoked at runtime after all modules are loaded; guard with `defined &format_running_status` if needed. |
