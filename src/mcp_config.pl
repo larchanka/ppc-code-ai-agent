@@ -55,11 +55,81 @@ sub _normalize_mcp_headers {
     return \%headers;
 }
 
-# Parses JSON configuration representing remote MCP servers.
+# Returns trimmed string if $val is a defined non-empty scalar, otherwise undef.
+sub _trim_mcp_scalar {
+    my ($val) = @_;
+    return undef unless defined $val && !ref($val);
+    my $str = "$val";
+    $str =~ s/^\s+|\s+$//g;
+    return length($str) ? $str : undef;
+}
+
+# Parses a single stdio server entry into normalized %MCP_SERVERS format.
+sub _parse_stdio_server_entry {
+    my ($name, $cmd, $srv) = @_;
+    my @args;
+    if (defined $srv->{args} && ref($srv->{args}) eq 'ARRAY') {
+        @args = map { "$_" } grep { defined $_ && !ref($_) } @{$srv->{args}};
+    }
+    my %env;
+    if (defined $srv->{env} && ref($srv->{env}) eq 'HASH') {
+        for my $k (keys %{$srv->{env}}) {
+            my $v = $srv->{env}{$k};
+            $env{$k} = "$v" if defined $v && !ref($v);
+        }
+    }
+    my %entry = (
+        name       => $name,
+        transport  => 'stdio',
+        command    => $cmd,
+        args       => \@args,
+        env        => \%env,
+        status     => 'disconnected',
+        session_id => undef,
+        tools      => [],
+    );
+    my $cwd = _trim_mcp_scalar($srv->{cwd});
+    $entry{cwd} = $cwd if defined $cwd;
+    return \%entry;
+}
+
+# Parses a single raw server config hashref (HTTP or stdio), returning undef if invalid.
+sub _parse_mcp_server_entry {
+    my ($name, $srv) = @_;
+    return undef unless defined $srv && ref($srv) eq 'HASH';
+
+    my $url = _trim_mcp_scalar(defined $srv->{url} ? $srv->{url} : $srv->{endpoint});
+    my $cmd = _trim_mcp_scalar($srv->{command});
+
+    my $entry;
+    if (defined $url) {
+        $entry = {
+            name       => $name,
+            transport  => 'http',
+            url        => $url,
+            headers    => _normalize_mcp_headers($srv->{headers}),
+            status     => 'disconnected',
+            session_id => undef,
+            tools      => [],
+        };
+    } elsif (defined $cmd) {
+        $entry = _parse_stdio_server_entry($name, $cmd, $srv);
+    } else {
+        return undef;
+    }
+
+    my $pv = _trim_mcp_scalar(
+        defined $srv->{protocolVersion} ? $srv->{protocolVersion} : $srv->{protocol_version}
+    );
+    $entry->{protocol_version} = $pv if defined $pv;
+    return $entry;
+}
+
+# Parses JSON configuration representing remote (HTTP) and local (stdio) MCP servers.
 # Supports both:
 # 1. Standard format: { "mcpServers": { "server_name": { ... } } }
 # 2. Flat dictionary:  { "server_name": { ... } }
-# Degrades gracefully on invalid JSON, non-hash data, or missing remote URLs.
+# Degrades gracefully on invalid JSON, non-hash data, or entries missing both url/endpoint and command.
 sub parse_mcp_config {
     my ($json_text) = @_;
     return wantarray ? () : {} unless defined $json_text && length $json_text;
@@ -72,36 +142,14 @@ sub parse_mcp_config {
         return wantarray ? () : {};
     }
 
-    my $raw_servers;
-    if (exists $data->{mcpServers} && ref($data->{mcpServers}) eq 'HASH') {
-        $raw_servers = $data->{mcpServers};
-    } else {
-        $raw_servers = $data;
-    }
+    my $raw_servers = (exists $data->{mcpServers} && ref($data->{mcpServers}) eq 'HASH')
+        ? $data->{mcpServers}
+        : $data;
 
     my %servers;
     for my $name (sort keys %$raw_servers) {
-        my $srv = $raw_servers->{$name};
-        next unless defined $srv && ref($srv) eq 'HASH';
-
-        # Remote MCP servers require a valid url or endpoint
-        my $url = $srv->{url} || $srv->{endpoint};
-        next unless defined $url;
-        $url =~ s/^\s+|\s+$//g;
-        next if $url eq '';
-
-        $servers{$name} = {
-            name       => $name,
-            url        => $url,
-            headers    => _normalize_mcp_headers($srv->{headers}),
-            status     => 'disconnected',
-            session_id => undef,
-            tools      => [],
-        };
-        my $pv = defined $srv->{protocolVersion} ? $srv->{protocolVersion} : $srv->{protocol_version};
-        if (defined $pv && !ref($pv) && length($pv)) {
-            $servers{$name}{protocol_version} = $pv;
-        }
+        my $entry = _parse_mcp_server_entry($name, $raw_servers->{$name});
+        $servers{$name} = $entry if defined $entry;
     }
 
     return wantarray ? %servers : \%servers;
@@ -176,6 +224,32 @@ sub load_mcp_config {
     return wantarray ? %MCP_SERVERS : \%MCP_SERVERS;
 }
 
+# Serializes a single %MCP_SERVERS entry for persistence, omitting runtime state.
+sub _serialize_mcp_server_entry {
+    my ($srv) = @_;
+    return undef unless ref($srv) eq 'HASH';
+
+    my $is_stdio = (defined $srv->{transport} && $srv->{transport} eq 'stdio')
+        || (defined $srv->{command} && length $srv->{command} && !(defined $srv->{url} && length $srv->{url}));
+
+    my %entry;
+    if ($is_stdio) {
+        return undef unless defined $srv->{command} && !ref($srv->{command}) && length $srv->{command};
+        $entry{command} = $srv->{command};
+        $entry{args} = $srv->{args} if defined $srv->{args} && ref($srv->{args}) eq 'ARRAY' && @{$srv->{args}};
+        $entry{env}  = $srv->{env}  if defined $srv->{env}  && ref($srv->{env})  eq 'HASH'  && keys %{$srv->{env}};
+        $entry{cwd}  = $srv->{cwd}  if defined $srv->{cwd}  && !ref($srv->{cwd}) && length $srv->{cwd};
+    } else {
+        return undef unless defined $srv->{url} && !ref($srv->{url}) && length $srv->{url};
+        $entry{url} = $srv->{url};
+        $entry{headers} = $srv->{headers} if defined $srv->{headers} && ref($srv->{headers}) eq 'HASH' && keys %{$srv->{headers}};
+    }
+
+    my $pv = _trim_mcp_scalar($srv->{protocol_version});
+    $entry{protocolVersion} = $pv if defined $pv;
+    return \%entry;
+}
+
 # Serializes current %MCP_SERVERS into JSON format and writes to configuration file.
 # Defaults to get_mcp_config_path() or ~/.code-agent/mcp.json.
 sub save_mcp_config {
@@ -184,30 +258,22 @@ sub save_mcp_config {
         $file = get_mcp_config_path();
         if (!defined $file) {
             my $home = $ENV{HOME} || '.';
-            my $dir = "$home/.code-agent";
-            if (!-d $dir) {
-                mkdir $dir, 0700;
-                chmod 0700, $dir;
-            }
-            $file = "$dir/mcp.json";
+            $file = "$home/.code-agent/mcp.json";
         }
     }
 
-    (my $dir = $file) =~ s{/[^/]+$}{};
-    if (length $dir && !-d $dir) {
-        mkdir $dir, 0700;
-        chmod 0700, $dir;
+    if ($file =~ m{^(.+)/[^/]+$}) {
+        my $dir = $1;
+        if (length($dir) && !-d $dir) {
+            mkdir $dir, 0700;
+            chmod 0700, $dir;
+        }
     }
 
     my %servers_to_save;
     for my $name (sort keys %MCP_SERVERS) {
-        my $srv = $MCP_SERVERS{$name};
-        next unless ref($srv) eq 'HASH' && defined $srv->{url} && length $srv->{url};
-        my %entry = ( url => $srv->{url} );
-        if (defined $srv->{headers} && ref($srv->{headers}) eq 'HASH' && keys %{$srv->{headers}}) {
-            $entry{headers} = $srv->{headers};
-        }
-        $servers_to_save{$name} = \%entry;
+        my $entry = _serialize_mcp_server_entry($MCP_SERVERS{$name});
+        $servers_to_save{$name} = $entry if defined $entry;
     }
 
     my $payload = { mcpServers => \%servers_to_save };

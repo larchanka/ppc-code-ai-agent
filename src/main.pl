@@ -350,6 +350,7 @@ unless (caller) {
     if (defined $cli_opts && exists $cli_opts->{prompt}) {
         my $prompt_ok = run_prompt_mode($cli_opts->{prompt});
         hook_session_end('exit');
+        mcp_disconnect_all();
         exit($prompt_ok ? 0 : 1);
     }
 
@@ -483,6 +484,7 @@ while (1) {
 
 save_session($CURRENT_SESSION) if defined $CURRENT_SESSION;
 hook_session_end('exit');
+mcp_disconnect_all();
 term_status_clear();
 
 print "\nGoodbye.\n";

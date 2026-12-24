@@ -330,4 +330,23 @@ sub mcp_http_post {
     return wantarray ? ($result_hash, $err_str) : $result_hash;
 }
 
+# Returns true when the server descriptor or %MCP_SERVERS entry uses stdio transport.
+sub _mcp_is_stdio_server {
+    my ($server_info) = @_;
+    my $server = _mcp_stdio_resolve_server($server_info);
+    return 0 unless ref($server) eq 'HASH';
+    my $transport = defined $server->{transport} ? lc($server->{transport}) : '';
+    return 1 if $transport eq 'stdio';
+    return 1 if defined $server->{command} && length $server->{command}
+        && (!defined $server->{url} || $server->{url} eq '');
+    return 0;
+}
+
+# Dispatches an MCP JSON-RPC payload over stdio or HTTP transport.
+sub mcp_transport_send {
+    my ($server_info, $payload) = @_;
+    return mcp_stdio_send($server_info, $payload) if _mcp_is_stdio_server($server_info);
+    return mcp_http_post($server_info, $payload);
+}
+
 1;

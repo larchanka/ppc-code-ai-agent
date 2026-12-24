@@ -1,45 +1,70 @@
-# Implementation Plan: Prevent Doom Loop Tool Calls
+# Implementation Plan: Local MCP Servers via Commands (Stdio Transport)
 
 ## Overview
-Add consecutive identical tool-call ("doom loop") detection and prevention to both the main agent request loop (`run_request_loop` in `src/main.pl`) and the sub-agent loop (`run_subagent` in `src/subagents.pl`). Using default thresholds of **warn at 3, block at 4 (`w3 b4`)**, the guard warns both the user and the model on the 3rd identical call, and performs a **headless hard stop** on the 4th identical call—blocking execution before `run_tool` / `confirm_tool`, preserving strict `tool_use`/`tool_result` message pairing, and breaking out cleanly to return control to the caller without any interactive confirmation prompt.
+Add first-class support for local MCP (Model Context Protocol) servers launched as child processes over stdio (`command`, `args`, `env`, `cwd`), alongside existing remote HTTP/HTTPS MCP servers. The implementation will remain 100% pure Perl 5.8.6 with zero external CPAN dependencies, preserve all existing remote MCP functionality and test mocks, enforce `confirm_tool()` and `<untrusted_tool_output>` spotlighting, and respect the 500-line per-file limit.
 
 ## Architecture Decisions
-- **Dedicated `src/doom_loop.pl` module**: `src/main.pl` is already 468 lines (near the 500-line limit enforced by `scripts/check_line_limit.pl` and `t/file_line_limit.t`). Isolating tracker state, canonical signature generation, thresholds, and message builders in `src/doom_loop.pl` keeps `src/main.pl` and `src/subagents.pl` small, readable, and well under 500 lines. Register `src/doom_loop.pl` in `build.pl` (right before `src/tools.pl`) and update `t/build.t` manifest assertions.
-- **Canonical signatures via `MiniJSON::encode`**: `MiniJSON::encode` recursively sorts hash keys (`sort keys %$v`), providing deterministic Perl 5.8.6-compatible canonicalization of tool inputs (`"$name:" . MiniJSON::encode($input)`).
-- **Per-loop tracker isolation**: Each `run_request_loop` and `run_subagent` invocation creates its own fresh tracker via `doom_loop_init()`, preventing cross-turn or parent/sub-agent state leakage.
-- **Headless Tier 3 hard stop with intact message pairing**: On the 4th consecutive identical call (`block`), execution halts before `run_tool`, a blocked `tool_result` is recorded for the triggering `tool_use`, any remaining unexecuted `tool_use` blocks in the same turn receive skipped `tool_result` entries (reusing a shared helper with `complete_interrupted_tool_results`), and the loop exits cleanly (`return 0` in `run_request_loop`, returning a descriptive summary string in `run_subagent`).
-- **Warning placement outside untrusted fences**: At Tier 2 (`warn`, count 3), the model-facing warning is appended *after* `format_tool_result(...)` (`</untrusted_tool_output>`) so it is treated as harness feedback rather than untrusted tool data.
+
+1. **Unified Server Data Model (`%MCP_SERVERS`)**
+   - Add `transport => 'http' | 'stdio'` to each server hash in `%MCP_SERVERS` (defaulting to `'http'` when `url` is present for backwards compatibility with callers/tests that construct server hashes directly).
+   - For `stdio` servers: store `command` (string), `args` (arrayref of strings), `env` (hashref of env overrides), optional `cwd` (string), and runtime process state (`pid`, `_stdio_in`, `_stdio_out`, `_stdio_err`, `_stdio_buf`, `_stdio_stderr_buf`, `_stdio_owner_pid`).
+
+2. **Dedicated Stdio Transport Module (`src/mcp_stdio.pl`)**
+   - Keep `src/mcp_transport.pl` focused on HTTP/curl (already 333 lines) and place stdio process spawning, framed JSON-RPC I/O, and cleanup in `src/mcp_stdio.pl`, registered in `build.pl` `@MODULES` right after `src/mcp_transport.pl`.
+   - Use core `pipe()` + `fork()` + `POSIX::setsid()` + `exec($cmd, @args)` (list-form `exec` to avoid `/bin/sh` quoting/injection bugs, matching `src/tools_exec.pl` patterns) with child `env` overrides and optional `cwd`.
+   - Use non-blocking 4-arg `select()` + `sysread()`/`syswrite()` with `$MCP_TIMEOUT`, `local $SIG{PIPE} = 'IGNORE'`, and `check_interrupt()` polling so hung servers or user Esc/Ctrl+C interrupts never block the REPL.
+   - Drain `STDERR` in the same `select()` loop into a bounded rolling buffer (`_stdio_stderr_buf`) for rich error diagnostics if a server fails to start or crashes, preventing pipe deadlock.
+   - Handle interleaved JSON-RPC messages on `STDOUT`: skip server notifications (no `id`), reply `{ result => {} }` to `ping`, and route `elicitation/create` to `mcp_handle_elicitation()` until the response matching the pending request `id` arrives.
+
+3. **Transport Dispatch & Handshake Compatibility**
+   - Introduce `mcp_transport_send($server, $payload)` in `src/mcp_transport.pl` (or `src/mcp_stdio.pl` dispatch):
+     - If `($server->{transport} || '') eq 'stdio'` (or `defined $server->{command}` without `url`): route to `mcp_stdio_send($server, $payload)`.
+     - Otherwise: route directly to `mcp_http_post($server, $payload)` so all existing tests mocking `*main::mcp_http_post` continue to work unchanged.
+   - Update `src/mcp_client.pl` and `src/mcp_exec.pl` to call `mcp_transport_send()` instead of `mcp_http_post()`.
+   - In `_mcp_handshake($server)`: for `stdio` servers (unless `protocol_version` is explicitly pinned to `2026-07-28`), go directly to `_mcp_handshake_1x` (`initialize` -> `notifications/initialized`) as required by the MCP stdio specification, avoiding servers that error or exit on an unknown `server/discover` initial method.
+
+4. **Process Lifecycle & Clean Shutdown**
+   - `mcp_disconnect_server($name)` gracefully closes child `STDIN`, waits briefly via `waitpid($pid, WNOHANG)`, and kills the process group (`TERM` -> `KILL`) if still running, closing pipes and reaping the child.
+   - Add `mcp_disconnect_all()` and an `END` guard (checking `_stdio_owner_pid == $$` so forked subshells/curl children never reap the parent's MCP servers).
+
+5. **Config Parsing, Persistence, and `/mcp` CLI**
+   - `src/mcp_config.pl`: `parse_mcp_config()` supports `{ "command": "...", "args": [...], "env": {...}, "cwd": "..." }` (and optional `"type": "stdio"` / `"transport": "stdio"`), while ignoring entries that have neither `url`/`endpoint` nor `command`. `save_mcp_config()` serializes both `http` and `stdio` entries cleanly.
+   - `src/mcp.pl`: `/mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]` supports local command servers (detecting `--`, `--env`/`--cwd`, or non-`http(s)://` target, with basic shell-quote tokenizing for arguments), and `/mcp list` displays `stdio: <command> <args...>` (with PID when connected).
+   - `src/mcp_exec.pl`: `confirm_tool()` uses `"Call local MCP tool '$tool_name'?"` for stdio servers and keeps `"Call remote MCP tool '$tool_name'?"` for HTTP servers (preserving existing test assertions).
 
 ## Task List
 
-### Phase 1: Foundation (`src/doom_loop.pl` & `src/ui.pl`)
-- [ ] Task 1: Create `src/doom_loop.pl` with tracker state, canonical signatures, thresholds (`w3 b4`), and message helpers, and register in `build.pl` / `t/build.t`
-- [ ] Task 2: Add doom-loop terminal formatting helpers (`format_doom_loop_warning`, `format_doom_loop_stop`) in `src/ui.pl`
+### Phase 1: Config & Transport Foundation
+- [ ] Task 1: Support stdio server schema in `parse_mcp_config()` and `save_mcp_config()`
+- [ ] Task 2: Implement `src/mcp_stdio.pl` process spawn, framed JSON-RPC I/O, and cleanup
 
 ### Checkpoint: Foundation
-- [ ] `perl build.pl` succeeds and `perl -c code-agent.pl` passes
-- [ ] `t/build.t` and `t/file_line_limit.t` pass
+- [ ] `perl build.pl` succeeds, `perl -c` and `scripts/check_minimum_version.pl` pass, unit tests for config and stdio transport pass
 
-### Phase 2: Loop Integration (`src/main.pl` & `src/subagents.pl`)
-- [ ] Task 3: Integrate doom-loop guard into `run_request_loop` / `_execute_response_blocks` in `src/main.pl`
-- [ ] Task 4: Integrate doom-loop guard into `run_subagent` / `_run_subagent_tool_calls` in `src/subagents.pl`
+### Phase 2: Client Lifecycle & Tool Execution Integration
+- [ ] Task 3: Add `mcp_transport_send()` dispatch and wire `src/mcp_client.pl` & `src/mcp_exec.pl`
+- [ ] Task 4: Wire stdio disconnect/reap into `mcp_disconnect_server()` and agent exit
 
-### Checkpoint: Loop Integration
-- [ ] `perl build.pl` succeeds and `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
-- [ ] Existing loop/subagent tests (`t/cli_print_mode.t`, `t/interrupt_double_esc.t`, `t/tool_call_visuals.t`, `t/subagents.t`) pass
+### Checkpoint: End-to-End Local MCP Flow
+- [ ] Mock stdio MCP server connects, discovers tools/skills, executes tools with `confirm_tool()` + `<untrusted_tool_output>`, and cleans up child process on disconnect/exit
 
-### Phase 3: Verification & Context Refresh
-- [ ] Task 5: Add comprehensive unit and integration tests in `t/doom_loop.t`
-- [ ] Task 6: Run full test suite (`prove -I. t/*.t`), line-limit check, and refresh context/symbol graph
+### Phase 3: Interactive `/mcp` CLI, Docs & Wiki
+- [ ] Task 5: Support local command servers (`--env`, `--cwd`, `--`) in `/mcp add`, `/mcp list`, and `/mcp` help
+- [ ] Task 6: Update `README.md`, `context/`, and verify full test suite & build checks
+- [ ] Task 7: Update GitHub Wiki (`ppc-code-ai-agent.wiki.git`) with local stdio MCP docs
 
 ### Checkpoint: Complete
-- [ ] All acceptance criteria met
-- [ ] Full `prove -I. t/*.t` passes with zero failures
+- [ ] All `prove -I. t/*.t` tests pass, `scripts/check_line_limit.pl` passes, `scripts/check_minimum_version.pl` passes, context graph refreshed
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| `t/build.t` hardcodes module count (38) and manifest array | High | Update `t/build.t` in Task 1 alongside `build.pl` |
-| `src/main.pl` approaching 500-line limit (currently 468 lines) | Medium | Keep logic in `src/doom_loop.pl` and `src/ui.pl`; keep `src/main.pl` diff minimal (~15-20 lines) |
-| Corrupting session history when blocking mid-turn with multiple `tool_use` blocks | High | Complete `tool_result` entries for all remaining `tool_use` blocks in the turn before breaking out |
-| `t/tool_call_visuals.t` regex matching `execute_user_turn` | Medium | Keep `execute_user_turn` call to `run_request_loop($session)` unchanged |
+| Child process hangs or never sends newline | High | Non-blocking `select()` loop with `$MCP_TIMEOUT`, `check_interrupt()`, and bounded `STDERR` draining |
+| Zombie or orphan MCP server processes after exit/crash | High | `POSIX::setsid()` process group, `mcp_disconnect_all()` on exit + `END` block guarded by `_stdio_owner_pid == $$` |
+| Forked `run_shell`/`curl` children triggering `END` cleanup | High | Track `_stdio_owner_pid = $$` on spawn; skip cleanup in `END` when `$$ != _stdio_owner_pid` |
+| `SIGPIPE` kills `code-agent.pl` if stdio server crashes | Medium | `local $SIG{PIPE} = 'IGNORE'` around `syswrite`, treat write failure as transport error and mark server `error` |
+| Breaking existing HTTP MCP mocks (`*main::mcp_http_post`) | Medium | Keep `mcp_http_post()` as the HTTP branch of `mcp_transport_send()` |
+| Perl 5.8.6 / Tiger compatibility or >500 line file | Medium | Separate `src/mcp_stdio.pl`, run `check_minimum_version.pl` and `check_line_limit.pl` after each phase |
+
+## Open Questions
+- None (resolved: `--env KEY=VAL` and `--cwd PATH` will be supported in `/mcp add`, and the GitHub Wiki will be updated).

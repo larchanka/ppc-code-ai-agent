@@ -1,148 +1,113 @@
-# Task Checklist: Prevent Doom Loop Tool Calls
+# Todo Checklist: Local MCP Servers via Commands
 
-## Task 1: Create `src/doom_loop.pl` and register in build manifest
+## Phase 1: Config & Transport Foundation
 
-**Description:** Create `src/doom_loop.pl` implementing `doom_loop_thresholds()` (default `warn=3`, `block=4`, overridable via `CODE_DOOM_LOOP_WARN` / `CODE_DOOM_LOOP_BLOCK` with `CLAUDE_*` fallbacks), `doom_loop_init(%opts)`, `doom_loop_signature($name, $input)` using `MiniJSON::encode` for key-order-invariant canonicalization, `doom_loop_record($tracker, $name, $input)` returning `($action, $count, $sig)` (`ok` | `warn` | `block`), and message builders (`doom_loop_warning_note`, `doom_loop_block_message`, `doom_loop_skip_message`). Register `src/doom_loop.pl` in `build.pl` right before `src/tools.pl` and update `t/build.t` module count and `@manifest`.
+- [x] **Task 1: Support stdio server schema in `parse_mcp_config()` and `save_mcp_config()`**
+  - **Description:** Extend `src/mcp_config.pl` to parse and persist local stdio MCP server entries (`command`, `args`, `env`, `cwd`, optional `type`/`transport`) alongside existing remote `url`/`endpoint` entries. Update `t/mcp_config.t` (including Test 7 which previously asserted stdio entries were ignored) to cover both HTTP and stdio config parsing, validation, and round-trip persistence.
+  - **Acceptance criteria:**
+    - `parse_mcp_config()` accepts `{ "command": "...", "args": [...], "env": {...}, "cwd": "..." }` and sets `transport => 'stdio'`.
+    - `parse_mcp_config()` sets `transport => 'http'` for `url`/`endpoint` entries and ignores entries with neither `url`/`endpoint` nor `command`.
+    - `save_mcp_config()` persists `command`, `args`, `env`, `cwd`, and `protocolVersion` for stdio servers without runtime fields.
+  - **Verification:**
+    - `prove -I. t/mcp_config.t t/providers_and_mcp_config.t`
+    - `perl -c src/mcp_config.pl`
+  - **Dependencies:** None
+  - **Files likely touched:** `src/mcp_config.pl`, `t/mcp_config.t`
+  - **Estimated scope:** Small (2 files)
 
-**Acceptance criteria:**
-- [x] `doom_loop_init()` defaults to `warn_at => 3`, `block_at => 4`
-- [x] `doom_loop_signature($name, $input)` produces identical strings for hash inputs with differently ordered keys
-- [x] `doom_loop_record()` returns `'ok'` for counts 1–2, `'warn'` at 3, `'block'` at >=4, and resets count to 1 when tool name or arguments change
-- [x] Strict Perl 5.8.6 syntax (no `//`, `say`, `state`, or CPAN deps)
+- [x] **Task 2: Implement `src/mcp_stdio.pl` process spawn, framed JSON-RPC I/O, and cleanup**
+  - **Description:** Create `src/mcp_stdio.pl` and register it in `build.pl` (`@MODULES`). Implement `mcp_stdio_spawn($server)`, `mcp_stdio_send($server, $payload)`, and `mcp_stdio_close($server)` using core `pipe()` + `fork()` + `POSIX::setsid()` + list-form `exec()` with `env`/`cwd` support, 4-arg `select()` + `sysread()`/`syswrite()` with `$MCP_TIMEOUT` and `check_interrupt()`, `STDERR` draining, `SIGPIPE` protection, and interleaved notification/`ping`/elicitation handling. Add unit tests in `t/mcp_stdio.t` with a mock Perl stdio MCP server.
+  - **Acceptance criteria:**
+    - Spawns child process with custom `env` and `cwd` without shell interpolation; captures `STDERR` diagnostics on failure/crash.
+    - Sends newline-delimited JSON-RPC 2.0 requests and notifications, handles `SIGPIPE`/EOF gracefully, and returns `{ jsonrpc => '2.0', result/error => ..., _success => 1|0 }`.
+    - Enforces `$MCP_TIMEOUT` and `check_interrupt()` via `select()`, and ignores/handles interleaved notifications and `ping` requests while awaiting the matching response `id`.
+  - **Verification:**
+    - `perl build.pl && perl -c code-agent.pl`
+    - `prove -I. t/mcp_stdio.t`
+    - `perl scripts/check_minimum_version.pl --perl 5.008006 src/mcp_stdio.pl t/mcp_stdio.t`
+  - **Dependencies:** Task 1
+  - **Files likely touched:** `src/mcp_stdio.pl`, `build.pl`, `t/mcp_stdio.t`
+  - **Estimated scope:** Medium (3 files)
 
-**Verification:**
-- [x] `perl build.pl && perl -c code-agent.pl`
-- [x] `prove -I. t/build.t t/file_line_limit.t`
+## Checkpoint: After Tasks 1–2
+- [ ] `perl build.pl` builds `code-agent.pl` cleanly
+- [ ] `prove -I. t/mcp_config.t t/mcp_stdio.t` passes
+- [ ] `perl scripts/check_line_limit.pl` passes
 
-**Dependencies:** None
+## Phase 2: Client Lifecycle & Tool Execution Integration
 
-**Files likely touched:**
-- `src/doom_loop.pl` (new)
-- `build.pl`
-- `t/build.t`
+- [x] **Task 3: Add `mcp_transport_send()` dispatch and wire `src/mcp_client.pl` & `src/mcp_exec.pl`**
+  - **Description:** Add `mcp_transport_send($server_info, $payload)` in `src/mcp_transport.pl` to dispatch `stdio` servers to `mcp_stdio_send()` and `http` servers to `mcp_http_post()` (preserving all existing `*main::mcp_http_post` test mocks). Update `src/mcp_client.pl` and `src/mcp_exec.pl` to call `mcp_transport_send()`, use 1.x `initialize` handshake directly for stdio servers (unless `protocol_version` is pinned to `2026-07-28`), and prompt `"Call local MCP tool '$tool_name'?"` for stdio tools (keeping `"Call remote MCP tool '$tool_name'?"` for HTTP).
+  - **Acceptance criteria:**
+    - `mcp_connect_server()` spawns and handshakes a stdio server (`initialize` -> `notifications/initialized` -> `tools/list`), registering `mcp__<server>__<tool>` in `%MCP_TOOLS`, `@TOOLS`, and `%UNTRUSTED_OUTPUT_TOOLS`.
+    - `mcp_execute_tool()` and `mcp_read_resource()` work over stdio with `confirm_tool()` and `<untrusted_tool_output>` spotlighting.
+    - All existing HTTP MCP tests (`t/mcp_20_tasks.t`, `t/mcp_20_elicitation.t`, `t/mcp_skills_resources.t`, `t/mcp_tools.t`, `t/mcp_lifecycle.t`) pass without modification.
+  - **Verification:**
+    - `perl build.pl`
+    - `prove -I. t/mcp_stdio.t t/mcp_lifecycle.t t/mcp_tools.t t/mcp_20_tasks.t t/mcp_20_elicitation.t t/mcp_skills_resources.t`
+  - **Dependencies:** Task 2
+  - **Files likely touched:** `src/mcp_transport.pl`, `src/mcp_client.pl`, `src/mcp_exec.pl`, `t/mcp_stdio.t`
+  - **Estimated scope:** Medium (4 files)
 
-**Estimated scope:** Small (3 files)
+- [x] **Task 4: Wire stdio disconnect/reap into `mcp_disconnect_server()` and agent exit**
+  - **Description:** Update `mcp_disconnect_server($name)` in `src/mcp_client.pl` to call `mcp_stdio_close($server)` for stdio servers, add `mcp_disconnect_all()`, invoke it on clean exit in `src/main.pl`, and add a PID-guarded `END` block in `src/mcp_stdio.pl` (`_stdio_owner_pid == $$`) so child processes are always reaped without interfering with forked `run_shell` or `curl` subprocesses.
+  - **Acceptance criteria:**
+    - `mcp_disconnect_server()` and `/mcp remove` / `/mcp refresh` terminate and reap the stdio child process cleanly (no zombies).
+    - `END` block reaps spawned stdio servers only in the owning parent PID.
+  - **Verification:**
+    - `perl build.pl`
+    - `prove -I. t/mcp_stdio.t t/mcp_lifecycle.t`
+  - **Dependencies:** Task 3
+  - **Files likely touched:** `src/mcp_client.pl`, `src/mcp_stdio.pl`, `src/main.pl`, `t/mcp_stdio.t`
+  - **Estimated scope:** Medium (4 files)
 
----
+## Checkpoint: After Tasks 3–4
+- [ ] End-to-end local stdio MCP server connect, tool call, resource read, reconnect, and process cleanup verified
+- [ ] All existing MCP tests pass
 
-## Task 2: Add doom-loop UI formatting helpers in `src/ui.pl`
+## Phase 3: Interactive `/mcp` CLI, Docs & Wiki
 
-**Description:** Add `format_doom_loop_warning($name, $count, $block_at)` and `format_doom_loop_stop($name, $count)` in `src/ui.pl` following existing `$COLOR_DIM` / `$COLOR_RESET` conventions (TTY-safe when colors are empty).
+- [x] **Task 5: Support local command servers (`--env`, `--cwd`, `--`) in `/mcp add`, `/mcp list`, and `/mcp` help**
+  - **Description:** Update `src/mcp.pl` so `/mcp add <name> [--env KEY=VAL ...] [--cwd PATH] [--] <command> [args...]` registers, connects, and persists local stdio MCP servers (while `/mcp add <name> <url> [headers]` continues to work for `http(s)://` URLs), `/mcp list` displays `stdio: <command> <args...>` (and PID when connected), and `_mcp_cmd_help` documents the new syntax and flags. Add tests in `t/mcp_tools_cli.t`.
+  - **Acceptance criteria:**
+    - `/mcp add local_srv --env FOO=bar --env BAZ=qux --cwd /tmp -- perl server.pl --flag` and `/mcp add local_srv perl server.pl` both parse `env`/`cwd`/`command`/`args`, connect, discover tools, and save to `mcp.json`.
+    - `/mcp list` clearly shows transport/command for stdio servers and URL for HTTP servers.
+    - `/mcp help` documents both remote URL and local command forms (including `--env` and `--cwd`).
+  - **Verification:**
+    - `perl build.pl`
+    - `prove -I. t/mcp_tools_cli.t t/mcp_config.t`
+  - **Dependencies:** Task 4
+  - **Files likely touched:** `src/mcp.pl`, `t/mcp_tools_cli.t`
+  - **Estimated scope:** Small (2 files)
 
-**Acceptance criteria:**
-- [x] `format_doom_loop_warning` formats a concise single-line warning including tool name and `$count/$block_at`
-- [x] `format_doom_loop_stop` formats a concise headless stop notice including tool name and count
-- [x] Both work cleanly with empty `$COLOR_*` globals (non-TTY / `NO_COLOR`)
+- [x] **Task 6: Update `README.md`, `context/`, and run full verification suite**
+  - **Description:** Document local stdio MCP configuration (`command`, `args`, `env`, `cwd`) and `/mcp add` (`--env`, `--cwd`, `--`) command syntax in `README.md` (and `context/architecture.md` / `context/modules.md` if needed), refresh the codebase symbol graph and context cache, and run the full verification suite.
+  - **Acceptance criteria:**
+    - `README.md` documents local stdio MCP configuration and `/mcp add` usage.
+    - Full test suite, build check, Perl 5.8.6 minimum version check, 500-line limit check, and `verify_context.py` all pass.
+  - **Verification:**
+    - `perl build.pl --check`
+    - `perl -c code-agent.pl`
+    - `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+    - `perl scripts/check_line_limit.pl`
+    - `prove -I. t/*.t`
+    - `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
+  - **Dependencies:** Task 5
+  - **Files likely touched:** `README.md`, `context/architecture.md`, `context/modules.md`, `context/signatures.md`
+  - **Estimated scope:** Medium (4 files)
 
-**Verification:**
-- [x] `perl build.pl && perl -c code-agent.pl`
+- [x] **Task 7: Update GitHub Wiki (`ppc-code-ai-agent.wiki.git`) with local stdio MCP documentation**
+  - **Description:** Clone `https://github.com/larchanka/ppc-code-ai-agent.wiki.git` (`master`) into a temporary directory, update the relevant MCP wiki page(s) (and `Home.md` / `_Sidebar.md` if needed) to document local stdio MCP configuration (`command`, `args`, `env`, `cwd`), `/mcp add <name> [--env KEY=VAL] [--cwd PATH] [--] <command> [args...]`, and lifecycle/security behavior, then commit and push to the wiki repository.
+  - **Acceptance criteria:**
+    - Relevant MCP wiki page(s) document stdio MCP config format, `/mcp add` flags (`--env`, `--cwd`, `--`), and `/mcp list` output.
+    - Changes are committed and pushed to `https://github.com/larchanka/ppc-code-ai-agent.wiki.git` (`master`).
+  - **Verification:**
+    - `git -C <tmp-wiki-dir> log -n 1 --stat` and `git -C <tmp-wiki-dir> status` show clean commit pushed to `origin/master`.
+  - **Dependencies:** Task 6
+  - **Files likely touched:** External wiki repo (`ppc-code-ai-agent.wiki.git`)
+  - **Estimated scope:** Small (1-2 wiki pages)
 
-**Dependencies:** None
-
-**Files likely touched:**
-- `src/ui.pl`
-
-**Estimated scope:** XS (1 file)
-
----
-
-## Checkpoint: After Tasks 1-2
-- [x] `perl build.pl` succeeds cleanly
-- [x] `prove -I. t/build.t t/file_line_limit.t` passes
-
----
-
-## Task 3: Integrate doom-loop guard into main request loop (`src/main.pl`)
-
-**Description:** Initialize a per-loop tracker `my $doom = doom_loop_init();` in `run_request_loop` and pass it to `_execute_response_blocks`. On `'warn'` (count 3), execute `run_tool`, print `format_doom_loop_warning(...)`, and append `doom_loop_warning_note(...)` outside `format_tool_result(...)`. On `'block'` (count 4), do NOT call `run_tool` or `confirm`, print `format_doom_loop_stop(...)`, record blocked `tool_result`, populate skipped `tool_result` entries for any remaining `tool_use` blocks in the same turn (reusing `complete_interrupted_tool_results` generalized with an optional fallback message), push `@tool_results` to `$session->{messages}`, and break out of `run_request_loop` returning `0` headlessly. Keep `src/main.pl` under 500 lines and preserve `execute_user_turn` structure.
-
-**Acceptance criteria:**
-- [x] 3rd consecutive identical tool call executes, prints warning, and appends warning note to `tool_result` outside `<untrusted_tool_output>`
-- [x] 4th consecutive identical tool call is blocked before `run_tool`, breaks out headlessly without prompting `confirm()`, returns `0` from `run_request_loop`, and leaves `$session->{messages}` with valid `tool_use`/`tool_result` pairing
-- [x] `src/main.pl` remains <= 500 lines
-
-**Verification:**
-- [x] `perl build.pl && perl -c code-agent.pl`
-- [x] `prove -I. t/cli_print_mode.t t/interrupt_double_esc.t t/tool_call_visuals.t t/file_line_limit.t`
-
-**Dependencies:** Task 1, Task 2
-
-**Files likely touched:**
-- `src/main.pl`
-
-**Estimated scope:** Small (1 file)
-
----
-
-## Task 4: Integrate doom-loop guard into sub-agent loop (`src/subagents.pl`)
-
-**Description:** Initialize an isolated `my $doom = doom_loop_init();` in `run_subagent` and pass it to `_run_subagent_tool_calls`. On `'warn'` (count 3), execute `_execute_subagent_tool_call`, print indented `format_doom_loop_warning(...)` in the sub-agent tree, and append `doom_loop_warning_note(...)` outside `format_tool_result(...)` (before `$countdown_note`). On `'block'` (count 4), do NOT execute `_execute_subagent_tool_call`, record blocked `tool_result` and skipped `tool_result` entries for any remaining `tool_use` blocks in that turn, push to `$sub_session->{messages}`, print `format_subagent_finish($subagent_type, $turn, "Stopped (doom loop)")`, and break out headlessly returning a clear summary string to the parent agent.
-
-**Acceptance criteria:**
-- [x] Sub-agent tracker is isolated from parent `run_request_loop` tracker
-- [x] 3rd consecutive identical tool call in sub-agent executes with warning printed and warning note injected into `tool_result`
-- [x] 4th consecutive identical tool call in sub-agent is blocked before `run_tool`, breaks out headlessly, prints `Stopped (doom loop)`, and returns descriptive summary string to caller
-
-**Verification:**
-- [x] `perl build.pl && perl -c code-agent.pl`
-- [x] `prove -I. t/subagents.t t/subagents_tools.t t/subagents_models.t`
-
-**Dependencies:** Task 1, Task 2
-
-**Files likely touched:**
-- `src/subagents.pl`
-
-**Estimated scope:** Small (1 file)
-
----
-
-## Checkpoint: After Tasks 3-4
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
-- [x] All existing loop and sub-agent tests pass
-
----
-
-## Task 5: Add unit and integration tests in `t/doom_loop.t`
-
-**Description:** Create `t/doom_loop.t` covering unit tests for `src/doom_loop.pl` (defaults `w3 b4`, env overrides, signature key-order invariance, streak reset on different tool or args) and integration tests with mocked `call_api` for both `run_request_loop` (main loop) and `run_subagent` (sub-agent loop), including multi-tool-per-turn pairing preservation, headless exit without `confirm`, and parent/sub-agent tracker isolation.
-
-**Acceptance criteria:**
-- [x] Unit tests verify `w3 b4` thresholds, signature canonicalization, and streak reset
-- [x] Integration tests verify main loop warn-at-3, block-at-4, headless break-out, `return 0`, and intact `tool_use`/`tool_result` pairing
-- [x] Integration tests verify sub-agent loop warn-at-3, block-at-4, headless break-out, summary return, and tracker isolation
-- [x] `t/doom_loop.t` is <= 500 lines and Perl 5.8.6 compatible
-
-**Verification:**
-- [x] `prove -I. t/doom_loop.t`
-
-**Dependencies:** Task 3, Task 4
-
-**Files likely touched:**
-- `t/doom_loop.t` (new)
-
-**Estimated scope:** Small (1 file)
-
----
-
-## Task 6: Full verification and context/symbol graph refresh
-
-**Description:** Rebuild `code-agent.pl`, verify `build.pl --check`, run the full test suite, run `check_minimum_version.pl` and `check_line_limit.pl`, and refresh the `context/` symbol graph and verification checks per `AGENTS.md`.
-
-**Acceptance criteria:**
-- [x] `perl build.pl --check` exits 0
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
-- [x] `perl scripts/check_line_limit.pl build.pl src/*.pl t/*.t scripts/*.pl` passes
-- [x] `prove -I. t/*.t` passes 100%
-- [x] Context/symbol graph scripts (`ast_scanner.py`, `dependency_graph.py`, `symbol_graph.py`, `verify_context.py`) pass
-
-**Verification:**
-- [x] Run all commands listed in `AGENTS.md` sections 2 and 4
-
-**Dependencies:** Task 5
-
-**Files likely touched:**
-- `code-agent.pl` (generated)
-- `context/signatures.md` (refreshed)
-- `.context_cache/*` (refreshed)
-
-**Estimated scope:** Small
+## Checkpoint: Complete
+- [ ] All acceptance criteria met
+- [ ] Full `prove -I. t/*.t` suite green
+- [ ] Ready for review
