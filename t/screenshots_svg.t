@@ -122,7 +122,7 @@ assert_screenshot_svg({
         ['#0d1117', 'dark background'],
         ['#e6edf3', 'default light text'],
         ['#60a5fa', '$COLOR_CODE blue'],
-        ['#8b949e', '$COLOR_GRAY / $COLOR_USER gray'],
+        ['#8b949e', '$COLOR_GRAY gray'],
     ],
     contains => ['PPCodeAgent', 'v1.4.14', 'AI everywhere', 'MCP:', '/help'],
 });
@@ -152,7 +152,7 @@ assert_screenshot_svg({
     colors => [
         ['#0d1117', 'dark background and reverse-video text'],
         ['#e6edf3', 'default light text and reverse-video bar'],
-        ['#8b949e', '$COLOR_GRAY / $COLOR_USER gray'],
+        ['#8b949e', '$COLOR_GRAY gray'],
         ['#d2a8ff', '$COLOR_MODEL purple'],
     ],
     contains => [
@@ -174,7 +174,7 @@ assert_screenshot_svg({
     colors => [
         ['#0d1117', 'dark background'],
         ['#e6edf3', 'default light text'],
-        ['#8b949e', '$COLOR_GRAY / $COLOR_USER gray'],
+        ['#8b949e', '$COLOR_GRAY gray'],
         ['#d2a8ff', '$COLOR_MODEL purple'],
     ],
     contains => [
@@ -220,7 +220,7 @@ assert_screenshot_svg({
         ['#0d1117', 'dark background'],
         ['#e6edf3', 'default light text'],
         ['#e879f9', '$COLOR_HEADER bold magenta'],
-        ['#8b949e', '$COLOR_GRAY / $COLOR_USER gray'],
+        ['#8b949e', '$COLOR_GRAY gray'],
     ],
     contains => [
         '/stats',

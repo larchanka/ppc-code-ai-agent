@@ -51,10 +51,10 @@ Key facts established during exploration:
 - **Remove the embedded SGR escapes from the prompt string**: keeping `ESC[35m...ESC[0m` inside
   the prompt would defeat the goal (the embedded reset cancels the input color after `>` — exactly
   today's bug). A plain prompt also keeps `_walk_position` input simpler.
-- **Do not change `$COLOR_USER`'s value or other color constants**: `$COLOR_USER` remains defined
-  in `src/header.pl` (still used conceptually for "user input" and referenced by
-  `t/screenshots_svg.t` labels); it simply is no longer used for this call site. `$COLOR_MODEL`
-  keeps its value, so banner/model-switch rendering is untouched.
+- **Other color constants are unchanged**: `$COLOR_USER` (gray) lost its last runtime caller with
+  this rewiring, so it was removed from `src/header.pl` during PR review (the retired gray input
+  color is still regression-guarded by its `\x1b[90m` literal in `t/line_editor_cursor.t`).
+  `$COLOR_MODEL` keeps its value, so banner/model-switch rendering is untouched.
 - **Preserve the reset-on-exit contract**: the editor already emits `$COLOR_RESET` whenever a color
   is active on every exit path; switching gray → magenta changes no reset behavior.
 - **NO_COLOR / non-TTY safety**: with colors blanked, the call degrades to

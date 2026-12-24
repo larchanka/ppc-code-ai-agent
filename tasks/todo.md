@@ -106,3 +106,16 @@ post-change procedure.
 ### Checkpoint: Complete
 - [x] `prove -I. t/*.t` fully green; line-limit and 5.8.6 gates pass; context graph refreshed
 - [ ] Ready for review
+
+## Review follow-up (PR #98): remove the orphaned `$COLOR_USER` constant — DONE
+
+**Description:** Reviewer noted that rewiring the REPL prompt left `$COLOR_USER` with no runtime
+callers. Removed its definition and non-TTY blanking line from `src/header.pl` (plus the stale
+"Bold" comment on `$COLOR_MODEL`), relabelled the `$COLOR_GRAY` checks in `t/screenshots_svg.t`,
+and documented the intentional coupling of the static wiring regexes in `t/line_editor_cursor.t`
+subtest 5. No behavior change: no code path read the constant.
+
+**Verification:**
+- [x] `perl build.pl && perl build.pl --check && perl -c code-agent.pl`
+- [x] 5.8.6 version gate and line-limit gate pass
+- [x] Env-clean `prove -I. t/*.t` green
