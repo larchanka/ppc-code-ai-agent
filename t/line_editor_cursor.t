@@ -274,12 +274,19 @@ subtest 'REPL wiring: magenta whole-line prompt with no embedded SGR reset' => s
     # uncolored (final-exit reset then follows after the \r\n).
     like($out, qr/\x1b\[0m\r\n/, 'SGR reset is emitted before the trailing newline');
 
-    # The gray input color (\x1b[90m) is no longer part of the prompt wiring.
-    unlike($out, qr/\x1b\[90m/, 'gray $COLOR_USER input color is not used for the prompt line');
+    # The old gray input color (\x1b[90m, formerly $COLOR_USER) is no longer part
+    # of the prompt wiring.
+    unlike($out, qr/\x1b\[90m/, 'no gray \x1b[90m input color is used for the prompt line');
 
     # Static wiring guard: the REPL prompt must stay plain ("\\n> ") with the
     # whole-line color supplied via the $color argument, in both the source file
     # and the built artifact's src/main.pl region.
+    #
+    # Intentional coupling: these regexes pin the EXACT call-site spelling and
+    # the "\\x1b[35m" literal because the byte-level run above sets
+    # local $COLOR_MODEL = "\x1b[35m". A deliberate prompt-color or wiring change
+    # must update this whole subtest together with the call site in src/main.pl
+    # and the $COLOR_MODEL value pin (src/header.pl) below. Do not loosen them.
     my $main_pl  = File::Spec->catfile($root_dir, 'src', 'main.pl');
     my $artifact = File::Spec->catfile($root_dir, 'code-agent.pl');
     for my $file ($main_pl, $artifact) {
@@ -303,6 +310,11 @@ subtest 'REPL wiring: magenta whole-line prompt with no embedded SGR reset' => s
     close $hfh;
     like($header_src, qr/\$COLOR_MODEL\s*=\s*"\\x1b\[35m";/,
          'src/header.pl defines $COLOR_MODEL as \x1b[35m (magenta)');
+
+    # The retired gray input constant must not creep back as a dead definition
+    # now that the REPL prompt is colored through $COLOR_MODEL alone.
+    unlike($header_src, qr/\$COLOR_USER\b/,
+           'src/header.pl no longer defines the unused $COLOR_USER constant');
 };
 
 done_testing();
