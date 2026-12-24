@@ -1,37 +1,105 @@
-# Implementation Plan: Live Elapsed Timer During `run_shell`
+# Implementation Plan: Uniform Color for the User Prompt Line
 
 ## Overview
-Add a live, single-line elapsed timer (`* Running run_shell <N>s...`) to `run_shell` execution in `ppc-claude-agent` when running in an interactive TTY. The timer mirrors the existing API thinking timer (`* Thinking <N>s...` in `src/transport.pl` and `src/ui.pl`), activates only after user confirmation (during actual command execution in `_execute_shell_command` / `_wait_forked_child`), updates once per second in-place via `\r\033[K`, and clears the line cleanly upon completion, timeout, or double-Esc interrupt.
+Make the interactive REPL user prompt — the `>` prefix and the typed text — render in a single
+color: magenta (`$COLOR_MODEL`, `\x1b[35m`), the color currently used for the `>` prefix. Today
+`src/main.pl:362` passes a *pre-colored* prompt string (`"\n${COLOR_MODEL}> ${COLOR_RESET}"`) plus
+`$COLOR_USER` (gray, `\x1b[90m`) as the input color; the prompt's embedded `ESC[0m` resets SGR
+right after `> `, so typed text renders in the terminal default color while `>` is magenta.
+The fix is a one-line call-site change: pass a plain prompt and use `$COLOR_MODEL` as the editor's
+input-color argument, letting `read_line_interactive()` color the entire line (prefix + text).
+
+## Current Behavior (verified empirically)
+Probe of the live byte stream (fake `stty` harness, same pattern as `t/line_editor_cursor.t`):
+
+```
+CURRENT   (main.pl:362): ESC[90m ESC[35m "> " ESC[0m "hi" \r\n
+PROPOSED  (this change): ESC[35m "> hi" \r\n   (reset printed by editor on Enter)
+```
+
+Key facts established during exploration:
+
+- **Rendering site**: `src/main.pl:362` —
+  `read_line_interactive("\n${COLOR_MODEL}> ${COLOR_RESET}", 1, $COLOR_USER)`
+  (the only interactive user-prompt call; other `read_line_interactive('', 0)` call sites in
+  `providers.pl`, `mcp_exec.pl`, `tools.pl` are confirmations/API-key entries, not the user prompt).
+- **Color constants**: `src/header.pl:236-237` — `$COLOR_USER = "\x1b[90m"` (gray),
+  `$COLOR_MODEL = "\x1b[35m"` (magenta). Both are blanked when `!-t STDOUT || NO_COLOR`
+  (`src/header.pl:244-255`).
+- **Editor already supports full-line coloring**: `read_line_interactive($prompt, $use_history, $color)`
+  in `src/terminal.pl:11`:
+  - Initial print (`src/terminal.pl:146-153`): leading `\n` then `$color` then the prompt remainder.
+  - Every redraw (`src/terminal.pl:126`): `print "\r\x1b[0J", $color, $full_text` — prompt + buffer.
+  - Fast-path append (`src/terminal.pl:330`) inherits the active SGR, so appended chars stay colored.
+  - Reset on all exit paths — Enter (`terminal.pl:180`), Ctrl-C (`terminal.pl:188`), EOF
+    (`terminal.pl:196`, and final `terminal.pl:352`) — so nothing after the prompt leaks magenta.
+- **Width/cursor math is escape-safe**: `_walk_position` and `_display_width_chars`
+  (`src/terminal_geometry.pl:64,280`) strip `ESC[...letter` sequences, so a plain prompt (fewer
+  embedded escapes than today) cannot change wrapping or caret placement.
+- **No test pins the prompt wiring**: no test asserts `main.pl:362`'s string. `t/line_editor_cursor.t`
+  subtest 4 ("redraw renders the line prefixed by the input $color escape") pins the *editor
+  mechanism* with its own `"\nUser> "` prompt and `\x1b[90m` color — unaffected by this change.
+  `t/banner.t:150-155` pins `$COLOR_GRAY`'s definition in `src/header.pl` (untouched).
+  `t/screenshots_svg.t` checks hand-made marketing SVGs, not runtime output.
 
 ## Architecture Decisions
-- **Reuse UI dimming/clearing conventions (`src/ui.pl`):** Add `format_running_status($name, $elapsed)` in `src/ui.pl` using the same `$COLOR_DIM` / `$COLOR_RESET` wrapping and `elapsed < 1` clamping to `1` as `format_thinking_status($elapsed)`. Extract a small shared `_format_dim_status($text)` helper so both `format_thinking_status` and `format_running_status` share the ANSI dim-wrapping logic without duplication.
-- **Integrate timer into `_wait_forked_child` (`src/tools_exec.pl`):** `_execute_shell_command` already forks a child process and polls `waitpid($pid, WNOHANG)` every 50ms in `_wait_forked_child`. Accepting an optional leading options hashref (`{ timer_label => 'run_shell' }`) in `_wait_forked_child` keeps existing callers (like `_tool_fetch_url`) backwards-compatible while letting `run_shell` drive the live timer in the existing poll loop.
-- **Post-confirmation scope:** Placing the timer in `_execute_shell_command` (after `confirm_tool()` returns) ensures the elapsed timer only counts actual shell execution time and never interferes with interactive `y/N` confirmation prompts.
-- **TTY gating & testability:** Gate timer output on `_is_tty_active()` (which honors `CODE_TEST_TTY` / `CLAUDE_TEST_TTY` before `-t STDOUT`), matching `call_api` and `startup_status`. Set `local $| = 1;` while polling so updates flush immediately.
-- **Clean line teardown:** Track whether the timer was printed (`$printed_timer`) and emit `clear_thinking_line()` (`\r\033[K`) before returning on normal exit, timeout, or interrupt (`check_interrupt()`).
-- **Perl 5.8.6 & 500-line compliance:** All changes stay in `src/ui.pl` (366 lines) and `src/tools_exec.pl` (243 lines), well under the 500-line limit, with zero external dependencies and strict Perl 5.8.6 syntax. Rebuild `code-agent.pl` via `perl build.pl`.
+- **Change the call site, not the editor**: `read_line_interactive()`'s `$color` argument is the
+  designed mechanism for whole-line coloring (and is regression-pinned by
+  `t/line_editor_cursor.t` subtest 4). Passing `$COLOR_MODEL` as the color and a plain `"\n> "`
+  prompt reuses that mechanism with zero new code paths — the minimal, first-principles-correct
+  wiring.
+- **Remove the embedded SGR escapes from the prompt string**: keeping `ESC[35m...ESC[0m` inside
+  the prompt would defeat the goal (the embedded reset cancels the input color after `>` — exactly
+  today's bug). A plain prompt also keeps `_walk_position` input simpler.
+- **Other color constants are unchanged**: `$COLOR_USER` (gray) lost its last runtime caller with
+  this rewiring, so it was removed from `src/header.pl` during PR review (the retired gray input
+  color is still regression-guarded by its `\x1b[90m` literal in `t/line_editor_cursor.t`).
+  `$COLOR_MODEL` keeps its value, so banner/model-switch rendering is untouched.
+- **Preserve the reset-on-exit contract**: the editor already emits `$COLOR_RESET` whenever a color
+  is active on every exit path; switching gray → magenta changes no reset behavior.
+- **NO_COLOR / non-TTY safety**: with colors blanked, the call degrades to
+  `read_line_interactive("\n> ", 1, '')` → plain prompt, no escapes — identical to today's
+  non-color output.
 
 ## Task List
 
-### Phase 1: UI Formatting Helper
-- [ ] Task 1: Add `format_running_status` and shared dim-status helper in `src/ui.pl`
+### Phase 1: The Change
+- [x] Task 1: Rewire the REPL prompt call in `src/main.pl` to color the whole line magenta
 
-### Phase 2: Shell Execution Live Timer
-- [ ] Task 2: Add live elapsed timer support to `_wait_forked_child` and `_execute_shell_command` in `src/tools_exec.pl`, then rebuild `code-agent.pl`
+### Checkpoint: The Change
+- [x] `perl build.pl` succeeds; `perl -c code-agent.pl` passes
+- [ ] Manual smoke: prompt line renders `> ` and typed text uniformly magenta; output after
+      submission is uncolored
+### Phase 2: Regression Coverage
+- [ ] Task 2: Pin the new wiring in `t/line_editor_cursor.t`
 
-### Checkpoint: Build & Core Verification
-- [ ] `perl build.pl` succeeds and `perl build.pl --check` passes
-- [ ] `perl -c code-agent.pl` passes
-- [ ] Existing shell and UI tests pass (`prove -I. t/shell_timeout_truncation.t t/thinking_visuals.t t/tool_call_visuals.t t/interrupt_double_esc.t`)
+### Checkpoint: Regression Coverage
+- [ ] `prove -I. t/line_editor_cursor.t` passes; full suite green
 
-### Phase 3: Tests & Full Suite Verification
-- [ ] Task 3: Create `t/run_shell_timer.t` covering formatting, live TTY timer output, non-TTY suppression, timeout cleanup, and interrupt cleanup
-- [ ] Checkpoint: Full verification (`prove -I. t/*.t`, `check_minimum_version.pl`, `check_line_limit.pl`, and context graph refresh)
+### Phase 3: Build, Verify, Context Refresh
+- [ ] Task 3: Full verification sweep and context-graph refresh
+
+### Checkpoint: Complete
+- [ ] All acceptance criteria met; ready for review
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Fast shell commands (< 50ms) briefly flash and clear `1s...` | Low | `waitpid($pid, WNOHANG)` is checked *before* printing the timer on each iteration, so commands that exit immediately never print the timer; anything still running clears cleanly on exit. |
-| Leftover timer text on timeout or double-Esc interrupt | Medium | Clear the timer line (`\r\033[K`) in `_wait_forked_child` on every exit path (normal return, timeout, and before `die_if_interrupted()`). |
-| `fork()` unavailable fallback (`_execute_shell_fallback`) | Low | Backtick fallback blocks synchronously and cannot poll; timer is naturally skipped when `fork()` fails, preserving fallback behavior. |
-| Module load order between `src/tools_exec.pl` and `src/ui.pl` | Low | `build.pl` concatenates `tools_exec.pl` before `ui.pl`, but `format_running_status` and `clear_thinking_line` are only invoked at runtime after all modules are loaded; guard with `defined &format_running_status` if needed. |
+| Color leaks past the prompt into assistant output | Med | Editor prints `$COLOR_RESET` on Enter/Ctrl-C/EOF/final-exit (verified at `src/terminal.pl:180,188,196,352`); probe shows `\x1b[0m` before `\r\n` |
+| Line-wrap/caret math changes due to prompt contents | Low | `_walk_position`/`_display_width_chars` strip ANSI escapes; new prompt has *fewer* escapes than the old one |
+| `src/main.pl` exceeds 500 lines | Low | File is 493/500; the change replaces one line with one line (no growth) |
+| Hidden test pins the old prompt string | Low | Exhaustive grep found no test asserting `main.pl:362`'s composition; `line_editor_cursor.t` uses its own prompt |
+| Non-TTY / `NO_COLOR` regression | Low | Constants blank to `''`; call degrades to plain prompt — same bytes as before |
+| Magenta typing is lower-contrast than default text on light terminals | Low | `$COLOR_MODEL` is already the profile-adaptive "theme-safe" constant used for the `>`; user explicitly requested this color for the whole line |
+
+## Open Questions
+- None blocking. (Optional, out-of-scope nit: the `$COLOR_MODEL` comment in `src/header.pl:237`
+  says "Bold" but the value is magenta `35m`; fixing the stale comment is cosmetic and not
+  required by this change.)
+
+## Out of Scope
+- `read_line_or_cancel("> ")` call sites (`src/main.pl:15,35,45`) — API-key entry prompts, not the
+  user chat prompt.
+- `format_session_resume_summary` in `src/ui_session.pl` ("User:" label, bold) — session summary,
+  not the input line.
+- `assets/screenshots/*.svg` — hand-authored marketing assets, not runtime output.

@@ -360,7 +360,7 @@ unless (caller) {
     }
 
 while (1) {
-    my $input = read_line_interactive("\n${COLOR_MODEL}> ${COLOR_RESET}", 1, $COLOR_USER);
+    my $input = read_line_interactive("\n> ", 1, $COLOR_MODEL);
     last unless defined $input;
     $input = decode('UTF-8', $input, FB_DEFAULT);
     next if $input eq '';

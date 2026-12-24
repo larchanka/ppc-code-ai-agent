@@ -233,8 +233,7 @@ sub save_env_vars {
 
 # Theme-safe ANSI attributes (zero hardcoded colors; adapts to Terminal profile)
 our $COLOR_RESET     = "\x1b[0m";
-our $COLOR_USER      = "\x1b[90m";   # Bright black / dark gray for user input text
-our $COLOR_MODEL     = "\x1b[35m";   # Bold (high contrast using profile's bold setting)
+our $COLOR_MODEL     = "\x1b[35m";   # Magenta (for model output and the REPL prompt line)
 our $COLOR_DIM       = "\x1b[33m";   # Dim (for compact tool invocation summaries)
 our $COLOR_SUBAGENT  = "\x1b[36m";   # Cyan (for sub-agent trees and badges)
 our $STYLE_BOLD      = "\x1b[1m";
@@ -244,7 +243,6 @@ our $COLOR_CODE      = "\x1b[34m";   # Blue for inline & block code
 our $COLOR_GRAY      = "\x1b[90m";   # Bright black / dark gray
 if (!-t STDOUT || exists $ENV{NO_COLOR}) {
     $COLOR_RESET     = '';
-    $COLOR_USER      = '';
     $COLOR_MODEL     = '';
     $COLOR_DIM       = '';
     $COLOR_SUBAGENT  = '';
