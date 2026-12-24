@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
-use Test::More tests => 62;
+use Test::More tests => 70;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
@@ -229,4 +229,55 @@ is(tool_call_gap('bogus'),    '',   'tool_call_gap: unknown kind returns empty s
         'main loop tracks thinking kind');
     like($src, qr/\$prev_kind = 'text';.*\$prev_kind = .*'tool'/s,
         'main loop tracks text and tool kinds');
+}
+
+# ==================================================================
+# 7. format_doom_loop_warning tests
+# ==================================================================
+{
+    local $main::COLOR_DIM   = "\x1b[33m";
+    local $main::COLOR_RESET = "\x1b[0m";
+
+    my $w = format_doom_loop_warning('read_file', 3, 4);
+    is($w, "\x1b[33m! Doom loop warning: 'read_file' repeated 3/4 times with identical arguments\x1b[0m",
+       'format_doom_loop_warning wraps single-line warning in COLOR_DIM and COLOR_RESET');
+    unlike($w, qr/\n/, 'format_doom_loop_warning is single-line');
+}
+
+{
+    local $main::COLOR_DIM   = '';
+    local $main::COLOR_RESET = '';
+
+    my $w = format_doom_loop_warning('run_shell', 3, 4);
+    is($w, "! Doom loop warning: 'run_shell' repeated 3/4 times with identical arguments",
+       'format_doom_loop_warning works cleanly with empty COLOR_* globals');
+}
+
+# ==================================================================
+# 8. format_doom_loop_stop tests
+# ==================================================================
+{
+    local $main::COLOR_DIM   = "\x1b[33m";
+    local $main::COLOR_RESET = "\x1b[0m";
+
+    my $s = format_doom_loop_stop('read_file', 4);
+    is($s, "\x1b[33m! Doom loop detected: stopped 'read_file' after 4 identical calls\x1b[0m",
+       'format_doom_loop_stop wraps single-line stop notice in COLOR_DIM and COLOR_RESET');
+    unlike($s, qr/\n/, 'format_doom_loop_stop is single-line');
+}
+
+{
+    local $main::COLOR_DIM   = '';
+    local $main::COLOR_RESET = '';
+
+    my $s = format_doom_loop_stop('run_shell', 4);
+    is($s, "! Doom loop detected: stopped 'run_shell' after 4 identical calls",
+       'format_doom_loop_stop works cleanly with empty COLOR_* globals');
+
+    is(format_doom_loop_warning(undef, undef, undef),
+       "! Doom loop warning: '' repeated 0/0 times with identical arguments",
+       'format_doom_loop_warning handles undef arguments safely');
+    is(format_doom_loop_stop(undef, undef),
+       "! Doom loop detected: stopped '' after 0 identical calls",
+       'format_doom_loop_stop handles undef arguments safely');
 }
