@@ -65,26 +65,50 @@ sub _count_substring_occurrences {
     return $count;
 }
 
+sub _find_target_in_raw {
+    my ($raw, $old_string, $new_string) = @_;
+    my ($search, $replace) = ($old_string, $new_string);
+    my $pos = index($raw, $search);
+    if ($pos < 0 && $raw =~ /\r\n/) {
+        $search  =~ s/\r?\n/\r\n/g;
+        $replace =~ s/\r?\n/\r\n/g;
+        $pos = index($raw, $search);
+    }
+    return ($pos, $search, $replace);
+}
+
+sub _replace_non_overlapping {
+    my ($raw_ref, $search, $replace) = @_;
+    my $offset = 0;
+    while (($offset = index($$raw_ref, $search, $offset)) >= 0) {
+        substr($$raw_ref, $offset, length($search), $replace);
+        $offset += length($replace);
+    }
+}
+
 sub _edit_file_by_target {
-    my ($path, $lines_ref, $target, $content) = @_;
-    my $norm_raw = join('', @$lines_ref);
-    my $norm_target = $target;
-    $norm_raw =~ s/\r\n/\n/g;
-    $norm_target =~ s/\r\n/\n/g;
+    my ($path, $lines_ref, $old_string, $new_string, $replace_all) = @_;
+    my $raw = join('', @$lines_ref);
+    my ($pos, $search, $replace) = _find_target_in_raw($raw, $old_string, $new_string);
+    return "Error: old_string not found in '$path'" if $pos < 0;
 
-    my $pos = index($norm_raw, $norm_target);
-    return "Error: target text not found in '$path'" if $pos < 0;
-
-    if (index($norm_raw, $norm_target, $pos + length($norm_target)) >= 0) {
-        my $count = _count_substring_occurrences($norm_raw, $norm_target);
-        return "Error: target text appears $count times in '$path'. Please provide more surrounding lines to make target unique.";
+    if (!$replace_all && index($raw, $search, $pos + length($search)) >= 0) {
+        my $count = _count_substring_occurrences($raw, $search);
+        return "Error: old_string appears $count times in '$path'. Provide more surrounding context to make it unique, or set replace_all to true.";
     }
 
-    return "Cancelled by user." unless confirm_tool("Edit file '$path' (target replace)?");
+    my $prompt_label = $replace_all ? "Edit file '$path' (replace all)?" : "Edit file '$path' (replace)?";
+    return "Cancelled by user." unless confirm_tool($prompt_label);
 
-    substr($norm_raw, $pos, length($norm_target), $content);
+    if ($replace_all) {
+        _replace_non_overlapping(\$raw, $search, $replace);
+    }
+    else {
+        substr($raw, $pos, length($search), $replace);
+    }
+
     open(my $out_fh, '>:encoding(UTF-8)', $path) or return "Error: cannot write $path: $!";
-    print $out_fh $norm_raw;
+    print $out_fh $raw;
     close $out_fh;
     return "Edit complete: $path";
 }
@@ -176,24 +200,61 @@ sub _edit_file_by_range {
     return _apply_line_edit($path, $lines_ref, $start_line, $end_line, $content);
 }
 
+sub _read_utf8_lines {
+    my ($path) = @_;
+    open(my $fh, '<:encoding(UTF-8)', $path) or return (undef, "Error: cannot open $path: $!");
+    my @lines = <$fh>;
+    close $fh;
+    return (\@lines, undef);
+}
+
+sub _first_defined_param {
+    my ($input, @keys) = @_;
+    for my $k (@keys) {
+        return $input->{$k} if defined $input->{$k};
+    }
+    return undef;
+}
+
+sub _validate_target_edit_params {
+    my ($old_string, $new_string) = @_;
+    return "Error: 'old_string' must be a non-empty string" if $old_string eq '';
+    return "Error: missing required 'new_string' parameter" unless defined $new_string;
+    return "Error: 'new_string' must be different from 'old_string'" if $old_string eq $new_string;
+    return undef;
+}
+
 sub _tool_edit_file {
     my ($input) = @_;
     my $path = resolve_path_param($input);
     return "Error: missing required 'path' parameter" unless defined $path;
 
-    my $resolved_content = resolve_content_param($input, 'replacement', 'new_text');
-    my $content = defined $resolved_content ? $resolved_content : '';
-    my $target = _first_nonempty_param($input, 'target');
-
-    open(my $fh, '<:encoding(UTF-8)', $path) or return "Error: cannot open $path: $!";
-    my @lines = <$fh>;
-    close $fh;
+    my $old_string = _first_defined_param($input, 'old_string', 'target');
+    my $new_string = defined $input->{new_string}
+        ? $input->{new_string}
+        : resolve_content_param($input, 'replacement', 'new_text');
 
     my $has_both_lines = defined $input->{start_line} && defined $input->{end_line};
-    if (defined $target && !$has_both_lines) {
-        return _edit_file_by_target($path, \@lines, $target, $content);
+    my $has_any_line   = defined $input->{start_line} || defined $input->{end_line};
+
+    if (defined $old_string && !$has_both_lines) {
+        my $err = _validate_target_edit_params($old_string, $new_string);
+        return $err if defined $err;
+
+        my ($lines_ref, $read_err) = _read_utf8_lines($path);
+        return $read_err if defined $read_err;
+
+        my $replace_all = $input->{replace_all} ? 1 : 0;
+        return _edit_file_by_target($path, $lines_ref, $old_string, $new_string, $replace_all);
     }
-    return _edit_file_by_range($path, \@lines, $input, $target, $content);
+
+    if ($has_any_line) {
+        my ($lines_ref, $read_err) = _read_utf8_lines($path);
+        return $read_err if defined $read_err;
+        return _edit_file_by_range($path, $lines_ref, $input, $old_string, defined $new_string ? $new_string : '');
+    }
+
+    return "Error: missing required 'old_string' parameter";
 }
 
 sub _tool_list_dir {

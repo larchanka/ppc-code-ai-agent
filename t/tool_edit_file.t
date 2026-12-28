@@ -48,22 +48,26 @@ my ($edit_file_tool) = grep { $_->{name} eq 'edit_file' } @TOOLS;
 ok($edit_file_tool, "edit_file tool exists in \@TOOLS");
 is_deeply(
     $edit_file_tool->{input_schema}{required},
-    ['path', 'start_line', 'end_line', 'content'],
-    "edit_file required schema contains path, start_line, end_line, content"
+    ['path', 'old_string', 'new_string'],
+    "edit_file required schema contains path, old_string, new_string"
 );
 
 my $edit_props = $edit_file_tool->{input_schema}{properties};
 ok($edit_props->{path}, "path property exists");
 is($edit_props->{path}{type}, 'string', "path property is string");
 
-ok($edit_props->{start_line}, "start_line property exists in schema");
-is($edit_props->{start_line}{type}, 'integer', "start_line is integer");
+ok($edit_props->{old_string}, "old_string property exists in schema");
+is($edit_props->{old_string}{type}, 'string', "old_string is string");
 
-ok($edit_props->{end_line}, "end_line property exists in schema");
-is($edit_props->{end_line}{type}, 'integer', "end_line is integer");
+ok($edit_props->{new_string}, "new_string property exists in schema");
+is($edit_props->{new_string}{type}, 'string', "new_string is string");
 
-ok($edit_props->{content}, "content property exists in schema");
-is($edit_props->{content}{type}, 'string', "content is string");
+ok($edit_props->{replace_all}, "replace_all property exists in schema");
+is($edit_props->{replace_all}{type}, 'boolean', "replace_all is boolean");
+
+for my $legacy_key (qw(start_line end_line target content)) {
+    ok(!exists $edit_props->{$legacy_key}, "legacy property '$legacy_key' removed from schema");
+}
 
 # 3. Error handling: non-existent file
 {

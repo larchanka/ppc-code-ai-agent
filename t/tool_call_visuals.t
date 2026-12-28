@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
-use Test::More tests => 70;
+use Test::More tests => 73;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 
@@ -84,6 +84,18 @@ is(format_tool_summary('edit_file', { path => 'README.md', start_line => 5, end_
 is(format_tool_summary('edit_file', { path => 'README.md', start_line => 5, end_line => 15, content => '' }),
    'edit_file   README.md   L5-15',
    'format_tool_summary: edit_file with empty content (deletion)');
+
+is(format_tool_summary('edit_file', { path => '/src/app.pl', old_string => 'foo', new_string => 'bar' }),
+   'edit_file   app.pl   bar',
+   'format_tool_summary: edit_file with old_string and new_string');
+
+is(format_tool_summary('edit_file', { path => '/src/app.pl', old_string => 'foo', new_string => 'bar', replace_all => 1 }),
+   'edit_file   app.pl   all   bar',
+   'format_tool_summary: edit_file with replace_all => 1');
+
+is(format_tool_summary('edit_file', { path => '/src/app.pl', old_string => 'foo', new_string => 'bar', replace_all => 0 }),
+   'edit_file   app.pl   bar',
+   'format_tool_summary: edit_file with replace_all => 0 omits all');
 
 # run_shell
 is(format_tool_summary('run_shell', { command => 'ls -la' }),

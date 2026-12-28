@@ -42,50 +42,149 @@ sub read_file_raw {
 my ($edit_file_tool) = grep { $_->{name} eq 'edit_file' } @TOOLS;
 my $edit_props = $edit_file_tool->{input_schema}{properties};
 
-# 15. Schema property: target exists
+# 15. Schema properties: old_string, new_string, replace_all (and target removed)
 {
-    ok($edit_props->{target}, "target property exists in schema");
-    is($edit_props->{target}{type}, 'string', "target is string type");
+    ok(!exists $edit_props->{target}, "target property removed from schema");
+    ok($edit_props->{old_string}, "old_string property exists in schema");
+    is($edit_props->{old_string}{type}, 'string', "old_string is string type");
+    ok($edit_props->{new_string}, "new_string property exists in schema");
+    is($edit_props->{new_string}{type}, 'string', "new_string is string type");
+    ok($edit_props->{replace_all}, "replace_all property exists in schema");
+    is($edit_props->{replace_all}{type}, 'boolean', "replace_all is boolean type");
 }
 
-# 16. Content-targeted replacement (without line numbers)
+# 16. Content-targeted replacement (old_string / new_string and legacy target / content)
 {
     my $ef = write_temp_file("target_edit.txt", "alpha = 1\nbeta = 2\ngamma = 3\n");
     set_auto_mode(1);
 
     my $res = run_tool('edit_file', {
-        path    => $ef,
-        target  => "beta = 2\n",
-        content => "beta = 42\n",
+        path       => $ef,
+        old_string => "beta = 2\n",
+        new_string => "beta = 42\n",
     });
-    is($res, "Edit complete: $ef", "edit_file target replacement succeeds");
+    is($res, "Edit complete: $ef", "edit_file old_string/new_string replacement succeeds");
     is(read_file_raw($ef), "alpha = 1\nbeta = 42\ngamma = 3\n", "targeted block replaced cleanly without line numbers");
+
+    my $ef_alias = write_temp_file("legacy_target_alias.txt", "a\nb\nc\n");
+    my $res_alias = run_tool('edit_file', {
+        path    => $ef_alias,
+        target  => "b\n",
+        content => "B\n",
+    });
+    is($res_alias, "Edit complete: $ef_alias", "edit_file legacy target/content alias succeeds");
+    is(read_file_raw($ef_alias), "a\nB\nc\n", "legacy target/content alias applied");
 }
 
-# 17. Target not found error
+# 17. old_string not found error
 {
     my $ef = write_temp_file("target_miss.txt", "one\ntwo\nthree\n");
     set_auto_mode(1);
 
     my $res = run_tool('edit_file', {
-        path    => $ef,
-        target  => "four\n",
-        content => "five\n",
+        path       => $ef,
+        old_string => "four\n",
+        new_string => "five\n",
     });
-    like($res, qr/Error: target text not found/i, "edit_file returns error when target text not found");
+    like($res, qr/Error: old_string not found/i, "edit_file returns error when old_string not found");
 }
 
-# 18. Target ambiguous error (multiple occurrences)
+# 18. Ambiguous old_string (replace_all => 0 / omitted) and replace_all => 1
 {
     my $ef = write_temp_file("target_multi.txt", "item = 1\nitem = 1\n");
     set_auto_mode(1);
 
-    my $res = run_tool('edit_file', {
-        path    => $ef,
-        target  => "item = 1",
-        content => "item = 2",
+    my $res_omitted = run_tool('edit_file', {
+        path       => $ef,
+        old_string => "item = 1",
+        new_string => "item = 2",
     });
-    like($res, qr/Error: target text appears 2 times/i, "edit_file rejects ambiguous target occurring multiple times");
+    like($res_omitted, qr/Error: old_string appears 2 times.*replace_all/i,
+        "edit_file rejects ambiguous old_string when replace_all omitted");
+
+    my $res_false = run_tool('edit_file', {
+        path        => $ef,
+        old_string  => "item = 1",
+        new_string  => "item = 2",
+        replace_all => 0,
+    });
+    like($res_false, qr/Error: old_string appears 2 times.*replace_all/i,
+        "edit_file rejects ambiguous old_string when replace_all => 0");
+
+    my $res_all = run_tool('edit_file', {
+        path        => $ef,
+        old_string  => "item = 1",
+        new_string  => "item = 2",
+        replace_all => 1,
+    });
+    is($res_all, "Edit complete: $ef", "edit_file replace_all => 1 succeeds");
+    is(read_file_raw($ef), "item = 2\nitem = 2\n", "all occurrences replaced");
+
+    # Self-overlapping: new_string contains old_string
+    my $ef2 = write_temp_file("overlap.txt", "foo and foo\n");
+    my $res2 = run_tool('edit_file', {
+        path        => $ef2,
+        old_string  => "foo",
+        new_string  => "foobar",
+        replace_all => 1,
+    });
+    is($res2, "Edit complete: $ef2", "replace_all with new_string containing old_string terminates");
+    is(read_file_raw($ef2), "foobar and foobar\n", "non-overlapping replacement applied once per occurrence");
+}
+
+# 18b. Validation errors before confirm_tool, CRLF preservation, deletion, and confirm prompt
+{
+    my $ef = write_temp_file("val_v2.txt", "hello world\n");
+    set_auto_mode(0);
+    my @prompts;
+    no warnings qw(redefine once);
+    local *confirm = sub { push @prompts, $_[0]; return 1; };
+
+    is(
+        run_tool('edit_file', { path => $ef, old_string => '', new_string => 'x' }),
+        "Error: 'old_string' must be a non-empty string",
+        "empty old_string rejected"
+    );
+    is(
+        run_tool('edit_file', { path => $ef, old_string => 'hello' }),
+        "Error: missing required 'new_string' parameter",
+        "missing new_string rejected"
+    );
+    is(
+        run_tool('edit_file', { path => $ef, old_string => 'hello', new_string => 'hello' }),
+        "Error: 'new_string' must be different from 'old_string'",
+        "identical old_string and new_string rejected"
+    );
+    is(
+        run_tool('edit_file', { path => $ef, new_string => 'x' }),
+        "Error: missing required 'old_string' parameter",
+        "missing old_string without line range rejected"
+    );
+    is(scalar(@prompts), 0, "confirm_tool not called on validation errors");
+
+    is(
+        run_tool('edit_file', { path => $ef, old_string => 'hello', new_string => 'hi' }),
+        "Edit complete: $ef",
+        "confirm_tool called on valid edit"
+    );
+    is($prompts[0], "Edit file '$ef' (replace)?", "confirm prompt indicates single replace");
+
+    set_auto_mode(1);
+    my $ef_crlf = write_temp_file("crlf.txt", "line1\r\nline2\r\nline3\r\n");
+    is(
+        run_tool('edit_file', { path => $ef_crlf, old_string => "line2\nline3", new_string => "line2b\nline3b" }),
+        "Edit complete: $ef_crlf",
+        "CRLF file edited with LF old_string/new_string"
+    );
+    is(read_file_raw($ef_crlf), "line1\r\nline2b\r\nline3b\r\n", "CRLF line endings preserved");
+
+    my $ef_del = write_temp_file("del_empty_new.txt", "keep\nremove_me\nkeep2\n");
+    is(
+        run_tool('edit_file', { path => $ef_del, old_string => "remove_me\n", new_string => "" }),
+        "Edit complete: $ef_del",
+        "empty new_string deletes old_string"
+    );
+    is(read_file_raw($ef_del), "keep\nkeep2\n", "deleted text cleanly");
 }
 
 # 19. Line-based editing with matching target verification

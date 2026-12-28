@@ -56,4 +56,9 @@ like($_, qr/quote it briefly, name its source/, 'prompt surfaces injection attem
 like($_, qr/exfiltration channels.*curl \| sh/s, 'prompt covers exfiltration and download-exec') for ($main, $build, $plan);
 like($main, qr/Old tool results may be truncated/, 'main prompt explains compaction');
 
+# edit_file prompt docs: old_string, new_string, replace_all; no stale target/line-range instructions
+like($main, qr/\bold_string\b.*\bnew_string\b.*\breplace_all\b/s, 'main prompt documents old_string, new_string, and replace_all');
+unlike($main, qr/end_line\s*=\s*start_line\s*-\s*1/, 'main prompt removes stale end_line = start_line - 1 instruction');
+unlike($main, qr/edit_file supports `target`/i, 'main prompt removes stale target instruction');
+
 done_testing();

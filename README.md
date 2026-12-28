@@ -204,7 +204,7 @@ PPCodeAgent is equipped with 9 native tools (plus optional local/remote MCP tool
 
 - **`read_file`**: Read file contents with automatic UTF-8 decoding, optionally slicing a specific line range via `start_line` and `end_line` (1-based, inclusive).
 - **`write_file`**: Create or overwrite files on the filesystem.
-- **`edit_file`**: Surgically edit existing files by replacing, inserting, or deleting specific line ranges (`start_line` to `end_line`, 1-based, inclusive) with replacement `content`.
+- **`edit_file`**: Surgically edit existing files using exact string replacement (`old_string` -> `new_string`), enforcing unique matches by default or replacing all occurrences with `replace_all: true`, while preserving CRLF line endings.
 - **`list_dir`**: Browse directories and examine repository structures.
 - **`grep`**: Search file contents using pure-Perl regular expressions with 1-based line numbers (`path:line:content`), optional glob/extension filtering (`glob`), case sensitivity toggle (`case_sensitive`), and configurable match limits (`max_matches`, default 50). Runs in-process with `File::Find`—zero shell fork overhead; available in both main agent and read-only `plan` subagents.
 - **`glob`**: Discover files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.

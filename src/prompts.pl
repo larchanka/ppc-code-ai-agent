@@ -4,11 +4,9 @@
 
 my $FILE_EDITING_RULES = <<'EOS';
 <file_editing>
-- Always read_file (supports 1-based start_line..end_line slices) before editing to verify exact line numbers.
+- Always read_file (supports 1-based start_line..end_line slices) before editing to verify exact content.
 - Prefer edit_file over write_file for updating existing files; use write_file mainly for new files.
-- edit_file supports `target` matching: specify `target` (exact text) with `replacement` (or `content`) for content-based editing, or combine with line numbers to verify content and prevent line-drift corruption.
-- In line-based edit_file: set end_line = start_line - 1 to insert without deleting; set content = "" to delete lines.
-- When making multiple line-number edits without target, edit bottom-to-top (highest line numbers first) or re-read between edits.
+- Use edit_file with `old_string` (exact non-empty text to replace) and `new_string` (replacement text, or `""` to delete). Include enough surrounding context so `old_string` matches uniquely, or set `replace_all: true` to replace every occurrence.
 - Make surgical changes matching existing code style.
 - Old tool results may be truncated to save context. Re-read a file or slice when you need exact content; do not stop early because history looks shortened.
 </file_editing>

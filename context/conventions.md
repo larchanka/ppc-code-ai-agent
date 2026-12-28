@@ -61,7 +61,7 @@ Redrawing full lines on every keystroke causes noticeable screen flicker and CPU
 ### Explicit Confirmation for Mutations
 Any action that alters disk contents or executes arbitrary system instructions MUST be approved by the human operator via `confirm_tool(...)`:
 - `write_file`: Mandatory call to `confirm_tool("Write to file '$path'?")`.
-- `edit_file`: Mandatory call to `confirm_tool("Edit file '$path' (lines $start_line-$end_line)?")`.
+- `edit_file`: Mandatory call to `confirm_tool("Edit file '$path' (replace)?")` (or `(replace all)?` when `replace_all` is true; legacy line-range mode prompts `(lines $start_line-$end_line)?`).
 - `run_shell`: Mandatory call to `confirm_tool("Run this command: $command")`.
 - Remote MCP tools (`mcp__<server>__<tool>`): Mandatory call to `confirm_tool("Call remote MCP tool '$tool_name'?")`.
 - If the user declines, the tool must return `"Cancelled by user."` rather than throwing an exception.

@@ -27,17 +27,16 @@ our @TOOLS = (
     },
     {
         name => 'edit_file',
-        description => 'Edit a range of lines in a file (1-based, inclusive) or replace matching target text',
+        description => 'Replace exact string occurrences in a file (must match uniquely unless replace_all is true)',
         input_schema => {
             type => 'object',
             properties => {
-                path       => { type => 'string', description => 'Target file path' },
-                start_line => { type => 'integer', description => '1-based start line number (inclusive)' },
-                end_line   => { type => 'integer', description => '1-based end line number (inclusive)' },
-                content    => { type => 'string', description => 'Replacement content (empty string to delete lines)' },
-                target     => { type => 'string', description => 'Exact target text to replace or verify at specified lines' },
+                path        => { type => 'string',  description => 'Target file path' },
+                old_string  => { type => 'string',  description => 'Exact text to replace (must be non-empty)' },
+                new_string  => { type => 'string',  description => 'Replacement text (must differ from old_string)' },
+                replace_all => { type => 'boolean', description => 'Replace all occurrences of old_string (default: false)' },
             },
-            required => ['path', 'start_line', 'end_line', 'content'],
+            required => ['path', 'old_string', 'new_string'],
         },
     },
     {

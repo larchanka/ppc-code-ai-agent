@@ -66,7 +66,10 @@ sub _summary_edit_file {
     my @out = (_summary_file_base($input));
     my $range = _format_line_range($input);
     push @out, $range if defined $range;
-    my $rep = resolve_content_param($input, 'replacement', 'new_text');
+    push @out, 'all' if $input->{replace_all};
+    my $rep = defined $input->{new_string}
+        ? $input->{new_string}
+        : resolve_content_param($input, 'replacement', 'new_text');
     push @out, truncate_text($rep, 20) if defined $rep && length($rep) > 0;
     return @out;
 }

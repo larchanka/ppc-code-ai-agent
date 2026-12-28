@@ -92,7 +92,7 @@ graph TD
 - **Responsibilities**:
   - `read_file`: Reads file content in UTF-8, with optional 1-based inclusive `start_line` and `end_line` line slicing and bounds clamping.
   - `write_file`: Overwrites whole file content on local disk with permission checked via `confirm_tool()`.
-  - `edit_file`: Replaces a specific line range (`start_line` through `end_line`, 1-based inclusive) with replacement content, deletes lines when content is empty, or inserts lines without deletion (`end_line = start_line - 1`), with bounds clamping and permission checked via `confirm_tool()`.
+  - `edit_file`: Replaces exact string occurrences (`old_string` -> `new_string`), requiring uniqueness unless `replace_all` is true and preserving CRLF line endings (with backward-compatible `start_line`/`end_line` fallback), with permission checked via `confirm_tool()`.
   - `list_dir`: Scans directory entries excluding `.` and `..`.
   - `grep`: Searches file contents using pure-Perl regular expressions with 1-based line numbers (`path:line:content`), optional glob/extension filtering (`glob`), case sensitivity toggle (`case_sensitive`), and configurable match limits (`max_matches`, default 50). Runs in-process with `File::Find`—zero shell fork overhead; available in both main agent and read-only `plan` subagents.
   - `glob`: Discovers files matching wildcard patterns (`**/*.pl`, `*.txt`, etc.) across recursive directory structures. Pure Perl with zero shell fork overhead; available in both main agent and read-only `plan` subagents.
