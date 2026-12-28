@@ -176,8 +176,8 @@ subtest 'Wrapped input line still positions the caret via CUU + CHA' => sub {
 
     my $cuu = $end_row - $cur_row;
     my $cha = $cur_col + 1;
-    like($out, qr/\x1b\[\Q$cuu\EA\x1b\[\Q$cha\EG\r\n\z/,
-         "output ends with CUU $cuu + CHA $cha before Enter, keeping the caret on the correct wrapped row and column");
+    like($out, qr/\x1b\[\Q$cuu\EA\x1b\[\Q$cha\EG\x1b\[\Q$cuu\EB\r\n\z/,
+         "output ends with CUU $cuu + CHA $cha then CUD $cuu before Enter \\r\\n");
 };
 
 # ==================================================================
