@@ -37,6 +37,21 @@ sub _mcp_extract_method {
         : undef;
 }
 
+sub _mcp_extract_name {
+    my ($payload) = @_;
+    return undef unless defined $payload;
+    my $obj = ref($payload) ? $payload
+        : (length($payload) ? eval { MiniJSON::decode($payload) } : undef);
+    return undef unless ref($obj) eq 'HASH' && ref($obj->{params}) eq 'HASH';
+    my $m = $obj->{method};
+    return undef unless defined $m;
+    my $key = ($m eq 'tools/call' || $m eq 'prompts/get') ? 'name'
+            : ($m eq 'resources/read') ? 'uri' : undef;
+    return undef unless defined $key;
+    my $v = $obj->{params}{$key};
+    return (defined $v && length $v) ? $v : undef;
+}
+
 sub _mcp_protocol_version {
     my ($server, $method) = @_;
     return $server->{protocol_version}
@@ -71,6 +86,7 @@ sub _mcp_prepare_headers {
         ['mcp-session-id'       => $server->{session_id}],
         ['MCP-Protocol-Version' => $proto],
         ['Mcp-Method'           => ($is_mcp20 ? $method : undef)],
+        ['Mcp-Name'             => ($is_mcp20 ? _mcp_extract_name($payload) : undef)],
     );
     for my $pair (@defaults) {
         my ($name, $val) = @$pair;
