@@ -241,8 +241,8 @@ sub get_current_date_string {
     return sprintf("%s, %s %d, %04d", $days[$wday], $months[$mon], $mday, $year + 1900);
 }
 
-# Composes base system prompt with current date, discovered AGENTS.md instructions,
-# and available skills index (when $include_skills is enabled).
+# Composes base system prompt with current date, working directory,
+# discovered AGENTS.md instructions, and available skills index.
 sub get_effective_system_prompt {
     my ($base_prompt, $home_dir, $cwd, $now, $include_skills) = @_;
     $base_prompt = build_system_prompt() unless defined $base_prompt;
@@ -252,7 +252,8 @@ sub get_effective_system_prompt {
     $prompt =~ s/\s+$//;
 
     my $dt_str = "Current date: " . get_current_date_string($now);
-    $prompt .= "\n\n" . $dt_str . "\n";
+    my $eff_cwd = (defined $cwd && length $cwd) ? $cwd : (defined &cwd ? cwd() : '.');
+    $prompt .= "\n\n" . $dt_str . "\nWorking directory: " . $eff_cwd . "\n";
 
     my $context = get_agents_context($home_dir, $cwd);
     if (length $context) {
@@ -269,6 +270,14 @@ sub get_effective_system_prompt {
     # session-start hook output (already sanitized and capped by the hook runner)
     if (defined $HOOK_SESSION_CONTEXT && length $HOOK_SESSION_CONTEXT) {
         $prompt .= "\n<hook_context>\n$HOOK_SESSION_CONTEXT\n</hook_context>\n";
+    }
+
+    # Per-session scratch directory placed last so the static prefix stays cacheable across sessions
+    if (defined &get_session_scratch_dir) {
+        my $scratch_dir = get_session_scratch_dir();
+        if (defined $scratch_dir && length $scratch_dir) {
+            $prompt .= "\nScratch directory: $scratch_dir\n";
+        }
     }
 
     return $prompt;

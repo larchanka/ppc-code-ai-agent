@@ -198,8 +198,8 @@ our $SYSTEM_PROMPT;
     # When no AGENTS.md files exist
     my $base = "You are an assistant.\n";
     my $effective = get_effective_system_prompt($base, $tmp_home, $tmp_cwd, $fixed_epoch);
-    is($effective, "You are an assistant.\n\n$expected_fixed\n",
-        'get_effective_system_prompt appends current date');
+    is($effective, "You are an assistant.\n\n$expected_fixed\nWorking directory: $tmp_cwd\n",
+        'get_effective_system_prompt appends current date and working directory');
 
     # When base prompt is undef, defaults to $SYSTEM_PROMPT
     my $default_prompt = get_effective_system_prompt(undef, $tmp_home, $tmp_cwd, $fixed_epoch);
@@ -215,9 +215,9 @@ our $SYSTEM_PROMPT;
     close $fh;
 
     my $effective_with_ctx = get_effective_system_prompt($base, $tmp_home, $tmp_cwd, $fixed_epoch);
-    my $expected_with_ctx = "You are an assistant.\n\n$expected_fixed\n\n# Global Instructions (~/.agents/AGENTS.md)\n\nGlobal instruction.\n";
+    my $expected_with_ctx = "You are an assistant.\n\n$expected_fixed\nWorking directory: $tmp_cwd\n\n# Global Instructions (~/.agents/AGENTS.md)\n\nGlobal instruction.\n";
     is($effective_with_ctx, $expected_with_ctx,
-        'get_effective_system_prompt appends date/time and AGENTS.md context');
+        'get_effective_system_prompt appends date, working directory, and AGENTS.md context');
 }
 
 # ==============================================================================

@@ -174,8 +174,8 @@ require "$root_dir/src/prompts_context.pl";
     like($prompt, qr/^You are a concise coding agent on Mac OS X 10\.5\.8 Leopard \(Build 9L31a\) - Darwin 9\.8\.0 \(ppc7450 \(PowerPC G4\), 1 core\)\./m,
         "build_system_prompt adapts persona to detected OS and CPU");
 
-    # Tools line
-    like($prompt, qr/^Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url, invoke_subagent\./m,
+    # Tool boundaries list
+    like($prompt, qr/Tools are strictly limited to: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url, invoke_subagent\b/,
         "build_system_prompt includes standard tool list");
 
     # Standard sections
@@ -245,7 +245,7 @@ require "$root_dir/src/prompts_context.pl";
     my $plan_prompt = build_subagent_prompt('plan', \%leopard, "# Instructions");
     like($plan_prompt, qr/^You are a read-only 'plan' sub-agent on Mac OS X 10\.5\.8 Leopard \(Build 9L31a\) - Darwin 9\.8\.0 \(ppc7450 \(PowerPC G4\), 1 core\)\./m,
         "build_subagent_prompt ('plan') adapts persona line dynamically");
-    like($plan_prompt, qr/^Tools: read_file, list_dir, grep, glob only \(no file edits or shell commands\)\./m,
+    like($plan_prompt, qr/Tools are strictly limited to: read_file, list_dir, grep, glob\./,
         "build_subagent_prompt ('plan') lists read-only tools");
     like($plan_prompt, qr/<system_environment>/, "Plan prompt includes dynamic <system_environment>");
     unlike($plan_prompt, qr/<tiger_env>/, "Plan prompt does not include <tiger_env>");
@@ -257,7 +257,7 @@ require "$root_dir/src/prompts_context.pl";
     my $build_prompt = build_subagent_prompt('build', \%leopard, "# Build Context");
     like($build_prompt, qr/^You are a 'build' implementation sub-agent on Mac OS X 10\.5\.8 Leopard \(Build 9L31a\) - Darwin 9\.8\.0 \(ppc7450 \(PowerPC G4\), 1 core\)\./m,
         "build_subagent_prompt ('build') adapts persona line dynamically");
-    like($build_prompt, qr/^Tools: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url\./m,
+    like($build_prompt, qr/Tools are strictly limited to: read_file, write_file, edit_file, list_dir, grep, glob, run_shell, fetch_url\b/,
         "build_subagent_prompt ('build') lists implementation tools");
     like($build_prompt, qr/<task_completion>/, "Build prompt includes <task_completion>");
     like($build_prompt, qr/<file_editing>/, "Build prompt includes <file_editing>");
