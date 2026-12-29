@@ -44,6 +44,7 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `init_retry_config()`: Initializes `$MAX_RETRIES` (default `3`) and `$RETRY_DELAY` (default `5`) from `CODE_MAX_RETRIES` / `CODE_RETRY_DELAY` (with fallback to `CLAUDE_MAX_RETRIES` and `CLAUDE_RETRY_DELAY`).
 - `get_max_retries()`: Returns effective maximum retry count (`>= 0`).
 - `get_retry_delay()`: Returns effective retry delay in seconds (`>= 0`).
+- `is_streaming_enabled()`: Returns `1` when SSE response streaming is enabled (`CODE_STREAM` / `CLAUDE_STREAM`, default `1`), or `0` for `0`/`false`/`no`/`off`.
 
 #### Model Discovery & Selection
 - `fetch_models($provider)`: Dispatches to provider-specific fetchers and returns normalized `($models_ref, $error)`.
@@ -157,7 +158,11 @@ A recursive-descent JSON parser and encoder tailored for standard Perl scalars, 
 - `format_retry_status($retry_num, $max_retries, $delay)`: Formats transient API error retry countdown indicator (`* API error, retrying in Xs (N/M)...`).
 - `finalize_thinking_line($elapsed)`: Replaces active progress with final thinking duration.
 - `clear_thinking_line()`: Clears transient thinking line via carriage return and ANSI line clear (`\r\033[K`).
-- `slow_print($text)`: Prints output with simulated typewriter delay for vintage terminal ambiance (emitting ANSI SGR escape sequences atomically with zero delay).
+
+#### Streaming Markdown, Transport & Provider Adapters (`src/markdown_stream.pl`, `src/transport_stream.pl`, `src/providers_stream.pl`)
+- `create_markdown_stream([$emit_cb])` / `markdown_stream_push($stream, $chunk)` / `markdown_stream_flush($stream)`: Line-buffered streaming Markdown renderer that flushes formatted lines immediately on `\n` and buffers only multi-line pipe tables.
+- `call_api_stream($url, $headers, $body_json, $on_event, [$opts])`: Non-blocking `curl` SSE transport reading raw bytes via `select()` + `sysread()`, decoding UTF-8 per complete SSE line, handling pre-stream retries, and killing `curl` cleanly on double-`Esc` interrupt.
+- `get_stream_api_url($provider, $api_url)` / `build_stream_request(...)` / `create_stream_parser($provider, $callbacks)` / `feed_stream_event($parser, $event, $data)` / `finalize_stream_parser($parser)`: Provider-agnostic SSE request and event adapters for Anthropic, Gemini, and OpenAI-compatible endpoints.
 
 #### Markdown Rendering (`src/markdown.pl`)
 - `render_markdown($text)`: Top-level Markdown renderer formatting headers (`#`–`######`), fenced code blocks, pipe tables, lists, task checkboxes, blockquotes, horizontal rules, and inline styles for Mac OS X 10.4 Tiger `Terminal.app`.
@@ -264,7 +269,7 @@ A manifest-driven assembly script written in pure Perl 5.8.6 with zero CPAN depe
 14. `src/mcp.pl`: Remote Model Context Protocol (MCP) client, JSON-RPC protocol, tool registration, `/mcp` command.
 15. `src/terminal.pl`: Pure-Perl interactive readline engine with history and ANSI cursor positioning.
 16. `src/markdown.pl`: Pure-Perl Markdown renderer for Mac OS X 10.4 Tiger terminal and standalone preview utility.
-17. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, thinking status, and ANSI-aware `slow_print`.
+17. `src/ui.pl`: Formatting helpers for tool summaries, session resume summaries, tool calls, and thinking status.
 18. `src/cli.pl`: CLI argument parsing (`--session`, `-c`/`--continue`, `-p`/`--print`), project-scoped startup session resolution (`init_startup_session`), and one-shot prompt execution (`run_prompt_mode`).
 19. `src/main.pl`: Guarded entrypoint under `unless (caller)` with startup initialization, shared `execute_user_turn`, session auto-saving, REPL loop, and turnaround.
 

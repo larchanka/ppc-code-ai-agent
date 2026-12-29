@@ -30,7 +30,7 @@ graph TD
     JSONDecode --> RespParse["parse_response()"]
     
     RespParse --> ModelDecision{"Response Type"}
-    ModelDecision -->|Text Reply| Output["slow_print() to Terminal"]
+    ModelDecision -->|Text Reply| Output["Streaming Markdown to Terminal"]
     ModelDecision -->|Tool Use Call| ToolExec["run_tool()"]
     
     subgraph Tools["Agent Tools"]
@@ -168,5 +168,5 @@ graph TD
 4. **Transport**: `call_api()` spawns `curl` with `--cacert cacert.pem` to POST the payload to the provider endpoint over TLS 1.2/1.3.
 5. **Response Parsing**: The returned JSON is parsed with `MiniJSON::decode()` and normalized by `parse_response()` into text blocks or `tool_use` events.
 6. **Execution / Feedback**:
-   - If text: Printed to STDOUT using `slow_print()` for a vintage terminal typing effect.
+   - If text: Streamed incrementally to STDOUT via SSE (`call_api_stream()` + `create_stream_parser()` + `create_markdown_stream()`), or printed directly via `render_markdown()` when `CODE_STREAM=0`.
    - If `tool_use`: Dispatched to `run_tool()`. Actions with side effects check `confirm_tool()`, which requires interactive `[y/N]` confirmation in manual mode (`/manual`) or executes immediately in autonomous mode (`/auto`). The tool result is wrapped into a `tool_result` message and re-submitted to the API loop until a final text response is produced.

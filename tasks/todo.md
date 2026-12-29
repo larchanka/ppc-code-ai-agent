@@ -1,87 +1,184 @@
-# Implementation Todo: Multiline Input, Long-Line Wrapping & Shift+Enter
-
-## Phase 1: Foundation — Geometry, Wrapping, Vertical Navigation & CSI Key Decoding
-
-- [x] **Task 1: Extend `src/terminal_geometry.pl` with multiline layout, vertical movement, resize flag, and CSI key decoding**
-  - **Description:** Add the pure-Perl foundation helpers in `src/terminal_geometry.pl` needed for multiline editing, explicit soft-wrapping, vertical cursor movement, live terminal resize detection, and Shift+Enter / Kitty CSI-u / xterm modifyOtherKeys decoding.
-  - **Acceptance criteria:**
-    - `_walk_position($text, $cols)` handles embedded `"\n"` (incrementing `$row` and resetting `$used = 0`) while preserving exact existing behavior for single-line, soft-wrapped, ANSI-colored, and CJK double-width strings.
-    - `_wrap_editor_text($text, $cols)` wraps decoded text with explicit `"\r\n"` at both `"\n"` and soft-wrap boundaries using the exact same cell walk as `_walk_position` (preserving ANSI sequences and leaving single-row text unchanged without `"\r\n"`).
-    - `_move_cursor_vertical($prefix, $buf, $pos, $cols, $delta)` computes the target UTF-8 byte offset when moving Up (`-1`) or Down (`+1`) across explicit newlines and soft-wrapped rows, returning `undef` if already on the first (Up) or last (Down) visual row.
-    - `$SIG{WINCH}` sets a `_term_resized` flag exposed via `_consume_term_resized()`.
-    - `_decode_csi_key($params, $final)` decodes Kitty Shift/Alt/Ctrl+Enter (`13;2u`, `13;2:1u`, `13;2:2u`, `13;3u`, `13;5u`), ignores key-release (`:3`), decodes xterm modifyOtherKeys (`27;2;13~`, `27;3;13~`, `27;5;13~`), decodes Kitty plain Enter (`13u`), Ctrl+C (`99;5u`), Ctrl+D (`100;5u`), Esc (`27u`), Backspace (`127u`/`8u`), and Delete (`3~`), returning `'ignore'` for everything else.
-    - `_enable_extended_keys()` / `_disable_extended_keys()` emit `\x1b[>4;1m\x1b[>1u` and `\x1b[<u\x1b[>4;0m` only when `-t STDIN && -t STDOUT && !_is_legacy_darwin()`.
-  - **Verification:**
-    - `perl build.pl`
-    - `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
-    - `perl scripts/check_line_limit.pl`
-  - **Dependencies:** None
-  - **Files likely touched:** `src/terminal_geometry.pl`
-  - **Estimated scope:** Small (1 file)
-
-### Checkpoint: Foundation
-- [x] `perl build.pl` succeeds cleanly
-- [x] Perl 5.8.6 syntax check and 500-line limit check pass
+# Task Breakdown: LLM Response Streaming & `slow_print` Removal
 
 ---
 
-## Phase 2: Core Editor — Multiline Rendering, Shift+Enter, Navigation & Resize Resilience
+## Phase 1: Foundation (Streaming Markdown & SSE Transport)
 
-- [x] **Task 2: Upgrade `read_line_interactive` in `src/terminal.pl` for multiline input, reliable wrapping, and Shift+Enter**
-  - **Description:** Wire the geometry and key-decoding helpers into `read_line_interactive` so long lines wrap visibly with explicit `\r\n`, Shift+Enter and Alt+Enter insert newlines without submitting, Up/Down arrows move across visual rows before history, terminal resizes redraw cleanly without exiting, and Enter/Ctrl+C move to the bottom row before printing `\r\n`.
-  - **Acceptance criteria:**
-    - `$redraw` renders `_wrap_editor_text($full_text, $term_cols)` and uses `$pos < length($buf)` for caret repositioning (`CUU` + `CHA`), never emitting SGR 7.
-    - `$start_row` is adjusted for leading `\n` in `$prompt` (clamped to `$term_rows`), and lazy headroom scrolling computes `$to_bottom` from `$start_row + $cursor_display_row` so scrolling works even when cursor is above the bottom row.
-    - `$read_one_byte` retries `sysread` on `POSIX::EINTR`, refreshes `($term_rows, $term_cols)` when `_consume_term_resized()` is true, and triggers a redraw instead of returning EOF.
-    - Extended keyboard mode is enabled on TTY entry (`_enable_extended_keys()`) and always restored on exit (`_disable_extended_keys()`).
-    - CSI parameter parsing consumes `[0-9;:]` and dispatches via `_decode_csi_key($params, $final)`; `\x1b\r` and `\x1b\n` also insert `"\n"`.
-    - Up/Down arrows call `_move_cursor_vertical` first and fall back to `@HISTORY` only when returning `undef` (at top/bottom row).
-    - Plain Enter (`\r`, `\n`, or Kitty `submit`) and Ctrl+C move cursor down `($rows_used - 1 - $cursor_display_row)` rows if `> 0` before printing `$COLOR_RESET` and `"\r\n"`.
-    - Fast path is skipped when inserting `"\n"`, wrapping, or at bottom row.
-  - **Verification:**
-    - `perl build.pl`
-    - `prove -I. t/line_editor_cursor.t t/terminal_size_probe.t`
-    - `perl scripts/check_line_limit.pl`
-  - **Dependencies:** Task 1
-  - **Files likely touched:** `src/terminal.pl`
-  - **Estimated scope:** Small (1 file)
+## Task 1: Add line-buffered streaming Markdown renderer (`src/markdown_stream.pl`)
 
-### Checkpoint: Core Editor
-- [x] `perl build.pl` succeeds cleanly
-- [x] `t/terminal_size_probe.t` passes and `t/line_editor_cursor.t` passes (except Test 2 if updated in Task 3)
+**Description:** Create `src/markdown_stream.pl` implementing a stateful, line-buffered streaming Markdown renderer (`create_markdown_stream`, `markdown_stream_push`, `markdown_stream_flush`) that reuses the formatting primitives in `src/markdown.pl` (`_format_block_line`, `_format_code_block_line`, `_format_code_fence_header`, `_flush_markdown_table_buf`). Text deltas are buffered until `\n` and immediately formatted and emitted via an output callback; pipe tables (`|...|`) are buffered until the first non-table line or `markdown_stream_flush()`. Register the module in `build.pl` directly after `src/markdown.pl`.
+
+**Acceptance criteria:**
+- [x] `markdown_stream_push()` emits formatted headers, lists, blockquotes, inline styles, and fenced code lines immediately upon receiving `\n` without waiting for the rest of the response.
+- [x] Multi-line pipe tables are buffered and rendered identically to `render_markdown()` when the table ends or `markdown_stream_flush()` is called.
+- [x] Output for arbitrary chunking (1-char, random-byte-aligned UTF-8 chars, whole-line) matches `render_markdown($full_text)` byte-for-byte.
+
+**Verification:**
+- [x] Tests pass: `prove -I. t/markdown_stream.t`
+- [x] Build succeeds: `perl build.pl && perl build.pl --check`
+- [x] Perl 5.8.6 & line-limit checks pass on `src/markdown_stream.pl` and `t/markdown_stream.t`
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `src/markdown_stream.pl` (new)
+- `build.pl`
+- `t/markdown_stream.t` (new)
+
+**Estimated scope:** Small (3 files)
 
 ---
 
-## Phase 3: Tests, Verification & Context Maintenance
+## Task 2: Add non-blocking `curl` SSE streaming transport (`src/transport_stream.pl`)
 
-- [x] **Task 3: Add `t/multiline_input.t` and update `t/line_editor_cursor.t` for post-Enter cursor-to-bottom behavior**
-  - **Description:** Create a dedicated test suite covering unit behavior of `_walk_position`, `_wrap_editor_text`, `_move_cursor_vertical`, and `_decode_csi_key`, plus end-to-end `read_line_interactive` scenarios for long-line wrapping, Shift+Enter (Kitty & modifyOtherKeys), Alt+Enter, multiline editing/navigation, history recall, and cursor-to-bottom on Enter. Update `t/line_editor_cursor.t` Test 2 to expect `\x1b[1B` before `\r\n\z`.
-  - **Acceptance criteria:**
-    - `t/multiline_input.t` tests unit helpers (`_walk_position`, `_wrap_editor_text`, `_move_cursor_vertical`, `_decode_csi_key`) including ASCII, CJK double-width, ANSI escapes, and Kitty `:1`/`:2`/`:3` sub-parameters.
-    - `t/multiline_input.t` tests end-to-end `read_line_interactive`: long line > `$term_cols` emits `\r\n` wrap and returns full string; Shift+Enter (`\x1b[13;2u`, `\x1b[27;2;13~`) and Alt+Enter (`\x1b\r`, `\x1b\n`) insert `\n` without submitting; plain Enter submits full multiline buffer; Backspace/Left/Right cross `\n`; Up/Down move across multiline/wrapped rows and fall back to history at row boundaries; Enter from upper row emits `CSI n B` before `\r\n`.
-    - `t/line_editor_cursor.t` passes with all SGR-7, CHA, CUU, color, and REPL wiring guards intact.
-  - **Verification:**
-    - `prove -I. t/multiline_input.t t/line_editor_cursor.t t/terminal_size_probe.t`
-    - `perl scripts/check_line_limit.pl`
-  - **Dependencies:** Task 2
-  - **Files likely touched:** `t/multiline_input.t`, `t/line_editor_cursor.t`
-  - **Estimated scope:** Small (2 files)
+**Description:** Create `src/transport_stream.pl` implementing `call_api_stream($url, $headers, $body_json, $on_event, $opts)` and its pre-stream retry wrapper. It spawns `curl` via `pipe` + `fork` + `exec` with a `0600` curl config file (`no-buffer`, `include`, `silent`, `show-error`, `cacert` for `https://`), reads raw bytes with `select()` + `sysread()`, parses HTTP status/headers (handling `100 Continue` and proxy `200 Connection established`), decodes complete `\n`-delimited SSE lines as UTF-8, dispatches `($event_type, $data_str)` to `$on_event`, updates the live thinking timer until `$opts->{on_first_output}` / first event signals output started, and polls `check_interrupt()` to kill `curl` cleanly on double-`Esc`. Register in `build.pl` directly after `src/transport.pl`.
 
-- [x] **Task 4: Rebuild artifact, refresh context graph, and run full verification suite**
-  - **Description:** Rebuild `code-agent.pl`, refresh the repository AST/dependency/symbol context files, and run all project verification gates.
-  - **Acceptance criteria:**
-    - `perl build.pl && perl build.pl --check && perl -c code-agent.pl` succeeds.
-    - `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes.
-    - `perl scripts/check_line_limit.pl` passes.
-    - `prove -I. t/*.t` passes 100%.
-    - Context scripts (`ast_scanner.py`, `dependency_graph.py`, `symbol_graph.py`, `verify_context.py`) pass cleanly.
-  - **Verification:**
-    - Full command suite above exits 0.
-  - **Dependencies:** Task 3
-  - **Files likely touched:** `code-agent.pl`, `context/signatures.md`, `.context_cache/*`
-  - **Estimated scope:** Small
+**Acceptance criteria:**
+- [x] Streams SSE `event:` / `data:` frames incrementally from a mock `curl` script with multibyte UTF-8 split across `sysread` boundaries without corruption or warnings.
+- [x] Non-2xx HTTP responses return `API error (HTTP <code>): <body>\n` and retry up to `get_max_retries()` when retryable; no retry occurs after stream output has begun.
+- [x] Double-`Esc` interrupt during streaming kills the child `curl` process, cleans up all temp files, and throws `__INTERRUPTED__\n`.
 
-### Checkpoint: Complete
-- [x] All tests pass (`prove -I. t/*.t`)
-- [x] `perl build.pl --check`, Perl 5.8.6 check, and 500-line limit check pass
-- [x] Ready for review
+**Verification:**
+- [x] Tests pass: `prove -I. t/transport_stream.t`
+- [x] Build succeeds: `perl build.pl && perl build.pl --check`
+- [x] Perl 5.8.6 & line-limit checks pass on `src/transport_stream.pl` and `t/transport_stream.t`
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `src/transport_stream.pl` (new)
+- `build.pl`
+- `t/transport_stream.t` (new)
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+## Checkpoint: After Tasks 1–2
+- [x] `prove -I. t/markdown_stream.t t/transport_stream.t t/build.t` passes
+- [x] `perl build.pl && perl build.pl --check && perl -c code-agent.pl` succeeds
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl src/*.pl` and `perl scripts/check_line_limit.pl` pass
+
+---
+
+## Phase 2: Provider SSE Adapters & Main Loop Integration
+
+## Task 3: Add Anthropic, Gemini, and OpenAI SSE stream request/parser adapters (`src/providers_stream.pl`)
+
+**Description:** Create `src/providers_stream.pl` with `get_stream_api_url($provider, $api_url)`, `build_stream_request($messages, $tools, $system, $max_tokens)`, `create_stream_parser($provider, $callbacks)`, `feed_stream_event($parser, $event_type, $data_str)`, and `finalize_stream_parser($parser)`. Support all three providers' SSE event schemas: Anthropic (`message_start`, `content_block_start`, `content_block_delta` for text/thinking/signature/input_json, `message_delta`, `error`), Gemini (`:streamGenerateContent?alt=sse`, `candidates[0].content.parts` text/thought/`functionCall`/`thoughtSignature`, `finishReason`, `usageMetadata`, `error`), and OpenAI (`choices[0].delta` content/reasoning/`tool_calls` accumulation, `finish_reason`, `usage`, `[DONE]`, `error`). Register in `build.pl` after `src/providers_response.pl`.
+
+**Acceptance criteria:**
+- [x] `on_text` and `on_thinking` callbacks fire incrementally as deltas arrive for Anthropic, Gemini, and OpenAI.
+- [x] `finalize_stream_parser()` produces canonical `(\@content_blocks, $synthetic_resp)` compatible with `record_session_api_usage()`, `is_response_truncated()`, `_decode_openai_tool_args()`, and `$session->{messages}` (including `tool_use` blocks and Gemini `thought_signature` / Anthropic thinking `signature`).
+- [x] Malformed OpenAI streamed tool arguments are tagged with `_arg_parse_error` and `_raw_arguments`, matching non-streaming `parse_response_openai()`.
+
+**Verification:**
+- [x] Tests pass: `prove -I. t/providers_stream.t`
+- [x] Build succeeds: `perl build.pl && perl build.pl --check`
+- [x] Perl 5.8.6 & line-limit checks pass on `src/providers_stream.pl` and `t/providers_stream.t`
+
+**Dependencies:** None (shares conventions with `src/providers_request.pl` and `src/providers_response.pl`)
+
+**Files likely touched:**
+- `src/providers_stream.pl` (new)
+- `build.pl`
+- `t/providers_stream.t` (new)
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+## Task 4: Wire streaming into `run_request_loop` (`src/main.pl`, `src/header.pl`)
+
+**Description:** Add `is_streaming_enabled()` (reading `CODE_STREAM`, default `1`; `0` disables streaming) and integrate `call_api_stream` + `create_stream_parser` + `create_markdown_stream` into `run_request_loop()` in `src/main.pl`. On the first text delta, clear or finalize the thinking line and stream formatted Markdown directly to `STDOUT`; after the stream finishes, flush the Markdown stream, record usage, push `@content_blocks` to `$session->{messages}`, and execute any `tool_use` blocks without re-printing already-streamed text blocks. Keep non-streaming `call_api()` for `CODE_STREAM=0`, `/models`, session title generation, and sub-agents. Ensure `src/main.pl` stays <= 500 lines (extracting turn-streaming helper into `src/providers_stream.pl` if needed).
+
+**Acceptance criteria:**
+- [x] Interactive and `-p` turns stream text incrementally through `markdown_stream` and still execute tool calls and multi-turn loops identically to non-streaming mode.
+- [x] Thinking-then-text turns finalize the thinking line (`finalize_thinking_line`) before printing streamed text; text-only turns clear the thinking line (`clear_thinking_line`).
+- [x] `CODE_STREAM=0` cleanly uses the existing `call_api()` path, and double-`Esc` mid-stream prints `* Interrupted by user.` and preserves valid session message history.
+
+**Verification:**
+- [x] Tests pass: `prove -I. t/streaming_loop.t`
+- [x] Full existing suite passes: `prove -I. t/*.t`
+- [x] `perl scripts/check_line_limit.pl` confirms `src/main.pl` <= 500 lines
+
+**Dependencies:** Task 1, Task 2, Task 3
+
+**Files likely touched:**
+- `src/header.pl`
+- `src/main.pl`
+- `src/providers_stream.pl` (if helper extracted to keep `src/main.pl` <= 500 lines)
+- `t/streaming_loop.t` (new)
+
+**Estimated scope:** Medium (3–4 files)
+
+---
+
+## Checkpoint: After Tasks 3–4
+- [x] `prove -I. t/*.t` passes completely
+- [x] `perl build.pl && perl build.pl --check && perl -c code-agent.pl` succeeds
+- [x] End-to-end streaming flow verified across Anthropic, Gemini, and OpenAI mocks
+
+---
+
+## Phase 3: Remove `slow_print`, Update Tests & Docs
+
+## Task 5: Remove `slow_print` and `CODE_TYPE_DELAY` from codebase and tests
+
+**Description:** Remove `slow_print()` from `src/ui.pl`, replace its call in `src/main.pl` (non-streaming fallback path) with direct `print "$rendered\n"`, and remove or update the `slow_print` / `CODE_TYPE_DELAY` / `CLAUDE_TYPE_DELAY` test cases in `t/low_level_runtime_config.t`, `t/interrupt_double_esc.t`, `t/env_config.t`, and `t/markdown.t` (replacing the `slow_print` interrupt test in `t/interrupt_double_esc.t` with a streaming interrupt check if not already covered).
+
+**Acceptance criteria:**
+- [x] `grep -rn "slow_print\|TYPE_DELAY" src/ t/` returns zero hits.
+- [x] Non-streaming fallback (`CODE_STREAM=0`) prints rendered Markdown directly without `slow_print`.
+- [x] All updated test files pass without skipped/broken assertions.
+
+**Verification:**
+- [x] Tests pass: `prove -I. t/low_level_runtime_config.t t/interrupt_double_esc.t t/env_config.t t/markdown.t`
+- [x] Build succeeds: `perl build.pl && perl build.pl --check`
+
+**Dependencies:** Task 4
+
+**Files likely touched:**
+- `src/ui.pl`
+- `src/main.pl`
+- `t/low_level_runtime_config.t`
+- `t/interrupt_double_esc.t`
+- `t/env_config.t`
+- `t/markdown.t`
+
+**Estimated scope:** Medium (6 small surgical edits)
+
+---
+
+## Task 6: Update documentation, rebuild `code-agent.pl`, and refresh `context/`
+
+**Description:** Update `README.md` and `README.txt` to document streaming (`CODE_STREAM`) and remove references to `slow_print` / `CODE_TYPE_DELAY`. Rebuild `code-agent.pl`, run the full verification suite (syntax, Perl 5.8.6 compatibility, 500-line limit, all tests), and run the post-change `context/` AST scanner, dependency graph, symbol graph, and `verify_context.py`.
+
+**Acceptance criteria:**
+- [x] `README.md` and `README.txt` document streaming and `CODE_STREAM` and have no stale `slow_print` / `CODE_TYPE_DELAY` references.
+- [x] `perl build.pl --check`, `perl -c code-agent.pl`, `check_minimum_version.pl`, `check_line_limit.pl`, and `prove -I. t/*.t` all exit 0.
+- [x] `context/signatures.md` and `verify_context.py` are clean and up to date.
+
+**Verification:**
+- [x] `perl build.pl && perl build.pl --check && perl -c code-agent.pl`
+- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl`
+- [x] `perl scripts/check_line_limit.pl`
+- [x] `prove -I. t/*.t`
+- [x] `python3 ~/.gemini/config/skills/codebase-context-generator/scripts/verify_context.py --root .`
+
+**Dependencies:** Task 5
+
+**Files likely touched:**
+- `README.md`
+- `README.txt`
+- `code-agent.pl`
+- `context/signatures.md` (and `context/modules.md` if needed)
+
+**Estimated scope:** Small (4 files)
+
+---
+
+## Checkpoint: Complete
+- [x] All acceptance criteria across Tasks 1–6 met
+- [x] All verification commands pass with zero warnings/errors
+- [x] Ready for human review
