@@ -101,6 +101,7 @@ sub init_application {
         startup_status_clear() unless $headless;
         return (0, undef);
     }
+    sync_agent_identity($CURRENT_SESSION, !$headless);
     my $resumed_from_cli = 0;
     if (defined $cli_opts) {
         $resumed_from_cli = exists $cli_opts->{_resumed}
@@ -344,6 +345,7 @@ sub execute_user_turn {
 }
 
 unless (caller) {
+    handle_trigger_cli_if_requested(\@ARGV);
     my ($ok, $cli_opts) = init_application(\@ARGV);
     exit 1 unless $ok;
 
@@ -360,8 +362,10 @@ unless (caller) {
     }
 
 while (1) {
-    my $input = read_line_interactive("\n> ", 1, $COLOR_MODEL);
+    if (defined(my $q = drain_pending_trigger_for_repl())) { execute_user_turn(get_current_session(), $q); next; }
+    my ($input, $is_trigger) = read_line_interactive("\n> ", 1, $COLOR_MODEL);
     last unless defined $input;
+    if ($is_trigger) { execute_user_turn(get_current_session(), $input); next; }
     $input = decode('UTF-8', $input, FB_DEFAULT);
     next if $input eq '';
     last if $input eq 'exit' || $input eq '/exit';

@@ -82,8 +82,29 @@
     sub _editor_read_raw_byte {
         my ($st) = @_;
         return shift @{$st->{pending}} if @{$st->{pending}};
+        my $trig_r = ($st->{allow_trigger} && defined &trigger_pipe_read_fh) ? trigger_pipe_read_fh() : undef;
+        my $stdin_fd = fileno(STDIN);
+        my $trig_fd  = defined($trig_r) ? fileno($trig_r) : undef;
         while (1) {
             _editor_handle_resize($st);
+            if (defined $trig_fd && defined $stdin_fd) {
+                my $rin = '';
+                vec($rin, $stdin_fd, 1) = 1;
+                vec($rin, $trig_fd, 1)  = 1;
+                my $rout;
+                my $nfound = select($rout = $rin, undef, undef, undef);
+                if (!defined $nfound || $nfound < 0) {
+                    if ($! == POSIX::EINTR()) {
+                        _editor_handle_resize($st);
+                        next;
+                    }
+                    return undef;
+                }
+                if (vec($rout, $trig_fd, 1)) {
+                    return undef if _try_accept_editor_trigger($st);
+                    next unless vec($rout, $stdin_fd, 1);
+                }
+            }
             my $ch;
             my $n = sysread(STDIN, $ch, 1);
             if (!defined $n) {
@@ -312,7 +333,7 @@
     }
 
     sub _editor_init_state {
-        my ($prompt, $use_history, $color, $term_rows, $term_cols, $start_row, $pending_ref) = @_;
+        my ($prompt, $use_history, $color, $term_rows, $term_cols, $start_row, $pending_ref, $allow_trigger) = @_;
         my $lead_nl = ($prompt =~ /^(\n+)/) ? length($1) : 0;
         if (defined $start_row && $lead_nl > 0) {
             $start_row += $lead_nl;
@@ -326,6 +347,7 @@
             term_rows => $term_rows, term_cols => $term_cols, start_row => $start_row,
             rows_used => $init_row + 1, cursor_row => $init_row, pending => $pending_ref,
             last_was_lnext => 0, prev_esc => 0,
+            allow_trigger => ($allow_trigger ? 1 : 0), triggered_prompt => undef,
         };
     }
 
@@ -349,6 +371,12 @@
         while (1) {
             my $ch = _editor_read_byte($st);
             if (!defined $ch) {
+                if (defined $st->{triggered_prompt}) {
+                    print "[trigger] ", $st->{triggered_prompt};
+                    print $COLOR_RESET if $st->{color};
+                    print "\r\n";
+                    return $st->{triggered_prompt};
+                }
                 print $COLOR_RESET if $st->{color};
                 return undef;
             }
@@ -363,9 +391,11 @@
     # Supports multiline Shift/Alt+Enter, arrow navigation, Backspace, Delete, and history.
     # Return value: entered bytes (without trailing Enter). undef on EOF (Ctrl-D).
     sub read_line_interactive {
-        my ($prompt, $use_history, $color) = @_;
+        my ($prompt, $use_history, $color, $allow_trigger) = @_;
         $use_history = 1 unless defined $use_history;
         $color = '' unless defined $color;
+        $allow_trigger = ($use_history && defined $prompt && $prompt eq "\n> ") ? 1 : 0
+            unless defined $allow_trigger;
 
         cursor_show();
         my $orig_stty = `stty -g`;
@@ -382,19 +412,20 @@
         _enable_extended_keys();
 
         my $st = _editor_init_state(
-            $prompt, $use_history, $color, $term_rows, $term_cols, $start_row, \@pending
+            $prompt, $use_history, $color, $term_rows, $term_cols, $start_row, \@pending, $allow_trigger
         );
         _editor_print_prompt($prompt, $color);
         _debug_log("=== read_line_interactive start ===\n");
 
         my $result = _editor_run_loop($st);
+        my $is_trigger = defined($st->{triggered_prompt}) ? 1 : 0;
 
         _disable_extended_keys();
         system('stty', $orig_stty) if defined $orig_stty && $orig_stty ne '';
         print $COLOR_RESET if $color;
-        push @HISTORY, $result if $use_history && defined $result && $result ne '';
+        push @HISTORY, $result if $use_history && !$is_trigger && defined $result && $result ne '';
         cursor_hide();
-        return $result;
+        return wantarray ? ($result, $is_trigger) : $result;
     }
 }
 

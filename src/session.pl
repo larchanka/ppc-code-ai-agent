@@ -164,6 +164,7 @@ sub handle_new_command {
     archive_session($session);
     hook_session_end('new');
     my $new_session = init_session();
+    sync_agent_identity($new_session);
     hook_session_start('new');
 
     print $out_fh "Started a new conversation. Chat history cleared.\n";

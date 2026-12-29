@@ -45,6 +45,17 @@ sub parse_cli_args {
         elsif ($arg eq '-p' || $arg eq '--print') {
             $opts{prompt} = _decode_cli_utf8(_consume_cli_value($args, \$i, qr/^-/));
         }
+        elsif ($arg eq '--list-agents') {
+            $opts{list_agents} = 1;
+        }
+        elsif ($arg =~ /^--send=(.*)$/) {
+            $opts{send_target}  = $1;
+            $opts{send_message} = _decode_cli_utf8(_consume_cli_value($args, \$i, qr/^--/));
+        }
+        elsif ($arg eq '--send') {
+            $opts{send_target}  = _consume_cli_value($args, \$i, qr/^--/);
+            $opts{send_message} = _decode_cli_utf8(_consume_cli_value($args, \$i, qr/^--/));
+        }
         $i++;
     }
     return \%opts;
