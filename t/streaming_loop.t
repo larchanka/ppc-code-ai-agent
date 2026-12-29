@@ -440,8 +440,7 @@ sub run_loop_capturing {
     my $sess_dir = tempdir(CLEANUP => 1);
     my $mock_curl = "$tmp_dir/mock_sse_curl.pl";
     open my $mf, '>', $mock_curl or die "Cannot write $mock_curl: $!";
-    print $mf <<'EOF';
-#!/usr/bin/perl
+    print $mf "#!$^X\n" . <<'EOF';
 use strict;
 use warnings;
 $| = 1;

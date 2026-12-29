@@ -17,8 +17,7 @@ mkdir $work_tmp or die "Cannot mkdir $work_tmp: $!";
 my $mock_stream_curl = "$tmp_dir/mock_stream_curl.pl";
 {
     open my $fh, '>', $mock_stream_curl or die "Cannot write $mock_stream_curl: $!";
-    print $fh <<'MOCK_EOF';
-#!/usr/bin/perl
+    print $fh "#!$^X\n" . <<'MOCK_EOF';
 use strict;
 use warnings;
 use Time::HiRes qw(sleep);
