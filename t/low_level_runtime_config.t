@@ -160,29 +160,4 @@ sub run_module_snippet {
     like($out4, qr/STARTUP=1;/, '_can_show_startup_status falls back to CLAUDE_TEST_TTY=1 when CODE_TEST_TTY is empty');
 }
 
-# ==================================================================
-# 6. src/ui.pl: slow_print() and CODE_TYPE_DELAY
-# ==================================================================
-{
-    my $snippet = qq{
-        use Time::HiRes qw(time);
-        my \$t0 = time();
-        slow_print("abcde");
-        my \$elapsed = time() - \$t0;
-        print "ELAPSED=" . sprintf("%.3f", \$elapsed) . ";";
-    };
-
-    my $out1 = run_module_snippet([$header_file, $ui_file], $snippet, CLAUDE_TYPE_DELAY => '0.02');
-    like($out1, qr/ELAPSED=0\.0[8-9]|ELAPSED=0\.1/, 'slow_print falls back to CLAUDE_TYPE_DELAY');
-
-    my $out2 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TYPE_DELAY => '0.02');
-    like($out2, qr/ELAPSED=0\.0[8-9]|ELAPSED=0\.1/, 'slow_print respects CODE_TYPE_DELAY');
-
-    my $out3 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TYPE_DELAY => '0', CLAUDE_TYPE_DELAY => '0.05');
-    like($out3, qr/ELAPSED=0\.00/, 'slow_print prefers CODE_TYPE_DELAY=0 over CLAUDE_TYPE_DELAY');
-
-    my $out4 = run_module_snippet([$header_file, $ui_file], $snippet, CODE_TYPE_DELAY => '', CLAUDE_TYPE_DELAY => '0.02');
-    like($out4, qr/ELAPSED=0\.0[8-9]|ELAPSED=0\.1/, 'slow_print falls back to CLAUDE_TYPE_DELAY when CODE_TYPE_DELAY is empty');
-}
-
 done_testing();

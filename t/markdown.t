@@ -166,41 +166,6 @@ ok(defined &format_inline_markdown, 'format_inline_markdown subroutine is define
     like($out_file, qr/\|\s*ColA\s*\|\s*ColB\s*\|/, 'Standalone src/markdown.pl renders table from file argument');
 }
 
-# Slice 7: ANSI-aware slow_print
-{
-    local $ENV{CLAUDE_TYPE_DELAY} = '0.0001';
-    my $input = "\x1b[1;35mHello\x1b[0m\n";
-    my $captured = '';
-    open my $mem_fh, '>', \$captured or die "Cannot open scalar fh: $!";
-    my $old_fh = select($mem_fh);
-    slow_print($input);
-    select($old_fh);
-    close $mem_fh;
-    is($captured, $input, 'ANSI-aware slow_print outputs exact string including escape sequences');
-
-    # Test default delay (should default to 0 and output directly without sleep)
-    {
-        delete local $ENV{CLAUDE_TYPE_DELAY};
-        my $cap_def = '';
-        open my $dfh, '>', \$cap_def or die "Cannot open scalar fh: $!";
-        my $prev_dfh = select($dfh);
-        slow_print($input);
-        select($prev_dfh);
-        close $dfh;
-        is($cap_def, $input, 'slow_print with default CLAUDE_TYPE_DELAY outputs correctly');
-    }
-
-    # Also test undef / empty guard
-    my $empty_cap = '';
-    open my $efh, '>', \$empty_cap;
-    my $prev = select($efh);
-    slow_print('');
-    slow_print(undef);
-    select($prev);
-    close $efh;
-    is($empty_cap, '', 'slow_print handles undef and empty string without warnings');
-}
-
 # Slice 8: Edge cases (CRLF normalization, header levels 4-6, table without alignment separator, *** and ___ rules)
 {
     local $COLOR_RESET     = "\x1b[0m";

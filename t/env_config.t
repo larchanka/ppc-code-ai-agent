@@ -231,11 +231,6 @@ sub run_isolated_agent {
         is(get_retry_delay(), 3.5, 'get_retry_delay falls back to CLAUDE_RETRY_DELAY');
     }
     {
-        my $snippet = 'use Time::HiRes qw(time); my $sink; open my $fh, ">", \$sink; select $fh; my $t0 = time(); slow_print("hello"); select STDOUT; close $fh; my $dt = time() - $t0; print sprintf("%.2f", $dt);';
-        my $out_td = run_isolated_agent($snippet, CODE_TYPE_DELAY => undef, CLAUDE_TYPE_DELAY => '0.02');
-        ok($out_td >= 0.08, 'slow_print falls back to CLAUDE_TYPE_DELAY');
-    }
-    {
         my $out_tokens = run_isolated_agent('init_max_tokens(); our $MAX_TOKENS; print $MAX_TOKENS;', CODE_MAX_TOKENS => undef, CLAUDE_MAX_TOKENS => '32768');
         is($out_tokens, '32768', '$MAX_TOKENS falls back to CLAUDE_MAX_TOKENS');
     }
@@ -314,11 +309,6 @@ sub run_isolated_agent {
         local $ENV{CODE_RETRY_DELAY} = '1.5';
         local $ENV{CLAUDE_RETRY_DELAY} = '3.5';
         is(get_retry_delay(), 1.5, 'get_retry_delay prioritizes CODE_RETRY_DELAY over CLAUDE_');
-    }
-    {
-        my $snippet = 'use Time::HiRes qw(time); my $sink; open my $fh, ">", \$sink; select $fh; my $t0 = time(); slow_print("hello"); select STDOUT; close $fh; my $dt = time() - $t0; print sprintf("%.2f", $dt);';
-        my $out_td = run_isolated_agent($snippet, CODE_TYPE_DELAY => '0', CLAUDE_TYPE_DELAY => '0.05');
-        ok($out_td < 0.05, 'slow_print prioritizes CODE_TYPE_DELAY=0 over CLAUDE_TYPE_DELAY');
     }
     {
         my $out_tokens = run_isolated_agent('init_max_tokens(); our $MAX_TOKENS; print $MAX_TOKENS;', CODE_MAX_TOKENS => '65536', CLAUDE_MAX_TOKENS => '32768');

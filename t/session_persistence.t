@@ -178,7 +178,7 @@ our ($LAST_API_ELAPSED, $CURRENT_SESSION);
 
     my $cmd = qq{printf "Hello bot\\nexit\\n" | } .
               qq{CODE_SESSIONS_DIR="$repl_dir" CLAUDE_SESSIONS_DIR="$repl_dir" } .
-              qq{CODE_SESSION_AUTO_TITLE=0 CLAUDE_SESSION_AUTO_TITLE=0 } .
+              qq{CODE_SESSION_AUTO_TITLE=0 CLAUDE_SESSION_AUTO_TITLE=0 CODE_STREAM=0 } .
               qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
               qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
               qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
@@ -205,7 +205,7 @@ our ($LAST_API_ELAPSED, $CURRENT_SESSION);
 
     my $cmd_empty = qq{printf "/exit\\n" | } .
                     qq{CODE_SESSIONS_DIR="$empty_repl_dir" CLAUDE_SESSIONS_DIR="$empty_repl_dir" } .
-                    qq{CODE_SESSION_AUTO_TITLE=0 CLAUDE_SESSION_AUTO_TITLE=0 } .
+                    qq{CODE_SESSION_AUTO_TITLE=0 CLAUDE_SESSION_AUTO_TITLE=0 CODE_STREAM=0 } .
                     qq{ANTHROPIC_API_KEY="test-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
                     qq{CODE_CURL="$ENV{CODE_CURL}" CODE_CACERT="$ENV{CODE_CACERT}" } .
                     qq{CLAUDE_CURL="$ENV{CLAUDE_CURL}" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .

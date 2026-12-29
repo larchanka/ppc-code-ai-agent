@@ -93,6 +93,7 @@ with_captured_term_status(sub { term_status_clear(); });
 
     local $ENV{CODE_TERM_STATUS} = '1';
     local $ENV{CODE_TEST_TTY}    = 1;
+    local $ENV{CODE_STREAM}      = '0';
     local $ENV{TERM}             = 'xterm-256color';
     term_status_set_headless(0);
 

@@ -344,6 +344,7 @@ sub with_captured_term_status {
     local $ENV{TERM}                    = 'xterm-256color';
     local $ENV{ANTHROPIC_API_KEY}       = 'test-key';
     local $ENV{CODE_SESSION_AUTO_TITLE} = '0';
+    local $ENV{CODE_STREAM}             = '0';
     my $tmp_sess = tempdir(CLEANUP => 1);
     local $ENV{CODE_SESSIONS_DIR}       = $tmp_sess;
     term_status_set_headless(0);

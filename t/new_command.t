@@ -238,7 +238,7 @@ RECORDER
 
     my $cmd = qq{printf "First unique message\\n/new\\nSecond unique message\\nexit\\n" | } .
               qq{HOME="/nonexistent" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
-              qq{CODE_SESSION_AUTO_TITLE="0" CLAUDE_SESSION_AUTO_TITLE="0" } .
+              qq{CODE_SESSION_AUTO_TITLE="0" CLAUDE_SESSION_AUTO_TITLE="0" CODE_STREAM="0" } .
               qq{CODE_CURL="$recorder_script" CODE_CACERT="$ENV{CODE_CACERT}" } .
               qq{CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
               qq{RECORDER_LOG="$log_file" } .

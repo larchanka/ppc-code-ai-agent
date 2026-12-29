@@ -13,6 +13,7 @@ $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
 $ENV{CLAUDE_CACERT} = "$root_dir/cacert.pem";
 $ENV{CODE_SESSION_AUTO_TITLE} = "0";
 $ENV{CLAUDE_SESSION_AUTO_TITLE} = "0";
+$ENV{CODE_STREAM} = "0";
 
 system($^X, "$root_dir/build.pl") unless -f "$root_dir/code-agent.pl";
 require "$root_dir/code-agent.pl";
@@ -46,6 +47,7 @@ sub run_cli_subprocess {
     local $ENV{CLAUDE_CURL} = "$root_dir/t/mock_curl.pl";
     local $ENV{CODE_MAX_RETRIES} = 0;
     local $ENV{CLAUDE_MAX_RETRIES} = 0;
+    local $ENV{CODE_STREAM} = '0';
     local $ENV{MOCK_CURL_RESPONSE} = $mock_resp if defined $mock_resp;
     local $ENV{MOCK_CURL_HTTP_CODE} = $http_code if defined $http_code;
 

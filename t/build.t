@@ -26,7 +26,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     my ($modules_block) = ($bcontent =~ /my\s+\@MODULES\s*=\s*\((.*?)\);/s);
     ok(defined $modules_block, "Found \@MODULES definition in build.pl");
     my @mods = ($modules_block =~ /'([^']+)'/g);
-    is(scalar(@mods), 40, "build.pl defines exactly 40 modules");
+    is(scalar(@mods), 43, "build.pl defines exactly 43 modules");
     is($mods[0], 'src/header.pl', "Module 1 is src/header.pl");
     is($mods[1], 'src/term_status.pl', "Module 2 is src/term_status.pl");
     is($mods[2], 'src/tool_params.pl', "Module 3 is src/tool_params.pl");
@@ -65,8 +65,10 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
         'interrupt.pl',
         'json.pl',
         'transport.pl',
+        'transport_stream.pl',
         'providers_request.pl',
         'providers_response.pl',
+        'providers_stream.pl',
         'providers.pl',
         'models_menu.pl',
         'session_store.pl',
@@ -91,6 +93,7 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
         'terminal.pl',
         'markdown_table.pl',
         'markdown.pl',
+        'markdown_stream.pl',
         'ui.pl',
         'ui_session.pl',
         'cli.pl',
@@ -167,8 +170,8 @@ is($syntax_code, 0, "build.pl compiles cleanly (perl -c)")
     mkdir $mock_src or die "Cannot mkdir $mock_src: $!";
 
     my @manifest = (
-        'header.pl', 'term_status.pl', 'tool_params.pl', 'system_info_detect.pl', 'system_info.pl', 'prompts.pl', 'prompts_context.pl', 'interrupt.pl', 'json.pl', 'transport.pl', 'providers_request.pl', 'providers_response.pl', 'providers.pl', 'models_menu.pl',
-        'session_store.pl', 'session.pl', 'session_compact.pl', 'session_title.pl', 'sessions_menu.pl', 'hooks.pl', 'tools_file.pl', 'tools_exec.pl', 'doom_loop.pl', 'tools.pl', 'subagents.pl', 'mcp_config.pl', 'mcp_protocol.pl', 'mcp_transport.pl', 'mcp_stdio.pl', 'mcp_client.pl', 'mcp_exec.pl', 'mcp.pl', 'terminal_geometry.pl', 'terminal.pl', 'markdown_table.pl', 'markdown.pl', 'ui.pl', 'ui_session.pl', 'cli.pl', 'main.pl',
+        'header.pl', 'term_status.pl', 'tool_params.pl', 'system_info_detect.pl', 'system_info.pl', 'prompts.pl', 'prompts_context.pl', 'interrupt.pl', 'json.pl', 'transport.pl', 'transport_stream.pl', 'providers_request.pl', 'providers_response.pl', 'providers_stream.pl', 'providers.pl', 'models_menu.pl',
+        'session_store.pl', 'session.pl', 'session_compact.pl', 'session_title.pl', 'sessions_menu.pl', 'hooks.pl', 'tools_file.pl', 'tools_exec.pl', 'doom_loop.pl', 'tools.pl', 'subagents.pl', 'mcp_config.pl', 'mcp_protocol.pl', 'mcp_transport.pl', 'mcp_stdio.pl', 'mcp_client.pl', 'mcp_exec.pl', 'mcp.pl', 'terminal_geometry.pl', 'terminal.pl', 'markdown_table.pl', 'markdown.pl', 'markdown_stream.pl', 'ui.pl', 'ui_session.pl', 'cli.pl', 'main.pl',
     );
 
     for my $fname (@manifest) {
