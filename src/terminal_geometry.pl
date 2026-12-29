@@ -159,7 +159,7 @@
             my $rin = '';
             vec($rin, fileno(STDIN), 1) = 1;
             my $nfound = select(my $rout = $rin, undef, undef, $remain);
-            return undef unless $nfound;
+            return undef unless defined $nfound && $nfound > 0;
             my $ch;
             my $n = sysread(STDIN, $ch, 1);
             return (defined $n && $n > 0) ? $ch : undef;

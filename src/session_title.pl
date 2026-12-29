@@ -175,6 +175,7 @@ sub switch_to_session {
     hook_session_end('switch') if $had_session;
     # Preserve current active provider & model
     $CURRENT_SESSION = $loaded;
+    sync_agent_identity($CURRENT_SESSION);
     hook_session_start('switch');
 
     format_session_resume_summary($CURRENT_SESSION, $out_fh);

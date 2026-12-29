@@ -47,6 +47,7 @@ my @MODULES = (
     'src/markdown_stream.pl',
     'src/ui.pl',
     'src/ui_session.pl',
+    'src/triggers.pl',
     'src/cli.pl',
     'src/main.pl',
 );
