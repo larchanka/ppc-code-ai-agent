@@ -104,7 +104,7 @@ our @TOOLS = (
     },
     {
         name => 'invoke_subagent',
-        description => 'Delegate a specialized task to a sub-agent with its own isolated context. Returns the sub-agent\'s final summary.',
+        description => 'Delegate a task needing more than 2-3 sequential tool turns (or producing large/noisy outputs) to a sub-agent with isolated context, keeping the main context lean. Handle simple 1-3 step tasks directly. Returns the sub-agent\'s final summary.',
         input_schema => {
             type => 'object',
             properties => {

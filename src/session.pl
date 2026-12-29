@@ -285,4 +285,18 @@ sub handle_sysinfo_command {
     return $info;
 }
 
+sub _session_scratch_base_dir {
+    return '/tmp' if -d '/tmp' && -w '/tmp';
+    return File::Spec->tmpdir();
+}
+
+sub get_session_scratch_dir {
+    my ($session) = @_;
+    $session = $CURRENT_SESSION unless defined $session;
+    return undef unless defined $session && ref($session) eq 'HASH';
+    my $id = $session->{id};
+    return undef unless defined $id && $id =~ /^[A-Za-z0-9._-]+$/ && $id !~ /\.\./;
+    return File::Spec->catdir(_session_scratch_base_dir(), "code-agent-$id");
+}
+
 1;
