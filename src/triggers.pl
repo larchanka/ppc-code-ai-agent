@@ -131,6 +131,7 @@ sub init_trigger_signal {
     }
     if (exists $SIG{USR1}) {
         $SIG{USR1} = sub {
+            local $!;
             syswrite($TRIG_PIPE_W, '1', 1) if defined $TRIG_PIPE_W;
         };
     }

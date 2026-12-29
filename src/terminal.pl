@@ -100,9 +100,9 @@
                     }
                     return undef;
                 }
-                if (vec($rout, $trig_fd, 1)) {
+                if (!vec($rout, $stdin_fd, 1) && vec($rout, $trig_fd, 1)) {
                     return undef if _try_accept_editor_trigger($st);
-                    next unless vec($rout, $stdin_fd, 1);
+                    next;
                 }
             }
             my $ch;
