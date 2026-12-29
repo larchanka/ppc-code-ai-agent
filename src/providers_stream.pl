@@ -392,14 +392,22 @@ sub _run_buffered_turn {
 sub _run_streaming_turn {
     my ($session, $tools_ref, $started_ref) = @_;
     my ($saw_thinking, $text_started) = (0, 0);
+    my $held_ws = '';
     my $start_time = time();
-    my $md_stream  = create_markdown_stream(sub { print $_[0] });
+    my $md_stream  = create_markdown_stream(sub {
+        # Hold trailing whitespace so it never produces stray blank lines.
+        my $out = $held_ws . $_[0];
+        $held_ws = ($out =~ s/(\s+)\z//) ? $1 : '';
+        print $out;
+    });
 
     my $parser = create_stream_parser($PROVIDER, {
         on_thinking => sub { $saw_thinking = 1; },
         on_text     => sub {
             my ($delta) = @_;
             if (!$text_started) {
+                return if $delta !~ /\S/;
+                $delta =~ s/\A\s+//;
                 $text_started = 1;
                 $$started_ref = 1 if ref($started_ref) eq 'SCALAR';
                 _finish_thinking_line($saw_thinking, _stream_elapsed_secs($start_time));
