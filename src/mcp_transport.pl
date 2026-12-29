@@ -27,17 +27,28 @@ sub _mcp_quote {
     return "'$s'";
 }
 
+sub _mcp_extract_method {
+    my ($payload) = @_;
+    return undef unless defined $payload;
+    my $obj = ref($payload) ? $payload
+        : (length($payload) ? eval { MiniJSON::decode($payload) } : undef);
+    return (ref($obj) eq 'HASH' && defined $obj->{method} && length $obj->{method})
+        ? $obj->{method}
+        : undef;
+}
+
 sub _mcp_protocol_version {
-    my ($server) = @_;
+    my ($server, $method) = @_;
     return $server->{protocol_version}
         if defined $server->{protocol_version} && length $server->{protocol_version};
     return $MCP_PROTOCOL_VERSION
-        if ($server->{mcp_mode} || '') eq '2.0';
+        if ($server->{mcp_mode} || '') eq '2.0'
+        || (defined $method && $method eq 'server/discover');
     return undef;
 }
 
 sub _mcp_prepare_headers {
-    my ($server) = @_;
+    my ($server, $payload) = @_;
     my @headers;
     my %seen;
 
@@ -48,11 +59,18 @@ sub _mcp_prepare_headers {
         }
     }
 
+    my $method   = _mcp_extract_method($payload);
+    my $proto    = _mcp_protocol_version($server, $method);
+    my $is_mcp20 = (($server->{mcp_mode} || '') eq '2.0'
+        || (defined $proto && $proto eq $MCP_PROTOCOL_VERSION)
+        || (defined $method && $method eq 'server/discover')) ? 1 : 0;
+
     my @defaults = (
         ['Content-Type'         => 'application/json'],
         ['Accept'               => 'application/json, text/event-stream'],
         ['mcp-session-id'       => $server->{session_id}],
-        ['MCP-Protocol-Version' => _mcp_protocol_version($server)],
+        ['MCP-Protocol-Version' => $proto],
+        ['Mcp-Method'           => ($is_mcp20 ? $method : undef)],
     );
     for my $pair (@defaults) {
         my ($name, $val) = @$pair;
@@ -247,7 +265,7 @@ sub mcp_http_post {
         return wantarray ? ($err, "cannot write request tempfile") : $err;
     }
 
-    my $headers = _mcp_prepare_headers($server);
+    my $headers = _mcp_prepare_headers($server, $payload);
     my $cacert  = _mcp_get_cacert();
     my $timeout = $MCP_TIMEOUT || 20;
 
