@@ -1,363 +1,404 @@
 
 # --- Line editing (pure-Perl readline with arrow key support) ---
 # Standard <STDIN> lacks cursor movement. In raw mode via stty, we implement
-# navigation (arrows, Backspace, history) without external modules (Term::ReadLine).
+# navigation (arrows, Backspace, multiline, history) without external modules.
 {
     my @HISTORY;
 
-    # Interactively read a single line while displaying prompt.
-    # Supports arrow keys, Backspace, and (if use_history is true) up/down history recall.
-    # Return value: entered line (raw bytes, without newline). undef on EOF (Ctrl-D).
+    sub _utf8_prev_pos {
+        my ($buf, $pos) = @_;
+        return 0 if $pos <= 0;
+        my $start = $pos - 1;
+        $start-- while $start > 0 && (ord(substr($buf, $start, 1)) & 0xC0) == 0x80;
+        return $start;
+    }
+
+    sub _editor_headroom {
+        my ($st, $end_row) = @_;
+        return unless defined $st->{start_row} && $st->{start_row} + $end_row >= $st->{term_rows};
+        my $overflow  = $st->{start_row} + $end_row - $st->{term_rows} + 1;
+        my $to_bottom = $st->{term_rows} - ($st->{start_row} + $st->{cursor_row});
+        $to_bottom = 0 if $to_bottom < 0;
+        my $newlines  = $to_bottom + $overflow;
+        _debug_log(sprintf("[redraw] lazy headroom: send %d newline(s) (to_bottom=%d overflow=%d), start_row was %d\n",
+            $newlines, $to_bottom, $overflow, $st->{start_row}));
+        print "\n" x $newlines, "\r";
+        my $back = $st->{cursor_row} + $newlines;
+        print "\x1b[" . $back . "A" if $back > 0;
+        my $measured = _query_cursor_row($st->{pending});
+        if (defined $measured) {
+            $st->{start_row} = $measured;
+        } else {
+            $st->{start_row} -= $overflow;
+            $st->{start_row} = 1 if $st->{start_row} < 1;
+        }
+        $st->{cursor_row} = 0;
+    }
+
+    sub _editor_redraw {
+        my ($st) = @_;
+        my $text      = decode('UTF-8', $st->{buf}, FB_DEFAULT);
+        my $before    = decode('UTF-8', substr($st->{buf}, 0, $st->{pos}), FB_DEFAULT);
+        my $full_text = $st->{redraw_prompt} . $text;
+        my $end_row   = (_walk_position($full_text, $st->{term_cols}))[0];
+
+        _debug_log(sprintf(
+            "[redraw] term_cols=%d pos=%d buf_len=%d rows_used_before=%d end_row=%d\n",
+            $st->{term_cols}, $st->{pos}, length($st->{buf}), $st->{rows_used}, $end_row
+        ));
+        _editor_headroom($st, $end_row);
+
+        print "\x1b[" . $st->{cursor_row} . "A" if $st->{cursor_row} > 0;
+        my $rendered = _wrap_editor_text($full_text, $st->{term_cols});
+        print "\r\x1b[0J", $st->{color}, $rendered;
+        $st->{rows_used} = $end_row + 1;
+
+        if ($st->{pos} < length($st->{buf})) {
+            my ($cur_row, $cur_col) = _walk_position($st->{redraw_prompt} . $before, $st->{term_cols});
+            print "\x1b[" . ($end_row - $cur_row) . "A" if $end_row > $cur_row;
+            print "\x1b[" . ($cur_col + 1) . "G";
+            $st->{cursor_row} = $cur_row;
+        } else {
+            $st->{cursor_row} = $end_row;
+        }
+    }
+
+    sub _editor_finish_line {
+        my ($st) = @_;
+        my $down = $st->{rows_used} - 1 - $st->{cursor_row};
+        print "\x1b[" . $down . "B" if $down > 0;
+        print $COLOR_RESET if $st->{color};
+        print "\r\n";
+    }
+
+    sub _editor_handle_resize {
+        my ($st) = @_;
+        return unless _consume_term_resized();
+        ($st->{term_rows}, $st->{term_cols}) = _term_size();
+        _debug_log(sprintf("[resize] term=%dx%d\n", $st->{term_rows}, $st->{term_cols}));
+        _editor_redraw($st);
+    }
+
+    sub _editor_read_raw_byte {
+        my ($st) = @_;
+        return shift @{$st->{pending}} if @{$st->{pending}};
+        while (1) {
+            _editor_handle_resize($st);
+            my $ch;
+            my $n = sysread(STDIN, $ch, 1);
+            if (!defined $n) {
+                if ($! == POSIX::EINTR()) {
+                    _editor_handle_resize($st);
+                    next;
+                }
+                return undef;
+            }
+            return $n > 0 ? $ch : undef;
+        }
+    }
+
+    # Skip 0x16 (Ctrl-V / LNEXT) prefix emitted by Mac OS X Tiger Terminal.app IME commits.
+    sub _editor_read_byte {
+        my ($st) = @_;
+        my $ch = _editor_read_raw_byte($st);
+        if (defined $ch && $ch eq "\x16") {
+            $ch = _editor_read_raw_byte($st);
+            $st->{last_was_lnext} = 1;
+            _debug_log(sprintf("  (LNEXT 0x16 skipped, next byte: %s)\n",
+                defined $ch ? sprintf('%02x', ord($ch)) : 'eof'));
+        } else {
+            $st->{last_was_lnext} = 0;
+        }
+        return $ch;
+    }
+
+    sub _editor_read_csi {
+        my ($st, $first) = @_;
+        my ($params, $final) = ($first, undef);
+        while (1) {
+            my $cx = _editor_read_byte($st);
+            last unless defined $cx;
+            if ($cx =~ /[0-9;:]/) { $params .= $cx; next; }
+            $final = $cx;
+            last;
+        }
+        my $action = _decode_csi_key($params, $final);
+        if ($action eq 'ignore') {
+            _debug_log(sprintf("[input] swallowed CSI: ESC [ %s %s\n",
+                $params, defined $final ? $final : '(eof)'));
+        }
+        return $action;
+    }
+
+    sub _editor_move_vertical {
+        my ($st, $delta, $history_ref) = @_;
+        my $new_pos = _move_cursor_vertical(
+            $st->{redraw_prompt}, $st->{buf}, $st->{pos}, $st->{term_cols}, $delta
+        );
+        if (defined $new_pos) {
+            $st->{pos} = $new_pos;
+            _editor_redraw($st);
+            return;
+        }
+        return unless $st->{use_history};
+        my $n = scalar(@$history_ref);
+        if ($delta < 0 && $st->{hist_idx} > 0) {
+            $st->{saved_buf} = $st->{buf} if $st->{hist_idx} == $n;
+            $st->{hist_idx}--;
+            $st->{buf} = $history_ref->[$st->{hist_idx}];
+        } elsif ($delta > 0 && $st->{hist_idx} < $n) {
+            $st->{hist_idx}++;
+            $st->{buf} = ($st->{hist_idx} == $n) ? $st->{saved_buf} : $history_ref->[$st->{hist_idx}];
+        } else {
+            return;
+        }
+        $st->{pos} = length($st->{buf});
+        _editor_redraw($st);
+    }
+
+    sub _act_submit {
+        my ($st) = @_;
+        _editor_finish_line($st);
+        return (1, $st->{buf});
+    }
+
+    sub _act_ctrl_c {
+        my ($st) = @_;
+        _editor_finish_line($st);
+        return (1, '');
+    }
+
+    sub _act_ctrl_d {
+        my ($st) = @_;
+        return (0) unless $st->{buf} eq '';
+        print $COLOR_RESET if $st->{color};
+        return (1, undef);
+    }
+
+    sub _act_newline {
+        my ($st) = @_;
+        substr($st->{buf}, $st->{pos}, 0) = "\n";
+        $st->{pos} += 1;
+        _editor_redraw($st);
+        return (0);
+    }
+
+    sub _act_backspace {
+        my ($st) = @_;
+        return (0) unless $st->{pos} > 0;
+        my $s = _utf8_prev_pos($st->{buf}, $st->{pos});
+        substr($st->{buf}, $s, $st->{pos} - $s, '');
+        $st->{pos} = $s;
+        _editor_redraw($st);
+        return (0);
+    }
+
+    sub _act_delete {
+        my ($st) = @_;
+        return (0) unless $st->{pos} < length($st->{buf});
+        substr($st->{buf}, $st->{pos}, _utf8_char_len(substr($st->{buf}, $st->{pos}, 1)), '');
+        _editor_redraw($st);
+        return (0);
+    }
+
+    sub _act_esc {
+        my ($st, $was_esc) = @_;
+        if ($was_esc && is_interrupt_watch_active()) {
+            trigger_interrupt();
+            print $COLOR_RESET if $st->{color};
+            return (1, undef);
+        }
+        $st->{prev_esc} = 1;
+        return (0);
+    }
+
+    my %_EDITOR_ACTIONS = (
+        submit    => \&_act_submit,
+        ctrl_c    => \&_act_ctrl_c,
+        ctrl_d    => \&_act_ctrl_d,
+        newline   => \&_act_newline,
+        backspace => \&_act_backspace,
+        delete    => \&_act_delete,
+        esc       => \&_act_esc,
+    );
+
+    my %_RAW_BYTE_ACTION = (
+        3   => 'ctrl_c',
+        4   => 'ctrl_d',
+        8   => 'backspace',
+        127 => 'backspace',
+    );
+
+    sub _editor_apply_action {
+        my ($st, $action, $was_esc) = @_;
+        my $fn = $_EDITOR_ACTIONS{$action};
+        return $fn ? $fn->($st, $was_esc) : (0);
+    }
+
+    sub _editor_move_horizontal {
+        my ($st, $dir) = @_;
+        if ($dir > 0 && $st->{pos} < length($st->{buf})) {
+            $st->{pos} += _utf8_char_len(substr($st->{buf}, $st->{pos}, 1));
+            _editor_redraw($st);
+        } elsif ($dir < 0 && $st->{pos} > 0) {
+            $st->{pos} = _utf8_prev_pos($st->{buf}, $st->{pos});
+            _editor_redraw($st);
+        }
+    }
+
+    sub _editor_handle_csi {
+        my ($st, $was_esc, $history_ref) = @_;
+        my $c3 = _editor_read_byte($st);
+        return (0) unless defined $c3;
+        if ($c3 eq 'C' || $c3 eq 'D') {
+            _editor_move_horizontal($st, ($c3 eq 'C' ? 1 : -1));
+        } elsif ($c3 eq 'A' || $c3 eq 'B') {
+            _editor_move_vertical($st, ($c3 eq 'A' ? -1 : 1), $history_ref);
+        } elsif ($c3 =~ /[0-9;:]/) {
+            return _editor_apply_action($st, _editor_read_csi($st, $c3), $was_esc);
+        }
+        return (0);
+    }
+
+    sub _editor_handle_escape {
+        my ($st, $was_esc, $history_ref) = @_;
+        my $c2 = _editor_read_byte($st);
+        return (0) unless defined $c2;
+        return _editor_apply_action($st, 'newline', $was_esc) if $c2 eq "\r" || $c2 eq "\n";
+        return _editor_apply_action($st, 'esc', 1) if $c2 eq "\x1b" && is_interrupt_watch_active();
+        return _editor_handle_csi($st, $was_esc, $history_ref) if $c2 eq '[';
+        return (0);
+    }
+
+    sub _editor_try_fast_append {
+        my ($st, $char) = @_;
+        return 0 unless $st->{pos} == length($st->{buf}) && $char ne "\n";
+        my $new_full = $st->{redraw_prompt} . decode('UTF-8', $st->{buf}, FB_DEFAULT);
+        my ($nr, $nc) = _walk_position($new_full, $st->{term_cols});
+        return 0 if $nr != $st->{rows_used} - 1 || $nc > $st->{term_cols} - 2;
+        return 0 if defined $st->{start_row} && $st->{start_row} + $nr >= $st->{term_rows};
+        print decode('UTF-8', $char, FB_DEFAULT);
+        $st->{cursor_row} = $nr;
+        return 1;
+    }
+
+    sub _editor_insert_char {
+        my ($st, $ch) = @_;
+        my ($need, $char) = (_utf8_char_len($ch) - 1, $ch);
+        while ($need > 0) {
+            my $cont = _editor_read_byte($st);
+            last unless defined $cont;
+            if ((ord($cont) & 0xC0) != 0x80) {
+                unshift @{$st->{pending}}, $cont;
+                last;
+            }
+            $char .= $cont;
+            $need--;
+        }
+        substr($st->{buf}, $st->{pos}, 0) = $char;
+        $st->{pos} += length($char);
+        _editor_redraw($st) unless _editor_try_fast_append($st, $char);
+    }
+
+    sub _editor_print_prompt {
+        my ($prompt, $color) = @_;
+        if ($color && $prompt =~ /^(\n*)(.*)$/s) {
+            print $1, $color, $2;
+        } elsif ($color) {
+            print $color, $prompt;
+        } else {
+            print $prompt;
+        }
+    }
+
+    sub _editor_init_state {
+        my ($prompt, $use_history, $color, $term_rows, $term_cols, $start_row, $pending_ref) = @_;
+        my $lead_nl = ($prompt =~ /^(\n+)/) ? length($1) : 0;
+        if (defined $start_row && $lead_nl > 0) {
+            $start_row += $lead_nl;
+            $start_row = $term_rows if $start_row > $term_rows;
+        }
+        (my $redraw_prompt = $prompt) =~ s/^\n+//;
+        my $init_row = (_walk_position($redraw_prompt, $term_cols))[0];
+        return {
+            buf => '', pos => 0, hist_idx => scalar(@HISTORY), saved_buf => '',
+            redraw_prompt => $redraw_prompt, color => $color, use_history => $use_history,
+            term_rows => $term_rows, term_cols => $term_cols, start_row => $start_row,
+            rows_used => $init_row + 1, cursor_row => $init_row, pending => $pending_ref,
+            last_was_lnext => 0, prev_esc => 0,
+        };
+    }
+
+    sub _editor_dispatch_byte {
+        my ($st, $ch, $was_esc) = @_;
+        my $b = ord($ch);
+        if ($b == 13 || $b == 10) {
+            return (0) if $st->{last_was_lnext};
+            return _editor_apply_action($st, 'submit', $was_esc);
+        }
+        if (defined $_RAW_BYTE_ACTION{$b}) {
+            return _editor_apply_action($st, $_RAW_BYTE_ACTION{$b}, $was_esc);
+        }
+        return _editor_handle_escape($st, $was_esc, \@HISTORY) if $b == 27;
+        _editor_insert_char($st, $ch);
+        return (0);
+    }
+
+    sub _editor_run_loop {
+        my ($st) = @_;
+        while (1) {
+            my $ch = _editor_read_byte($st);
+            if (!defined $ch) {
+                print $COLOR_RESET if $st->{color};
+                return undef;
+            }
+            my $was_esc = $st->{prev_esc};
+            $st->{prev_esc} = 0;
+            my ($done, $val) = _editor_dispatch_byte($st, $ch, $was_esc);
+            return $val if $done;
+        }
+    }
+
+    # Interactively read input while displaying prompt.
+    # Supports multiline Shift/Alt+Enter, arrow navigation, Backspace, Delete, and history.
+    # Return value: entered bytes (without trailing Enter). undef on EOF (Ctrl-D).
     sub read_line_interactive {
         my ($prompt, $use_history, $color) = @_;
         $use_history = 1 unless defined $use_history;
         $color = '' unless defined $color;
 
         cursor_show();
-
         my $orig_stty = `stty -g`;
         chomp $orig_stty;
         my ($term_rows, $term_cols) = _term_size();
         my $stty_valid = _is_cached_term_valid();
-        # Without -opost, output post-processing (especially ocrnl) may remain active,
-        # turning \r used for redraw into a newline and creating a new line on every keystroke.
         system('stty', 'raw', '-echo', '-opost');
 
-        # Pushback queue for bytes read ahead by mistake, returned to next loop iteration.
-        # Used when a byte thought to be part of a multibyte sequence lacks continuation format (10xxxxxx),
-        # or when CPR query turns out to be genuine user keystrokes. Kept across the entire read_line_interactive
-        # call, so defined before CPR query.
-        my @pending;
-
-        # Continuing input near the bottom of the screen can cause redraws to scroll the terminal,
-        # burning intermediate input states into scrollback history (ANSI clear only affects visible area).
-        # We query cursor start row via CPR, and only when $redraw detects content will exceed
-        # the bottom row do we insert a newline to avoid this (see $redraw below). Normal short responses
-        # insert no extra newlines. When CPR is unsupported/unresponsive, $start_row remains undef and
-        # behavior is unchanged.
-        #
-        # Only run the ESC[500;500H cursor-jump probe when stty size is invalid/unavailable
-        # or on legacy Mac OS X (Darwin <= 9). Otherwise trust stty size and query $start_row
-        # non-destructively via _query_cursor_row (ESC[6n only).
-        my $start_row;
+        my (@pending, $start_row);
         ($term_rows, $term_cols, $start_row) = _resolve_terminal_geometry(
             $term_rows, $term_cols, $stty_valid, \@pending
         );
+        _consume_term_resized();
+        _enable_extended_keys();
 
-        my $buf = '';                    # Raw bytes
-        my $pos = 0;                     # Cursor position (in bytes, always at character boundary)
-        my $hist_idx = scalar(@HISTORY); # History cursor (end of array = new input in progress)
-        my $saved_buf = '';              # Stashed input prior to traversing history
-
-        # Leading newline in $prompt (e.g. "\nUser> ") is only used on initial print.
-        # Including it in redraws would insert newlines on every keystroke.
-        (my $redraw_prompt = $prompt) =~ s/^\n+//;
-
-        # Initial value is the number of rows occupied by redraw_prompt alone (buf empty).
-        my $rows_used = (_walk_position($redraw_prompt, $term_cols))[0] + 1;
-
-        # Row offset of cursor from top of prompt block (0-based).
-        # Needed separately from $rows_used (total block height) because left/right arrows
-        # can move cursor to an earlier row in multiline input. In initial state (empty buf),
-        # cursor is at the end of redraw_prompt.
-        my $cursor_display_row = (_walk_position($redraw_prompt, $term_cols))[0];
-
-        my $redraw = sub {
-            # $buf is raw UTF-8 bytes. Since STDOUT has :encoding(UTF-8) layer,
-            # decode to Perl string before passing, to prevent double-encoding garble.
-            my $text   = decode('UTF-8', $buf, FB_DEFAULT);
-            my $before = decode('UTF-8', substr($buf, 0, $pos), FB_DEFAULT);
-            my $full_text   = $redraw_prompt . $text;
-            my $full_width  = _display_width_chars($full_text);
-            my $cursor_width = _display_width_chars($redraw_prompt . $before);
-            my $end_row = (_walk_position($full_text, $term_cols))[0];
-
-            # Debug logging: records escape sequences sent and underlying calculations.
-            # Only active when CODE_DEBUG_INPUT or CLAUDE_DEBUG_INPUT is set. Comparing sent commands with screen
-            # output helps determine whether an issue is calculation logic or terminal emulation.
-            _debug_log(sprintf(
-                "[redraw] term_cols=%d pos=%d buf_hex=%s rows_used_before=%d full_width=%d cursor_width=%d end_row=%d\n",
-                $term_cols, $pos, unpack('H*', $buf), $rows_used, $full_width, $cursor_width, $end_row
-            ));
-
-            # Lazy bottom-of-screen avoidance: insert newline only at the exact moment
-            # content is about to exceed terminal bottom row (proactively reserving space on every
-            # prompt would leave empty blank lines in scrollback for short inputs).
-            if (defined $start_row && $start_row + $end_row >= $term_rows) {
-                my $overflow = $start_row + $end_row - $term_rows + 1;
-                _debug_log(sprintf("[redraw] lazy headroom: send %d newline(s), start_row was %d\n",
-                    $overflow, $start_row));
-                print "\n" x $overflow, "\r";
-
-                # Send newlines to terminal. Since at bottom row, terminal scrolls.
-                # Amount to move back up must include not only $cursor_display_row but also $overflow rows
-                # just sent by newlines to return to block start.
-                my $back = $cursor_display_row + $overflow;
-                if ($back > 0) {
-                    print "\x1b[" . $back . "A";
-                }
-                my $measured = _query_cursor_row(\@pending);
-                if (defined $measured) {
-                    $start_row = $measured;
-                } else {
-                    # Fallback estimation for environments where CPR is unavailable
-                    $start_row -= $overflow;
-                    $start_row = 1 if $start_row < 1;
-                }
-                _debug_log(sprintf("[redraw] lazy headroom: start_row now %d (measured=%s)\n",
-                    $start_row, defined $measured ? $measured : 'undef'));
-                # Mark cursor as already at block head to prevent duplicate repositioning below.
-                $cursor_display_row = 0;
-            }
-
-            # Move cursor up by $cursor_display_row (where cursor actually was in previous redraw)
-            # and clear from there to end of screen. Must use $cursor_display_row rather than $rows_used
-            # because arrow keys may leave cursor in an earlier row; using $rows_used would move
-            # too far up and erase previous conversation history above prompt.
-            if ($cursor_display_row > 0) {
-                _debug_log(sprintf("[redraw] send: CUU %d\n", $cursor_display_row));
-                print "\x1b[" . $cursor_display_row . "A";
-            }
-            # Render the full line in the input color. The caret is indicated by the
-            # hardware cursor only (repositioned below via CUU/CHA after this render);
-            # SGR 7 is reserved for menu selection rows (models_menu.pl, sessions_menu.pl)
-            # and must never be emitted by the line editor (guarded by t/line_editor_cursor.t).
-            _debug_log(sprintf("[redraw] send: CR + ED0 + text=%s\n", unpack('H*', encode('UTF-8', $full_text))));
-            print "\r\x1b[0J", $color, $full_text;
-
-            $rows_used = $end_row + 1;
-            _debug_log(sprintf("[redraw] rows_used_after=%d\n", $rows_used));
-
-            if ($cursor_width < $full_width) {
-                my ($cur_row, $cur_col) = _walk_position($redraw_prompt . $before, $term_cols);
-                _debug_log(sprintf("[redraw] cursor not at end: cur_row=%d cur_col=%d\n", $cur_row, $cur_col));
-                if ($end_row > $cur_row) {
-                    _debug_log(sprintf("[redraw] send: CUU %d\n", $end_row - $cur_row));
-                    print "\x1b[" . ($end_row - $cur_row) . "A";
-                }
-                _debug_log(sprintf("[redraw] send: CHA %d\n", $cur_col + 1));
-                print "\x1b[" . ($cur_col + 1) . "G";
-                $cursor_display_row = $cur_row;
-            } else {
-                $cursor_display_row = $end_row;
-            }
-        };
-
-        if ($color) {
-            if ($prompt =~ /^(\n*)(.*)$/s) {
-                print $1, $color, $2;
-            } else {
-                print $color, $prompt;
-            }
-        } else {
-            print $prompt;
-        }
+        my $st = _editor_init_state(
+            $prompt, $use_history, $color, $term_rows, $term_cols, $start_row, \@pending
+        );
+        _editor_print_prompt($prompt, $color);
         _debug_log("=== read_line_interactive start ===\n");
 
-        # (@pending queue is shared with CPR query and was defined at function start)
-        my $read_one_byte = sub {
-            return shift @pending if @pending;
-            my $ch;
-            my $n = sysread(STDIN, $ch, 1);
-            return (defined $n && $n > 0) ? $ch : undef;
-        };
-        # Mac OS X Tiger Terminal.app sometimes prefixes bytes with 0x16 (Ctrl-V, traditionally LNEXT)
-        # when delivering text confirmed via IME. Since this program runs in raw mode and does not interpret
-        # LNEXT, unhandled 0x16 would corrupt UTF-8 strings. We skip 0x16 and treat subsequent byte as raw data.
-        my $last_was_lnext = 0;   # Was the previous byte 0x16 (LNEXT)?
-        my $read_byte = sub {
-            my $ch = $read_one_byte->();
-            if (defined $ch && $ch eq "\x16") {
-                $ch = $read_one_byte->();
-                $last_was_lnext = 1;
-                _debug_log(sprintf("  (LNEXT 0x16 skipped, next byte: %s)\n",
-                    defined $ch ? sprintf('%02x', ord($ch)) : 'eof'));
-            }
-            else {
-                $last_was_lnext = 0;
-            }
-            return $ch;
-        };
+        my $result = _editor_run_loop($st);
 
-        my $result;
-        RAW_LOOP: while (1) {
-            my $ch = $read_byte->();
-            if (!defined $ch) {
-                _debug_log("EOF\n");
-                print $COLOR_RESET if $color;
-                $result = undef;
-                last RAW_LOOP;
-            }
-            my $b = ord($ch);
-            _debug_log(sprintf("byte: %02x (%s)\n", $b, ($b >= 0x20 && $b < 0x7f) ? chr($b) : ''));
-
-            if ($b == 13 || $b == 10) {
-                # A newline wrapped in 0x16 (LNEXT) comes from IME confirmation rather than an intentional
-                # Enter keypress to submit. Terminal.app on Tiger sends confirmed text byte-by-byte with 0x16;
-                # confirming during candidate selection could trigger premature submission. Wrapped newlines
-                # are discarded; plain Enter (without 0x16) submits normally.
-                if ($last_was_lnext) {
-                    _debug_log("-> newline via LNEXT: treated as IME-commit, not submit\n");
-                    next RAW_LOOP;
-                }
-                _debug_log(sprintf("-> ENTER, buf hex=%s\n", unpack('H*', $buf)));
-                print $COLOR_RESET if $color;
-                print "\r\n";
-                $result = $buf;
-                last RAW_LOOP;
-            }
-            elsif ($b == 3) {
-                print $COLOR_RESET if $color;
-                print "\r\n";
-                $result = '';
-                last RAW_LOOP;
-            }
-            elsif ($b == 4) {
-                if ($buf eq '') {
-                    print $COLOR_RESET if $color;
-                    $result = undef;
-                    last RAW_LOOP;
-                }
-            }
-            elsif ($b == 127 || $b == 8) {      # Backspace
-                if ($pos > 0) {
-                    my $start = $pos - 1;
-                    $start-- while $start > 0 && (ord(substr($buf, $start, 1)) & 0xC0) == 0x80;
-                    substr($buf, $start, $pos - $start, '');
-                    $pos = $start;
-                    $redraw->();
-                }
-            }
-            elsif ($b == 27) {
-                my $c2 = $read_byte->();
-                next RAW_LOOP unless defined $c2;
-                if ($c2 eq "\x1b" && is_interrupt_watch_active()) {
-                    trigger_interrupt();
-                    print $COLOR_RESET if $color;
-                    $result = undef;
-                    last RAW_LOOP;
-                }
-                if ($c2 eq '[') {
-                    my $c3 = $read_byte->();
-                    next RAW_LOOP unless defined $c3;
-                    if ($c3 eq 'C') {            # →
-                        if ($pos < length($buf)) {
-                            $pos += _utf8_char_len(substr($buf, $pos, 1));
-                            $redraw->();
-                        }
-                    }
-                    elsif ($c3 eq 'D') {         # ←
-                        if ($pos > 0) {
-                            my $start = $pos - 1;
-                            $start-- while $start > 0 && (ord(substr($buf, $start, 1)) & 0xC0) == 0x80;
-                            $pos = $start;
-                            $redraw->();
-                        }
-                    }
-                    elsif ($use_history && $c3 eq 'A') {  # Up arrow: go back in history
-                        if ($hist_idx > 0) {
-                            $saved_buf = $buf if $hist_idx == @HISTORY;
-                            $hist_idx--;
-                            $buf = $HISTORY[$hist_idx];
-                            $pos = length($buf);
-                            $redraw->();
-                        }
-                    }
-                    elsif ($use_history && $c3 eq 'B') {  # Down arrow: go forward in history
-                        if ($hist_idx < @HISTORY) {
-                            $hist_idx++;
-                            $buf = ($hist_idx == @HISTORY) ? $saved_buf : $HISTORY[$hist_idx];
-                            $pos = length($buf);
-                            $redraw->();
-                        }
-                    }
-                    elsif ($c3 =~ /[0-9;]/) {
-                        my $params = $c3;
-                        my $final;
-                        while (1) {
-                            my $cx = $read_byte->();
-                            last unless defined $cx;
-                            if ($cx =~ /[0-9;]/) { $params .= $cx; next; }
-                            $final = $cx;
-                            last;
-                        }
-                        if (defined $final && $final eq '~' && $params eq '3') {
-                            # Delete key (ESC [ 3 ~)
-                            if ($pos < length($buf)) {
-                                substr($buf, $pos, _utf8_char_len(substr($buf, $pos, 1)), '');
-                                $redraw->();
-                            }
-                        }
-                        # Discard everything else (especially $final eq 'R' = delayed CPR cursor position report).
-                        # When prompts start in rapid succession, delayed CPR responses (e.g. "\x1b[32;59R")
-                        # could arrive mixed with input. Consuming the whole CSI sequence here prevents corrupting the buffer.
-                        _debug_log(sprintf("[input] swallowed CSI: ESC [ %s %s\n",
-                            $params, defined $final ? $final : '(eof)'));
-                    }
-                }
-            }
-            else {
-                # Wait until all bytes of a multibyte character arrive before adding to buffer and redrawing,
-                # otherwise decode() will turn incomplete sequences into replacement characters. If subsequent
-                # byte is not a valid UTF-8 continuation byte (10xxxxxx), restore it to pending queue.
-                my $need = _utf8_char_len($ch) - 1;
-                my $char = $ch;
-                while ($need > 0) {
-                    my $cont = $read_byte->();
-                    last unless defined $cont;
-                    _debug_log(sprintf("  continuation byte: %02x\n", ord($cont)));
-                    if ((ord($cont) & 0xC0) != 0x80) {
-                        unshift @pending, $cont;
-                        last;
-                    }
-                    $char .= $cont;
-                    $need--;
-                }
-                substr($buf, $pos, 0) = $char;
-                $pos += length($char);
-
-                # Fast path: when cursor is at end of line (append only) and this character causes
-                # neither line wrap nor scroll-avoidance newline, print the character directly rather than
-                # redrawing the entire line. Full redraw on every keystroke causes noticeable flicker on slow
-                # vintage hardware (reported on PowerBook G4). Redraw only on operations that shift positions
-                # (wrap, insertion, arrows, history, Backspace).
-                my $fast = 0;
-                if ($pos == length($buf)) {
-                    my $new_full = $redraw_prompt . decode('UTF-8', $buf, FB_DEFAULT);
-                    my ($nr, $nc) = _walk_position($new_full, $term_cols);
-                    if ($nr == $rows_used - 1
-                        && $nc <= $term_cols - 2
-                        && !(defined $start_row
-                             && $start_row + $nr >= $term_rows))
-                    {
-                        print decode('UTF-8', $char, FB_DEFAULT);
-                        $cursor_display_row = $nr;
-                        _debug_log(sprintf("[fast] append 1 char, pos=%d nc=%d\n", $pos, $nc));
-                        $fast = 1;
-                    }
-                }
-                $redraw->() unless $fast;
-            }
-        }
-
+        _disable_extended_keys();
         system('stty', $orig_stty) if defined $orig_stty && $orig_stty ne '';
         print $COLOR_RESET if $color;
-
-        if ($use_history && defined $result && $result ne '') {
-            push @HISTORY, $result;
-        }
+        push @HISTORY, $result if $use_history && defined $result && $result ne '';
         cursor_hide();
         return $result;
     }
 }
 
 # Read a single line secret (such as an API key) without echoing to screen.
-# Unlike read_line_interactive, arrow keys are not supported (only key pasting
-# is expected); instead, either Esc or Ctrl+C immediately returns undef to cancel
-# (Esc is standard for canceling uncommitted input, Ctrl+C is standard for interrupting
-# in terminal). Treating standalone ESC as cancel without waiting for following bytes
-# is a simplification valid here because escape sequences like arrow keys do not need
-# to be parsed. In stty raw mode, ISIG is disabled, so Ctrl+C (0x03) arrives as a raw byte.
 # Return value: input string (raw bytes, without newline). undef on cancel.
 sub read_secret_or_cancel {
     my ($prompt) = @_;
@@ -384,38 +425,27 @@ sub _read_prompt_or_cancel {
         system('stty', 'raw', '-echo', '-opost');
     }
 
-    my $buf = '';
-    my $cancelled = 0;
+    my ($buf, $cancelled) = ('', 0);
     while (1) {
         my $ch;
         my $n = sysread(STDIN, $ch, 1);
         last unless defined $n && $n > 0;
         my $b = ord($ch);
-        if ($b == 0x1b || $b == 0x03) {  # Esc or Ctrl+C -> cancel
-            $cancelled = 1;
-            last;
-        }
-        elsif ($b == 0x0d || $b == 0x0a) {  # Enter
-            last;
-        }
-        elsif ($b == 0x7f || $b == 0x08) {  # Backspace/Delete
+        if ($b == 0x1b || $b == 0x03) { $cancelled = 1; last; }
+        elsif ($b == 0x0d || $b == 0x0a) { last; }
+        elsif ($b == 0x7f || $b == 0x08) {
             if (length($buf) > 0) {
                 substr($buf, -1, 1, '');
                 print "\b \b" if $echo && $is_tty;
             }
-        }
-        elsif ($b >= 0x20) {
+        } elsif ($b >= 0x20) {
             $buf .= $ch;
             print $ch if $echo && $is_tty;
         }
     }
 
-    if ($is_tty && defined $orig_stty && $orig_stty ne '') {
-        system('stty', $orig_stty);
-    }
+    system('stty', $orig_stty) if $is_tty && defined $orig_stty && $orig_stty ne '';
     print "\n";
     cursor_hide();
     return $cancelled ? undef : $buf;
 }
-
-

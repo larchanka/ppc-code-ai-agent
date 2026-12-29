@@ -77,9 +77,17 @@
     }
 
     my ($_cached_term_rows, $_cached_term_cols, $_cached_term_valid, $_cached_term_time);
+    my $_term_resized = 0;
     eval {
-        $SIG{WINCH} = sub { $_cached_term_time = 0; } if exists $SIG{WINCH};
+        $SIG{WINCH} = sub { $_cached_term_time = 0; $_term_resized = 1; } if exists $SIG{WINCH};
     };
+
+    # Read and clear the pending SIGWINCH resize flag.
+    sub _consume_term_resized {
+        my $was = $_term_resized ? 1 : 0;
+        $_term_resized = 0;
+        return $was;
+    }
 
     # Return terminal (rows, cols); fallback if unable to obtain or 0.
     #
@@ -277,21 +285,157 @@
     #
     # Terminal wrap uses deferred wrap (does not advance line until next character arrives),
     # so filling exactly $cols columns leaves cursor at the last column of that line.
+    sub _advance_cell {
+        my ($ch, $cols, $row, $used) = @_;
+        return ($row + 1, 0) if $ch eq "\n";
+        my $w = _char_width($ch);
+        return ($row + 1, $w) if $used + $w > $cols;
+        return ($row, $used + $w);
+    }
+
+    sub _walk_cells {
+        my ($text, $cols) = @_;
+        $text =~ s/\x1b\[[0-9;]*[A-Za-z]//g;
+        my ($row, $used) = (0, 0);
+        ($row, $used) = _advance_cell($_, $cols, $row, $used) for split //, $text;
+        return ($row, $used);
+    }
+
     sub _walk_position {
         my ($text, $cols) = @_;
         return (0, 0) if $cols <= 0;
-        $text =~ s/\x1b\[[0-9;]*[A-Za-z]//g;
-        my $row = 0;
-        my $used = 0;  # Cells used in current row (0..cols)
-        for my $ch (split //, $text) {
-            my $w = _char_width($ch);
-            if ($used + $w > $cols) {
-                $row++;
-                $used = 0;
-            }
-            $used += $w;
-        }
+        my ($row, $used) = _walk_cells($text, $cols);
         my $col = ($used == $cols) ? $cols - 1 : $used;
         return ($row, $col);
+    }
+
+    # Wrap decoded editor text with explicit "\r\n" at both explicit "\n" and
+    # soft-wrap boundaries using the exact same cell walk as _walk_position,
+    # preserving ANSI CSI escape sequences verbatim.
+    sub _wrap_editor_text {
+        my ($text, $cols) = @_;
+        return $text if $cols <= 0 || $text eq '';
+        my $out = '';
+        my $used = 0;
+        while ($text =~ /\G(\x1b\[[0-9;]*[A-Za-z]|.)/gcs) {
+            my $tok = $1;
+            if (length($tok) > 1 && substr($tok, 0, 1) eq "\x1b") {
+                $out .= $tok;
+                next;
+            }
+            if ($tok eq "\n") {
+                $out .= "\r\n";
+                $used = 0;
+                next;
+            }
+            my $w = _char_width($tok);
+            if ($used > 0 && $used + $w > $cols) {
+                $out .= "\r\n";
+                $used = 0;
+            }
+            $out .= $tok;
+            $used += $w;
+        }
+        return $out;
+    }
+
+    sub _cursor_positions {
+        my ($prefix, $buf, $cols) = @_;
+        my ($row, $used) = _walk_cells($prefix, $cols);
+        my @points = ([0, $row, ($used == $cols ? $cols - 1 : $used)]);
+        my ($off, $len) = (0, length($buf));
+        while ($off < $len) {
+            my $clen = _utf8_char_len(substr($buf, $off, 1));
+            $clen = $len - $off if $off + $clen > $len;
+            my $chunk = substr($buf, $off, $clen);
+            $off += $clen;
+            my $ch = ($clen == 1 && ord($chunk) < 0x80)
+                ? $chunk
+                : decode('UTF-8', $chunk, FB_DEFAULT);
+            ($row, $used) = _advance_cell($ch, $cols, $row, $used);
+            push @points, [$off, $row, ($used == $cols ? $cols - 1 : $used)];
+        }
+        return \@points;
+    }
+
+    # Compute target UTF-8 byte offset when moving vertically by $delta (-1 Up, +1 Down)
+    # across explicit newlines and soft-wrapped rows. Returns undef at top/bottom visual row.
+    sub _move_cursor_vertical {
+        my ($prefix, $buf, $pos, $cols, $delta) = @_;
+        return undef if $cols <= 0 || !$delta;
+        my $points = _cursor_positions($prefix, $buf, $cols);
+        my ($cur_row, $cur_col) = ($points->[0][1], $points->[0][2]);
+        for my $p (@$points) {
+            ($cur_row, $cur_col) = ($p->[1], $p->[2]) if $p->[0] <= $pos;
+        }
+        my $target_row = $cur_row + $delta;
+        my ($best_off, $best_dist);
+        for my $p (@$points) {
+            next if $p->[1] != $target_row;
+            my $dist = abs($p->[2] - $cur_col);
+            if (!defined $best_dist || $dist < $best_dist) {
+                $best_dist = $dist;
+                $best_off  = $p->[0];
+            }
+        }
+        return $best_off;
+    }
+
+    my %_KITTY_KEY_MAP = (
+        '13:1'  => 'submit',
+        '13:2'  => 'newline',
+        '13:3'  => 'newline',
+        '13:5'  => 'newline',
+        '99:5'  => 'ctrl_c',
+        '100:5' => 'ctrl_d',
+        '27:1'  => 'esc',
+        '127:1' => 'backspace',
+        '8:1'   => 'backspace',
+    );
+
+    sub _decode_kitty_u {
+        my ($params) = @_;
+        return 'ignore' unless $params =~ /^(\d+)(?::\d+)*(?:;(\d+)(?::(\d+))?)?$/;
+        my $code  = $1 + 0;
+        my $mod   = defined $2 ? ($2 + 0) : 1;
+        my $event = defined $3 ? ($3 + 0) : 1;
+        return 'ignore' if $event == 3;
+        my $action = $_KITTY_KEY_MAP{"$code:$mod"};
+        return defined $action ? $action : 'ignore';
+    }
+
+    # Decode extended CSI keyboard sequences (Kitty CSI-u, xterm modifyOtherKeys, Delete).
+    sub _decode_csi_key {
+        my ($params, $final) = @_;
+        return 'ignore' unless defined $params && defined $final;
+        if ($final eq '~') {
+            return 'delete'  if $params eq '3';
+            return 'newline' if $params =~ /^27;(?:2|3|5);13$/;
+            return 'ignore';
+        }
+        return _decode_kitty_u($params) if $final eq 'u';
+        return 'ignore';
+    }
+
+    sub _can_use_extended_keys {
+        my ($is_tty, $is_legacy_darwin) = @_;
+        $is_tty = (-t STDIN && -t STDOUT) ? 1 : 0 unless defined $is_tty;
+        $is_legacy_darwin = _is_legacy_darwin() unless defined $is_legacy_darwin;
+        return ($is_tty && !$is_legacy_darwin) ? 1 : 0;
+    }
+
+    # Enable xterm modifyOtherKeys and Kitty keyboard protocol (flag 1) on modern TTYs.
+    # Skipped when piped or on legacy Mac OS X (Darwin <= 9: Tiger/Leopard Terminal.app).
+    sub _enable_extended_keys {
+        my ($is_tty, $is_legacy_darwin) = @_;
+        return unless _can_use_extended_keys($is_tty, $is_legacy_darwin);
+        print "\x1b[>4;1m\x1b[>1u";
+    }
+
+    # Restore Kitty keyboard protocol and xterm modifyOtherKeys on modern TTYs.
+    sub _disable_extended_keys {
+        my ($is_tty, $is_legacy_darwin) = @_;
+        return unless _can_use_extended_keys($is_tty, $is_legacy_darwin);
+        print "\x1b[<u\x1b[>4;0m";
     }
 }
