@@ -190,8 +190,8 @@ sub complete_interrupted_tool_results {
 }
 
 sub _handle_request_interrupt {
-    my ($session, $content_blocks_ref, $tool_results_ref) = @_;
-    print clear_thinking_line() if -t STDOUT;
+    my ($session, $content_blocks_ref, $tool_results_ref, $skip_clear) = @_;
+    print clear_thinking_line() if !$skip_clear && _is_tty_active();
     cursor_show();
     print $COLOR_RESET;
     if (defined $content_blocks_ref && @$content_blocks_ref) {
@@ -204,14 +204,15 @@ sub _handle_request_interrupt {
 }
 
 sub _execute_response_blocks {
-    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind, $doom) = @_;
+    my ($session, $content_blocks_ref, $tool_results_ref, $prev_kind, $doom, $skip_text) = @_;
     my $printed_code_ai_prompt = 0;
     for my $block (@$content_blocks_ref) {
         if ($block->{type} eq 'text') {
+            next if $skip_text;
             print "\n" unless $printed_code_ai_prompt || (defined $prev_kind && $prev_kind eq 'subagent');
             $printed_code_ai_prompt = 1;
             my $rendered = render_markdown($block->{text});
-            slow_print("$rendered\n");
+            print "$rendered\n";
             print $COLOR_RESET;
             $prev_kind = 'text';
         }
@@ -262,24 +263,22 @@ sub run_request_loop {
             my $current_blocks;
             my @tool_results;
             my $exec_ok = 1;
+            my $stream_started = 0;
             my $turn_ok = eval {
                 die_if_interrupted();
                 auto_compact_session_if_needed($session);
-                my $body = build_request($session->{messages}, \@TOOLS, get_effective_system_prompt());
-                my $resp = call_api($API_URL, build_headers(), MiniJSON::encode($body));
-
-                record_session_api_usage($resp, $session);
-                my @content_blocks = parse_response($resp);
-
-                my $prev_kind = 'prompt';
-                if (-t STDOUT) {
-                    $prev_kind = has_thinking_block(\@content_blocks) ? 'thinking' : 'prompt';
-                    print($prev_kind eq 'thinking' ? finalize_thinking_line($LAST_API_ELAPSED) : clear_thinking_line());
+                my $streamed = is_streaming_enabled();
+                my ($blocks_ref, $prev_kind);
+                if ($streamed) {
+                    ($blocks_ref, $prev_kind) = _run_streaming_turn($session, \@TOOLS, \$stream_started);
+                } else {
+                    my $body = build_request($session->{messages}, \@TOOLS, get_effective_system_prompt());
+                    ($blocks_ref, $prev_kind) = _run_buffered_turn($session, $body);
                 }
 
-                push @{$session->{messages}}, { role => 'assistant', content => \@content_blocks };
-                $current_blocks = \@content_blocks;
-                $exec_ok = _execute_response_blocks($session, \@content_blocks, \@tool_results, $prev_kind, $doom);
+                push @{$session->{messages}}, { role => 'assistant', content => $blocks_ref };
+                $current_blocks = $blocks_ref;
+                $exec_ok = _execute_response_blocks($session, $blocks_ref, \@tool_results, $prev_kind, $doom, $streamed);
                 1;
             };
 
@@ -287,10 +286,11 @@ sub run_request_loop {
                 my $err = $@;
                 $loop_ok = 0;
                 if (is_interrupt_error($err)) {
-                    _handle_request_interrupt($session, $current_blocks, \@tool_results);
+                    _handle_request_interrupt($session, $current_blocks, \@tool_results, $stream_started);
                     last;
                 }
-                print clear_thinking_line() if -t STDOUT;
+                print clear_thinking_line() if !$stream_started && _is_tty_active();
+                print "\n$COLOR_RESET" if $stream_started;
                 cursor_show();
                 print $err;
                 last;

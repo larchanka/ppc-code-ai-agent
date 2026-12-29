@@ -343,7 +343,7 @@ RECORDER
     {
         unlink $log_file if -f $log_file;
         my $cmd = qq{printf "Plan a birthday party\\nexit\\n" | } .
-                  qq{HOME="$e2e_tmp" CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
+                  qq{HOME="$e2e_tmp" CODE_SESSIONS_DIR="$sessions_dir" CLAUDE_SESSIONS_DIR="$sessions_dir" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" CODE_STREAM="0" } .
                   qq{CODE_CURL="$recorder_script" CODE_CACERT="$ENV{CODE_CACERT}" CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                   qq{RECORDER_LOG="$log_file" } .
                   qq{$perl $script 2>&1};
@@ -383,7 +383,7 @@ RECORDER
 
         my $cmd = qq{printf "Configure database cluster\\nexit\\n" | } .
                   qq{HOME="$e2e_tmp2" CODE_SESSIONS_DIR="$sessions_dir2" CLAUDE_SESSIONS_DIR="$sessions_dir2" ANTHROPIC_API_KEY="test-ant-key" CODE_PROVIDER="anthropic" CLAUDE_PROVIDER="anthropic" } .
-                  qq{CODE_SESSION_AUTO_TITLE="0" CLAUDE_SESSION_AUTO_TITLE="0" } .
+                  qq{CODE_SESSION_AUTO_TITLE="0" CLAUDE_SESSION_AUTO_TITLE="0" CODE_STREAM="0" } .
                   qq{CODE_CURL="$recorder_script" CODE_CACERT="$ENV{CODE_CACERT}" CLAUDE_CURL="$recorder_script" CLAUDE_CACERT="$ENV{CLAUDE_CACERT}" } .
                   qq{RECORDER_LOG="$log_file2" } .
                   qq{$perl $script 2>&1};

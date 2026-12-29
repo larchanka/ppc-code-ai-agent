@@ -1,59 +1,84 @@
-# Implementation Plan: Multiline Input, Reliable Long-Line Wrapping, and Shift+Enter Support
+# Implementation Plan: LLM Response Streaming & `slow_print` Removal
 
 ## Overview
-Upgrade the pure-Perl interactive line editor (`src/terminal_geometry.pl` and `src/terminal.pl`) so lines longer than the terminal width always wrap visibly onto subsequent lines without disappearing or corrupting cursor tracking, and so pressing **Shift+Enter** (as well as Alt/Option+Enter fallback on terminals that do not distinguish Shift+Enter) inserts a newline into a multiline buffer instead of submitting the message.
+Replace buffered full-response printing and simulated typing (`slow_print`) with real-time Server-Sent Events (SSE) streaming across all three providers (Anthropic, Gemini, and OpenAI-compatible/local endpoints), paired with a line-buffered Markdown renderer safe for Mac OS X 10.4 Tiger `Terminal.app` and Perl 5.8.6. Non-streaming `call_api()` remains intact for `/models`, session title generation, sub-agents, and explicit opt-out (`CODE_STREAM=0`).
 
 ## Architecture Decisions
-- **Unified Multiline & Soft-Wrap Layout (`src/terminal_geometry.pl`)**:
-  - Extend `_walk_position($text, $cols)` to handle embedded `"\n"` characters (incrementing `$row` and resetting `$used = 0`) alongside soft-wrapping at `$cols` and East Asian double-width characters.
-  - Add `_wrap_editor_text($text, $cols)` using the exact same character-width walk as `_walk_position`, emitting explicit `"\r\n"` at both explicit `"\n"` bytes and soft-wrap boundaries (while preserving ANSI escape sequences verbatim). This guarantees wrapped text is visible even in `-opost` raw mode and on terminals without auto-wrap, eliminates `-opost` staircase output for embedded newlines, and keeps rendered rows 100% aligned with `_walk_position`.
-  - Add `_move_cursor_vertical($prefix, $buf, $pos, $cols, $delta)` to map Up (`-1`) / Down (`+1`) cursor movement across visual rows (both explicit newlines and soft-wrapped rows), preserving column position as closely as possible and returning `undef` at the top/bottom visual row so the editor falls back to history navigation seamlessly.
-- **Extended Keyboard Protocol & CSI Decoding (`src/terminal_geometry.pl`, `src/terminal.pl`)**:
-  - Add `_decode_csi_key($params, $final)` to decode Kitty keyboard protocol (`CSI u`, including `:1`/`:2` press/repeat sub-parameters and ignoring `:3` release), xterm `modifyOtherKeys` (`CSI 27;mod;13~`), and standard Delete (`CSI 3~`), returning semantic actions (`newline`, `submit`, `delete`, `ctrl_c`, `ctrl_d`, `esc`, `backspace`, `ignore`).
-  - Update the CSI parameter reader in `read_line_interactive` to consume `[0-9;:]` so Kitty sub-parameters are never split.
-  - Recognize `\x1b\r` and `\x1b\n` (Alt/Option+Enter / Esc+Enter) as `'newline'` for universal fallback on terminals where Shift+Enter sends plain `\r` (such as default macOS Terminal.app and Mac OS X 10.4 Tiger Terminal.app).
-  - Add `_enable_extended_keys()` / `_disable_extended_keys()` emitting `\x1b[>4;1m\x1b[>1u` on entry and `\x1b[<u\x1b[>4;0m` on exit, strictly gated on `-t STDIN && -t STDOUT && !_is_legacy_darwin()` so piped tests and legacy Tiger/Leopard Terminal.app are completely unaffected.
-- **Terminal Geometry & Redraw Reliability (`src/terminal.pl`, `src/terminal_geometry.pl`)**:
-  - Adjust `$start_row` after `_resolve_terminal_geometry` by the number of leading `\n` characters in `$prompt` (clamped to `$term_rows`) so bottom-of-screen headroom calculations match the actual prompt row.
-  - Fix lazy bottom-of-screen headroom scrolling to account for the distance from the current cursor row to `$term_rows` (`$to_bottom = $term_rows - ($start_row + $cursor_display_row)`), ensuring the screen actually scrolls `$overflow` lines even when the cursor is above the bottom row.
-  - Handle `SIGWINCH` inside `read_line_interactive`: retry `sysread` on `POSIX::EINTR` instead of treating resize as EOF, refresh `($term_rows, $term_cols)`, and trigger a redraw.
-  - Use `$pos < length($buf)` (instead of `$cursor_width < $full_width`) in `$redraw` to decide whether caret repositioning (`CUU` + `CHA`) is needed.
-  - Move the cursor down to the last visual row (`$rows_used - 1 - $cursor_display_row`) before emitting `$COLOR_RESET` and `"\r\n"` on Enter and Ctrl+C so subsequent output never overwrites lower lines of multiline input.
-- **Perl 5.8.6 & 500-Line Constraints**:
-  - Place layout, vertical movement, resize tracking, and CSI key decoding helpers in `src/terminal_geometry.pl` (~420 lines) so both `src/terminal_geometry.pl` and `src/terminal.pl` (~470 lines) remain well under the 500-line limit without needing to alter `build.pl` or `t/build.t`.
-  - Keep all code 100% pure Perl 5.8.6 with zero external dependencies and preserve raw-byte STDIN handling.
+- **Pure-Perl 5.8.6 Non-Blocking SSE Transport (`src/transport_stream.pl`)**:
+  - Spawn the bundled PowerPC `curl` (`8.10.1`) via `pipe` + `fork` + `exec` with `-K $tmp_config` (`no-buffer`, `include`, `silent`, `show-error`, plus `cacert` for `https://`).
+  - Read raw bytes from the child pipe via `select()` (50ms slice) + `sysread()`, never attaching `:encoding(UTF-8)` to the pipe handle (avoiding Perl 5.8.6 multibyte boundary corruption).
+  - Parse HTTP status/headers from `--include` output (skipping `100 Continue` / proxy `200 Connection established` intermediate status blocks). On non-2xx responses, buffer the error body and die with `API error (HTTP $code): $body\n` so existing `_is_retryable_error()` and retry logic work unchanged before any tokens are printed. Once any stream output is emitted, mid-stream retries are disabled.
+  - Split raw SSE bytes on ASCII `\n` (`0x0A`), decode each complete line with `decode('UTF-8', $line, FB_DEFAULT)`, and dispatch SSE events (`event:`, `data:`) on blank-line boundaries.
+  - Poll `check_interrupt()` on every `select()` slice so double-`Esc` immediately terminates `curl`, cleans up temp files, and throws `__INTERRUPTED__\n`.
+  - Keep the live thinking timer updating until the first text token is printed; fall back to synchronous `call_api()` if `fork()` is unavailable.
+- **Provider-Agnostic Stream Parser (`src/providers_stream.pl`)**:
+  - `get_stream_api_url($provider, $api_url)` and `build_stream_request($messages, $tools, $system, $max_tokens)`:
+    - **Anthropic**: `stream => $MiniJSON::TRUE` on `/v1/messages`.
+    - **Gemini**: rewrite `:generateContent` to `:streamGenerateContent?alt=sse`.
+    - **OpenAI / local**: `stream => $MiniJSON::TRUE` (and `stream_options => { include_usage => $MiniJSON::TRUE }` when appropriate, tolerating local servers that omit usage).
+  - `create_stream_parser($provider, $callbacks)` accumulates deltas into canonical internal blocks (`text`, `thinking`, `tool_use`), invokes `on_text` / `on_thinking` callbacks immediately, and `finalize_stream_parser($parser)` returns `(\@content_blocks, $synthetic_resp)` matching the exact contract of `parse_response()` + `record_session_api_usage()` + `is_response_truncated()`.
+- **Line-Buffered Streaming Markdown (`src/markdown_stream.pl`)**:
+  - Reuse line/fence/table helpers from `src/markdown.pl` (`_format_block_line`, `_format_code_block_line`, `_format_code_fence_header`, `_flush_markdown_table_buf`).
+  - Buffer incoming text deltas until `\n`, then format and flush each completed line immediately. Only buffer multi-line pipe tables (`|...|`) until the first non-table line or stream flush.
+  - Never use ANSI cursor-up / line-overwriting redraws, ensuring clean output on vintage Mac OS X 10.4 Tiger `Terminal.app` with line wrapping and scrollback.
+- **500-Line Limit & Module Layout**:
+  - Keep `src/main.pl` (currently 495 lines) under the 500-line cap by placing new subsystems in dedicated modules (`src/transport_stream.pl`, `src/providers_stream.pl`, `src/markdown_stream.pl`) registered in `build.pl` (in the middle of `@MODULES`, preserving `t/build.t` invariants).
+- **Remove `slow_print` & `CODE_TYPE_DELAY`**:
+  - Remove `slow_print()` from `src/ui.pl` and its sole call site in `src/main.pl` (non-streaming fallback prints `$rendered\n` directly).
+  - Update affected tests and documentation (`README.md`, `README.txt`, `context/`).
+  - Provide `CODE_STREAM=0` (default `1`) as a clean fallback for non-streaming / quirky local OpenAI servers.
+
+## Dependency Graph
+```
+src/markdown.pl (existing helpers)
+    └── src/markdown_stream.pl (Task 1)
+                                          \
+src/transport.pl + src/interrupt.pl        \
+    └── src/transport_stream.pl (Task 2)    ├──▶ src/main.pl + src/header.pl (Task 4) ──▶ Remove slow_print (Task 5) ──▶ Docs & Build (Task 6)
+                                           /
+src/providers_request.pl + _response.pl   /
+    └── src/providers_stream.pl (Task 3) /
+```
 
 ## Task List
 
-### Phase 1: Foundation — Geometry, Wrapping, Vertical Navigation & CSI Key Decoding
-- [x] Task 1: Extend `src/terminal_geometry.pl` with multiline `_walk_position`, `_wrap_editor_text`, `_move_cursor_vertical`, `_consume_term_resized`, `_decode_csi_key`, and extended-key TTY helpers
+### Phase 1: Foundation (Streaming Markdown & SSE Transport)
+- [x] Task 1: Add line-buffered streaming Markdown renderer (`src/markdown_stream.pl`)
+- [x] Task 2: Add non-blocking `curl` SSE streaming transport (`src/transport_stream.pl`)
 
 ### Checkpoint: Foundation
-- [x] `perl build.pl` succeeds cleanly
-- [x] `perl scripts/check_minimum_version.pl --perl 5.008006 code-agent.pl build.pl scripts/check_minimum_version.pl src/*.pl scripts/*.pl` passes
-- [x] `perl scripts/check_line_limit.pl` passes
+- [x] `prove -I. t/markdown_stream.t t/transport_stream.t` passes
+- [x] `perl build.pl && perl build.pl --check` succeeds
+- [x] Perl 5.8.6 compatibility and 500-line checks pass
 
-### Phase 2: Core Editor — Multiline Rendering, Shift+Enter, Navigation & Resize Resilience
-- [x] Task 2: Update `read_line_interactive` in `src/terminal.pl` for multiline rendering (`_wrap_editor_text`), `$start_row`/headroom fixes, `SIGWINCH`/`EINTR` handling, Shift+Enter / Alt+Enter newline insertion, vertical Up/Down navigation, and cursor-to-bottom on submit/cancel
+### Phase 2: Provider SSE Adapters & Main Loop Integration
+- [x] Task 3: Add Anthropic, Gemini, and OpenAI SSE stream request/parser adapters (`src/providers_stream.pl`)
+- [x] Task 4: Wire streaming into `run_request_loop` (`src/main.pl`, `src/header.pl`) with `CODE_STREAM` toggle and double-`Esc` interrupt handling
 
-### Checkpoint: Core Editor
-- [x] `perl build.pl` succeeds cleanly
-- [x] Existing terminal tests pass (`prove -I. t/line_editor_cursor.t t/terminal_size_probe.t`)
+### Checkpoint: End-to-End Streaming
+- [x] Full test suite passes (`prove -I. t/*.t`)
+- [x] Streaming works for text, thinking, and tool calls across all 3 providers in mocked end-to-end tests
+- [x] Double-`Esc` mid-stream interrupt cleans up child `curl`, resets ANSI state, and preserves session integrity
 
-### Phase 3: Tests, Verification & Context Maintenance
-- [x] Task 3: Add comprehensive unit and end-to-end tests in `t/multiline_input.t` and update `t/line_editor_cursor.t` Test 2 for post-Enter cursor-to-bottom movement
-- [x] Task 4: Rebuild `code-agent.pl`, refresh `context/` symbol graph/signatures, and run full verification suite
+### Phase 3: Remove `slow_print`, Update Tests & Docs
+- [x] Task 5: Remove `slow_print` and `CODE_TYPE_DELAY` from `src/ui.pl` and `src/main.pl`, and update affected tests
+- [x] Task 6: Update `README.md`, `README.txt`, rebuild `code-agent.pl`, run full verification suite, and refresh `context/` graphs
 
 ### Checkpoint: Complete
-- [x] All tests pass (`prove -I. t/*.t`)
-- [x] `perl build.pl --check`, `perl scripts/check_line_limit.pl`, and `perl scripts/check_minimum_version.pl` pass
+- [x] All acceptance criteria met
+- [x] `perl build.pl --check`, `perl -c code-agent.pl`, `check_minimum_version.pl`, `check_line_limit.pl`, `prove -I. t/*.t`, and `verify_context.py` all pass
 - [x] Ready for review
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Sending `\x1b[>4;1m` (modifyOtherKeys) on Mac OS X 10.4 Tiger Terminal.app could be misparsed as SGR `4;1m` (bold + underline) | High | Gate `_enable_extended_keys()` / `_disable_extended_keys()` on `-t STDIN && -t STDOUT && !_is_legacy_darwin()`. Tiger users still have Alt/Option+Enter (`\x1b\r`) fallback. |
-| Existing `t/line_editor_cursor.t` Test 2 asserts `\x1b[1A\x1b[19G\r\n\z` without cursor-down before `\r\n` on Enter | Medium | Update Test 2 to assert the expected `\x1b[1B` cursor-to-bottom move before `\r\n\z` while preserving all SGR-7, CHA, and CUU assertions. |
-| `src/terminal.pl` (421 lines) exceeds 500-line limit | Medium | Place pure helpers (`_wrap_editor_text`, `_move_cursor_vertical`, `_decode_csi_key`, extended-key helpers) in `src/terminal_geometry.pl` and verify with `perl scripts/check_line_limit.pl` after each phase. |
-| Kitty keyboard protocol flag 1 encodes Ctrl+C / Ctrl+D / Esc as CSI-u sequences | High | Explicitly decode `\x1b[99;5u` (Ctrl+C), `\x1b[100;5u` (Ctrl+D), `\x1b[27u` (Esc), `\x1b[13u` (Enter), and `\x1b[127u`/`\x1b[8u` (Backspace) in `_decode_csi_key` and wire them in `read_line_interactive`. |
-| Plain `\n` (`0x0a`) in piped input / `t/terminal_size_probe.t` must still submit | High | Keep raw `0x0d` and `0x0a` as Submit; only Shift+Enter (`\x1b[13;2u`, `\x1b[27;2;13~`), Alt/Ctrl+Enter (`\x1b[13;3u`, `\x1b[13;5u`, `\x1b[27;3;13~`, `\x1b[27;5;13~`), and `\x1b\r` / `\x1b\n` insert a newline. |
+| Perl 5.8.6 `:encoding(UTF-8)` corrupts multibyte chars split across `sysread` chunks | High | Keep `curl` pipe strictly raw bytes; split on `\n` (`0x0A`) and `decode('UTF-8', $line, FB_DEFAULT)` per complete SSE line. |
+| `curl --include` emits `HTTP/1.1 100 Continue` or proxy `200 Connection established` before final status | Med | Parse header blocks in a loop until a non-`1xx` / non-`Connection established` status block is reached. |
+| Local OpenAI-compatible servers reject `stream_options` or omit `usage` in SSE chunks | Med | Keep `usage` optional in OpenAI stream parser (defaulting to 0s) and allow `CODE_STREAM=0` fallback; test both with and without `usage` chunk. |
+| `src/main.pl` exceeds 500-line limit (currently 495 lines) | High | Keep streaming orchestration helpers in `src/transport_stream.pl` / `src/providers_stream.pl` / `src/markdown_stream.pl` so `src/main.pl` stays <= 500 lines. |
+| Mid-stream double-`Esc` leaves orphan `curl` process or broken `tool_use`/`tool_result` history | High | `kill('TERM', $pid)` + `waitpid` in transport; only push assistant turn / complete tool pairs cleanly on interrupt, matching existing `_handle_request_interrupt`. |
+
+## Open Questions
+- **Line-buffered vs raw token streaming**: The plan uses **line-buffered streaming Markdown** (flushes each line as soon as `\n` arrives, buffering only pipe tables) so Tiger `Terminal.app` gets full Markdown formatting without ANSI cursor-rewrite glitches. Confirm if you prefer this over raw unformatted token-by-token streaming.
+- **OpenAI `stream_options`**: Should we include `stream_options => { include_usage => true }` by default for OpenAI-compatible endpoints (works on OpenAI, Ollama, llama.cpp, vLLM; very old proxies might ignore or reject unknown fields), or omit it unless needed?
+- **`CODE_STREAM` env var**: Defaulting to streaming enabled (`CODE_STREAM=1`, opt-out via `CODE_STREAM=0`) — confirm if that matches your expectation.

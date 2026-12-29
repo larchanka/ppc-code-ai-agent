@@ -157,6 +157,7 @@ our ($SUBAGENT_MAX_TURNS, $CURRENT_SUBAGENT_TYPE);
         my $confirm_calls = 0;
 
         no warnings qw(redefine once);
+        local $ENV{CODE_STREAM}            = '0';
         local *auto_compact_session_if_needed = sub { };
         local *build_request               = sub { return {} };
         local *build_headers               = sub { return [] };
@@ -366,6 +367,7 @@ our ($SUBAGENT_MAX_TURNS, $CURRENT_SUBAGENT_TYPE);
         local *build_request                 = sub { return {} };
         local *build_headers                 = sub { return [] };
         local *get_effective_system_prompt   = sub { return '' };
+        local $ENV{CODE_STREAM}              = '0';
         local *record_session_api_usage      = sub { };
         local *record_session_tool_call      = sub { };
         local *record_session_subagent_call  = sub { };

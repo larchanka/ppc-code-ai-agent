@@ -69,8 +69,8 @@ Chat naturally or enter slash commands at the prompt:
 
 Keyboard shortcuts:
 - Esc x 2 (within 0.5s) : Interrupt an in-progress request cleanly and return
-                          to the User> prompt (stops API calls, shell/fetch_url
-                          processes, MCP tasks, slow_print, and sub-agents)
+                          to the User> prompt (stops streaming/API calls,
+                          shell/fetch_url processes, MCP tasks, and sub-agents)
 - Left / Right Arrow    : Move cursor in the input line (UTF-8 aware)
 - Up / Down Arrow       : Cycle session history (or navigate /models, /sessions)
 - Esc / Ctrl-C          : Cancel interactive menus (/models, /sessions) or setup
@@ -188,7 +188,7 @@ All CODE_* settings fall back automatically to legacy CLAUDE_* variables:
 - OPENAI_API_KEY                : OpenAI/local key ("none" if unused)
 - CODE_MODEL                    : Override active model name
 - CODE_AUTO_MODE                : "1" autonomous, "0" manual confirmations
-- CODE_TYPE_DELAY               : Typewriter delay sec/char ("0" = instant)
+- CODE_STREAM                   : Real-time SSE streaming ("1" = on, "0" = off)
 - CODE_MAX_RETRIES              : Max LLM API retries (default: 3)
 - CODE_RETRY_DELAY              : Seconds between retries (default: 5)
 - CODE_AUTO_COMPACT             : Enable auto compaction (default: 1)

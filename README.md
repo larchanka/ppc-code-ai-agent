@@ -67,7 +67,7 @@ Most modern AI coding agents assume multi-gigabyte RAM budgets and heavy Node.js
 - **Autonomous Sub-Agents**: Delegates complex tasks to specialized sub-agents with isolated conversation contexts (`plan` for read-only exploration and `build` for implementation), preserving context tokens and displaying progress in an indented tree view.
 - **Automatic LLM Call Retries**: Resilient transport layer that automatically retries failed or transient LLM API calls up to **3 retries** with a **5-second** delay between attempts (configurable via `CODE_MAX_RETRIES` and `CODE_RETRY_DELAY`, with backward-compatible fallback to `CLAUDE_*`).
 - **Safety Modes & Persistent Sessions**: Switch between **Manual Mode** (`/manual`, requiring confirmation for disk writes, shell commands, and MCP calls) and **Autonomous Mode** (`/auto`), with automatic session saving, LLM auto-titling, `/sessions` switcher, and `/new` resets.
-- **80-Column Terminal UX & Double-`Esc` Interrupt**: Built-in VT100 line editor with history navigation, arrow keys, terminal-aware Markdown rendering, an optional typewriter effect (`slow_print`), and quick double-`Esc` (`Esc` twice within `0.5s`) to interrupt in-flight requests cleanly — tuned for both vintage `Terminal.app` and minimal Linux TTY/SSH sessions.
+- **80-Column Terminal UX, Real-Time Streaming & Double-`Esc` Interrupt**: Built-in VT100 line editor with history navigation, arrow keys, real-time SSE response streaming across Anthropic, Gemini, and OpenAI-compatible endpoints with line-buffered terminal-aware Markdown rendering (configurable via `CODE_STREAM`), and quick double-`Esc` (`Esc` twice within `0.5s`) to interrupt in-flight requests cleanly — tuned for both vintage `Terminal.app` and minimal Linux TTY/SSH sessions.
 
 ---
 
@@ -187,7 +187,7 @@ Available commands:
 
 | Shortcut | Context | Action |
 | :--- | :--- | :--- |
-| **`Esc` × 2** (within `0.5s`) | Active request | Interrupts the current request where it is (stops API calls, shell/`fetch_url` child processes, MCP tasks, `slow_print`, prompts, and sub-agents), pairs pending `tool_use` blocks, saves the session, and returns to `User>`. |
+| **`Esc` × 2** (within `0.5s`) | Active request | Interrupts the current request where it is (stops streaming/API calls, shell/`fetch_url` child processes, MCP tasks, prompts, and sub-agents), pairs pending `tool_use` blocks, saves the session, and returns to `User>`. |
 | **`Left` / `Right` Arrow** | `User>` prompt | Moves the cursor character-by-character within the input line (UTF-8 aware). Caret position is shown by the terminal cursor; the editor has no text selection (no highlight). |
 | **`Up` / `Down` Arrow** | `User>` prompt / Menus | Cycles command history at `User>`, or moves selection in `/models` and `/sessions` menus. |
 | **`Backspace` / `Delete`** | `User>` prompt | Deletes the character before (`Backspace`) or under (`Delete`) the cursor. |
@@ -435,15 +435,15 @@ graph TD
     GeminiBuild --> JSONEncode
     OpenAIBuild --> JSONEncode
     
-    JSONEncode --> Transport["call_api()<br/>(System curl or Bundled PPC TLS curl + cacert.pem)"]
+    JSONEncode --> Transport["call_api_stream() / call_api()<br/>(System curl or Bundled PPC TLS curl + cacert.pem)"]
     Transport --> Cloud["Remote API / LAN LLM<br/>(TLS 1.2 / TLS 1.3)"]
     Cloud --> Transport
     
-    Transport --> JSONDecode["MiniJSON::decode()"]
-    JSONDecode --> RespParse["parse_response()"]
+    Transport --> JSONDecode["MiniJSON::decode() / SSE Stream Parser"]
+    JSONDecode --> RespParse["parse_response() / finalize_stream_parser()"]
     
     RespParse --> Decision{"Response Type"}
-    Decision -->|Text| SlowPrint["slow_print() Vintage Typing"]
+    Decision -->|Text| StreamOut["Line-Buffered Streaming Markdown"]
     Decision -->|Tool Use| ToolGate["confirm_tool()"]
     
     ToolGate -->|Approved / /auto| T1["read_file"]
@@ -573,8 +573,8 @@ export GEMINI_API_KEY="AIzaSy..."
 # Autonomous mode: "1" to enable without confirmation, "0" for manual confirmations
 # export CODE_AUTO_MODE="0"
 
-# Typewriter print delay (seconds per char; set to "0" to disable typing effect)
-# export CODE_TYPE_DELAY="0.005"
+# Real-time SSE response streaming ("1" enabled by default, "0" to disable)
+# export CODE_STREAM="1"
 
 # Automatic API retry settings (max retries on error and delay in seconds between retries)
 # export CODE_MAX_RETRIES="3"
@@ -618,7 +618,7 @@ export GEMINI_API_KEY="AIzaSy..."
 | `CODE_FETCH_MAX_OUTPUT` | Maximum HTTP response body size in bytes for `fetch_url` before truncation | `32768` (32 KB) | `CLAUDE_FETCH_MAX_OUTPUT`, `FETCH_MAX_OUTPUT` |
 | `CODE_CURL` | Custom path to a TLS 1.2+ capable `curl` binary | Auto-detected / bundled toolchain | `CLAUDE_CURL` |
 | `CODE_CACERT` | Custom path to Mozilla root CA certificate bundle (`cacert.pem`) | Auto-detected / `$BUILD_DIR/src/cacert.pem` | `CLAUDE_CACERT` |
-| `CODE_TYPE_DELAY` | Simulated typing speed in seconds per character (`0` = instant) | `0` (instant; e.g. `0.005` for retro typing) | `CLAUDE_TYPE_DELAY` |
+| `CODE_STREAM` | Enable real-time SSE response streaming (`1` = enabled, `0`/`false`/`no`/`off` = buffered non-streaming) | `1` (enabled) | `CLAUDE_STREAM` |
 | `CODE_SESSIONS_DIR` | Custom directory path for saved conversation sessions | `~/.code-agent/sessions` | `CLAUDE_SESSIONS_DIR` |
 | `CODE_MAX_SESSIONS` | Maximum saved sessions before auto-pruning oldest by `updated_at` | `100` | `CLAUDE_MAX_SESSIONS` |
 | `CODE_SESSION_AUTO_TITLE` | Automatic background LLM session titling (`1` = enabled, `0` = disabled) | `1` | `CLAUDE_SESSION_AUTO_TITLE` |

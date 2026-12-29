@@ -281,6 +281,12 @@ our $VERSION = '1.4.16';
 # confirmation (write_file, run_shell) execute immediately without prompting.
 our $AUTO_MODE = env_lookup('CODE_AUTO_MODE', 'CLAUDE_AUTO_MODE') ? 1 : 0;
 
+sub is_streaming_enabled {
+    my $raw = env_lookup('CODE_STREAM', 'CLAUDE_STREAM');
+    return 1 unless defined $raw;
+    return ($raw =~ /^\s*(?:0|false|no|off)\s*$/i) ? 0 : 1;
+}
+
 # Default shell execution timeout in seconds. Overridable via CODE_SHELL_TIMEOUT,
 # CLAUDE_SHELL_TIMEOUT, SHELL_TIMEOUT, or per-call timeout parameter.
 my $env_shell_timeout = env_lookup('CODE_SHELL_TIMEOUT', 'CLAUDE_SHELL_TIMEOUT', 'SHELL_TIMEOUT');

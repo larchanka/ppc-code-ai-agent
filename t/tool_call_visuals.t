@@ -236,9 +236,12 @@ is(tool_call_gap('bogus'),    '',   'tool_call_gap: unknown kind returns empty s
         'main loop no longer prints an unconditional blank line before each tool call');
     like($src, qr/print tool_call_gap\(\$prev_kind\) \. format_tool_call\(/,
         'main loop prints tool_call_gap($prev_kind) before each tool call');
-    like($src, qr/my \$prev_kind = 'prompt';/, 'main loop initialises $prev_kind to prompt');
-    like($src, qr/\$prev_kind = has_thinking_block\(\\\@content_blocks\) \? 'thinking' : 'prompt';/,
-        'main loop tracks thinking kind');
+    open(my $sfh, '<', "$root_dir/src/providers_stream.pl") or die "cannot read src/providers_stream.pl: $!";
+    my $stream_src = do { local $/; <$sfh> };
+    close $sfh;
+    like($stream_src, qr/my \$prev_kind = .*'prompt'/, 'turn runner initialises $prev_kind to prompt');
+    like($stream_src, qr/has_thinking_block\([^)]+\)\)?\s*\?\s*'thinking'\s*:\s*'prompt'/,
+        'turn runner tracks thinking kind');
     like($src, qr/\$prev_kind = 'text';.*\$prev_kind = .*'tool'/s,
         'main loop tracks text and tool kinds');
 }

@@ -24,6 +24,7 @@ sub with_watch_pipe {
 
 sub run_loop_capturing {
     my ($session, $rd) = @_;
+    local $ENV{CODE_STREAM} = '0';
     my $out = '';
     open my $fh, '>', \$out or die "open scalar failed: $!";
     my $prev_fh = select($fh);
@@ -199,62 +200,50 @@ with_watch_pipe(sub {
     close $wr;
 }
 
-# Slice 7: slow_print stops printing and throws __INTERRUPTED__ when interrupted
+# Slice 7: Streaming turn stops mid-stream and cleans up on double-Esc
 {
-    local $ENV{CODE_TYPE_DELAY} = 0;
-    local $ENV{CLAUDE_TYPE_DELAY} = 0;
+    local $ENV{CODE_STREAM}       = '1';
+    local $ENV{CODE_TEST_TTY}     = '0';
+    local $ENV{ANTHROPIC_API_KEY} = 'test-key';
+    configure_provider('anthropic');
 
     pipe(my $rd, my $wr) or die "pipe failed: $!";
-    begin_interrupt_watch($rd);
-    syswrite($wr, "\x1b\x1b");
+    my $session = {
+        messages => [{ role => 'user', content => 'stream test' }],
+        stats    => {},
+    };
 
-    my $out = '';
-    open my $fh, '>', \$out or die "open scalar failed: $!";
-    my $prev_fh = select($fh);
-    eval { slow_print("hello world") };
-    my $err = $@;
-    select($prev_fh);
-    close $fh;
-
-    ok(is_interrupt_error($err), 'slow_print with delay=0 throws __INTERRUPTED__ when interrupted');
-    is($out, '', 'slow_print with delay=0 prints nothing when already interrupted');
-
-    end_interrupt_watch();
-    close $rd;
-    close $wr;
-}
-
-{
-    local $ENV{CODE_TYPE_DELAY} = 0.05;
-    local $ENV{CLAUDE_TYPE_DELAY} = 0.05;
-
-    pipe(my $rd, my $wr) or die "pipe failed: $!";
-    begin_interrupt_watch($rd);
-
-    my $pid = fork();
-    die "fork failed: $!" unless defined $pid;
-    if ($pid == 0) {
-        close $rd;
-        select(undef, undef, undef, 0.08);
+    no warnings qw(redefine once);
+    local *auto_compact_session_if_needed = sub { };
+    local *call_api_stream = sub {
+        my ($url, $headers, $body_json, $on_event, $opts) = @_;
+        $on_event->('content_block_start', MiniJSON::encode({
+            type => 'content_block_start', index => 0,
+            content_block => { type => 'text', text => '' },
+        }));
+        $on_event->('content_block_delta', MiniJSON::encode({
+            type => 'content_block_delta', index => 0,
+            delta => { type => 'text_delta', text => "Partial line\n" },
+        }));
         syswrite($wr, "\x1b\x1b");
-        close $wr;
-        POSIX::_exit(0);
-    }
+        die_if_interrupted();
+        return 1;
+    };
 
-    my $input = "abcdefghij1234567890";
     my $out = '';
     open my $fh, '>', \$out or die "open scalar failed: $!";
     my $prev_fh = select($fh);
-    eval { slow_print($input) };
+    eval { run_request_loop($session, $rd) };
     my $err = $@;
     select($prev_fh);
     close $fh;
 
-    waitpid($pid, 0);
-    ok(is_interrupt_error($err), 'slow_print throws __INTERRUPTED__ when interrupted mid-output');
-    ok(length($out) > 0 && length($out) < length($input), 'slow_print stops mid-output (' . length($out) . '/' . length($input) . ' chars)');
+    is($err, '', 'streaming interrupt handled cleanly by run_request_loop');
+    is(is_interrupt_watch_active(), 0, 'watch deactivated after streaming interrupt');
+    like($out, qr/Partial line/, 'streamed output before interrupt is preserved');
+    like($out, qr/\* Interrupted by user\./, 'prints Interrupted by user. on streaming interrupt');
+    is(scalar(@{$session->{messages}}), 1, 'no partial assistant message left after streaming interrupt');
 
-    end_interrupt_watch();
     close $rd;
     close $wr;
 }
@@ -364,7 +353,7 @@ with_watch_pipe(sub {
     close $wr;
 }
 
-# Slice 11: slow_print interrupt with pending tool_use, non-interrupt error, and normal completion
+# Slice 11: pre-tool interrupt with pending tool_use, non-interrupt error, and normal completion
 {
     pipe(my $rd, my $wr) or die "pipe failed: $!";
     my $session = {
@@ -385,13 +374,13 @@ with_watch_pipe(sub {
             { type => 'tool_use', id => 'tu_sp', name => 'run_shell', input => { command => 'ls' } },
         );
     };
-    local *slow_print = sub { die "__INTERRUPTED__\n" };
+    local *render_markdown = sub { die "__INTERRUPTED__\n" };
 
     my $out = run_loop_capturing($session, $rd);
 
-    is(is_interrupt_watch_active(), 0, 'watch deactivated after slow_print interrupt');
-    like($out, qr/\* Interrupted by user\./, 'prints Interrupted by user. on slow_print interrupt');
-    is($session->{messages}[-1]{role}, 'user', 'pending tool_use gets tool_result user message after slow_print interrupt');
+    is(is_interrupt_watch_active(), 0, 'watch deactivated after pre-tool interrupt');
+    like($out, qr/\* Interrupted by user\./, 'prints Interrupted by user. on pre-tool interrupt');
+    is($session->{messages}[-1]{role}, 'user', 'pending tool_use gets tool_result user message after pre-tool interrupt');
     is($session->{messages}[-1]{content}[0]{tool_use_id}, 'tu_sp', 'pending tool_use tu_sp paired');
     is($session->{messages}[-1]{content}[0]{content}, 'Interrupted by user.', 'pending tool_use marked Interrupted by user.');
 
