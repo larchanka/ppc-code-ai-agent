@@ -308,34 +308,6 @@ sub format_subagent_finish {
     return "${c_sub}  └── [Sub-agent: $subagent_type]${c_reset} ${c_dim}$status in $turns turn(s)${c_reset}\n\n";
 }
 
-
-sub slow_print {
-    my ($text) = @_;
-    return unless defined $text && length $text;
-    die_if_interrupted() if defined &die_if_interrupted;
-    my $delay = env_lookup('CODE_TYPE_DELAY', 'CLAUDE_TYPE_DELAY');
-    $delay = 0 unless defined $delay;
-    $delay = 0 + $delay;
-    if ($delay <= 0) {
-        print $text;
-        return;
-    }
-    my $has_die   = defined &die_if_interrupted;
-    my $has_sleep = defined &interruptible_sleep;
-    while ($text =~ /(\x1b\[[0-9;]*[A-Za-z]|.)/sg) {
-        die_if_interrupted() if $has_die;
-        my $tok = $1;
-        print $tok;
-        next if length($tok) > 1; # ANSI escape sequence: no delay
-        my $d = $tok eq "\n" ? $delay * 12 : $delay;
-        if ($has_sleep) {
-            interruptible_sleep($d);
-        } else {
-            select(undef, undef, undef, $d);
-        }
-    }
-}
-
 sub show_banner {
     my ($out_fh) = @_;
     $out_fh ||= \*STDOUT;
