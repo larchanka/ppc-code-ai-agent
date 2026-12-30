@@ -327,4 +327,78 @@ subtest 'read_line_interactive double-Esc during active interrupt watch' => sub 
     is(is_interrupted(), 0, 'double-Esc does not set interrupted flag when interrupt watch is inactive');
 };
 
+# Helper to run _query_cursor_pos against a forked writer that writes to STDIN pipe.
+sub run_cpr_query_with_writer {
+    my ($writer_cb) = @_;
+    pipe(my $in_r, my $in_w) or die "pipe failed: $!";
+    my $ppid = $$;
+    my $pid = fork();
+    die "fork failed: $!" unless defined $pid;
+    if ($pid == 0) {
+        close $in_r;
+        $writer_cb->($in_w, $ppid);
+        close $in_w;
+        POSIX::_exit(0);
+    }
+    close $in_w;
+
+    open my $saved_in,  '<&', \*STDIN  or die "Cannot dup STDIN: $!";
+    open my $saved_out, '>&', \*STDOUT or die "Cannot dup STDOUT: $!";
+    my @pending;
+    my ($row, $col, $err);
+    eval {
+        open STDIN,  '<&', $in_r                or die "Cannot redirect STDIN: $!";
+        open STDOUT, '>',  File::Spec->devnull() or die "Cannot redirect STDOUT: $!";
+        ($row, $col) = _query_cursor_pos(\@pending);
+    };
+    $err = $@;
+    open STDIN,  '<&', $saved_in  or die "Cannot restore STDIN: $!";
+    open STDOUT, '>&', $saved_out or die "Cannot restore STDOUT: $!";
+    close $saved_in;
+    close $saved_out;
+    close $in_r;
+    waitpid($pid, 0);
+    die $err if $err;
+    return ($row, $col, \@pending);
+}
+
+subtest '_query_cursor_pos succeeds when CPR reply is delayed by ~380 ms' => sub {
+    my ($row, $col, $pending) = run_cpr_query_with_writer(sub {
+        my ($w) = @_;
+        select(undef, undef, undef, 0.38);
+        syswrite($w, "\x1b[18;42R");
+    });
+
+    is($row, 18, 'returns row 18 after ~380 ms CPR delay');
+    is($col, 42, 'returns col 42 after ~380 ms CPR delay');
+    is_deeply($pending, [], 'leaves no stray bytes in pending buffer');
+};
+
+subtest '_query_cursor_pos retries select() on EINTR before CPR reply arrives' => sub {
+    my $sig_count = 0;
+    my $sigset = POSIX::SigSet->new();
+    my $new_act = POSIX::SigAction->new(sub { $sig_count++; }, $sigset, 0);
+    my $old_act = POSIX::SigAction->new();
+    POSIX::sigaction(POSIX::SIGUSR1(), $new_act, $old_act);
+
+    my ($row, $col, $pending);
+    eval {
+        ($row, $col, $pending) = run_cpr_query_with_writer(sub {
+            my ($w, $ppid) = @_;
+            select(undef, undef, undef, 0.05);
+            kill 'USR1', $ppid;
+            select(undef, undef, undef, 0.05);
+            syswrite($w, "\x1b[14;9R");
+        });
+    };
+    my $err = $@;
+    POSIX::sigaction(POSIX::SIGUSR1(), $old_act);
+    die $err if $err;
+
+    ok($sig_count >= 1, 'SIGUSR1 was delivered during select()');
+    is($row, 14, 'returns row 14 after EINTR retry');
+    is($col, 9,  'returns col 9 after EINTR retry');
+    is_deeply($pending, [], 'leaves no stray bytes in pending buffer');
+};
+
 done_testing();
