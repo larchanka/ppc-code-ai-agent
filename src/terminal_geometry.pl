@@ -136,6 +136,32 @@
         return $num eq '' ? undef : $num + 0;
     }
 
+    sub _wait_cpr_stdin {
+        my ($fd, $deadline, $retries_ref) = @_;
+        while (1) {
+            my $remain = $deadline - _hires_time();
+            return 0 if $remain <= 0;
+            my $rin = '';
+            vec($rin, $fd, 1) = 1;
+            my $nfound = select(my $rout = $rin, undef, undef, $remain);
+            return 1 if defined $nfound && $nfound > 0;
+            return 0 if defined $nfound && $nfound == 0;
+            return 0 unless $! == POSIX::EINTR() && $$retries_ref-- > 0;
+        }
+    }
+
+    sub _read_cpr_raw_byte {
+        my ($fd, $deadline) = @_;
+        my $retries = 100;
+        while (_wait_cpr_stdin($fd, $deadline, \$retries)) {
+            my $ch;
+            my $n = sysread(STDIN, $ch, 1);
+            return $ch if defined $n && $n > 0;
+            return undef if defined $n || $! != POSIX::EINTR() || $retries-- <= 0;
+        }
+        return undef;
+    }
+
     # Directly query terminal for current cursor position (1-based row, col) via CPR
     # (\x1b[6n -> terminal replies \x1b[<row>;<col>R, a standard VT100 feature).
     # Always wait with a timeout to prevent hanging on unresponsive/broken environments
@@ -149,20 +175,12 @@
     sub _query_cursor_pos {
         my ($pending_ref) = @_;
         print "\x1b[6n";
-        my $deadline = _hires_time() + 0.35;
+        my $deadline = _hires_time() + 0.6;
+        my $fd = fileno(STDIN);
         my @consumed;
 
         my $read_raw = sub {
-            my $remain = $_has_time_hires ? ($deadline - _hires_time()) : 0.15;
-            return undef if $_has_time_hires && $remain <= 0;
-            $remain = 0.05 if $remain <= 0;
-            my $rin = '';
-            vec($rin, fileno(STDIN), 1) = 1;
-            my $nfound = select(my $rout = $rin, undef, undef, $remain);
-            return undef unless defined $nfound && $nfound > 0;
-            my $ch;
-            my $n = sysread(STDIN, $ch, 1);
-            return (defined $n && $n > 0) ? $ch : undef;
+            return defined($fd) ? _read_cpr_raw_byte($fd, $deadline) : undef;
         };
         my $give_up = sub {
             unshift @$pending_ref, @consumed;
