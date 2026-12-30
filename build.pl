@@ -41,6 +41,7 @@ my @MODULES = (
     'src/mcp_exec.pl',
     'src/mcp.pl',
     'src/terminal_geometry.pl',
+    'src/terminal_keys.pl',
     'src/terminal.pl',
     'src/markdown_table.pl',
     'src/markdown.pl',

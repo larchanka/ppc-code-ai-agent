@@ -399,42 +399,6 @@
         return $best_off;
     }
 
-    my %_KITTY_KEY_MAP = (
-        '13:1'  => 'submit',
-        '13:2'  => 'newline',
-        '13:3'  => 'newline',
-        '13:5'  => 'newline',
-        '99:5'  => 'ctrl_c',
-        '100:5' => 'ctrl_d',
-        '27:1'  => 'esc',
-        '127:1' => 'backspace',
-        '8:1'   => 'backspace',
-    );
-
-    sub _decode_kitty_u {
-        my ($params) = @_;
-        return 'ignore' unless $params =~ /^(\d+)(?::\d+)*(?:;(\d+)(?::(\d+))?)?$/;
-        my $code  = $1 + 0;
-        my $mod   = defined $2 ? ($2 + 0) : 1;
-        my $event = defined $3 ? ($3 + 0) : 1;
-        return 'ignore' if $event == 3;
-        my $action = $_KITTY_KEY_MAP{"$code:$mod"};
-        return defined $action ? $action : 'ignore';
-    }
-
-    # Decode extended CSI keyboard sequences (Kitty CSI-u, xterm modifyOtherKeys, Delete).
-    sub _decode_csi_key {
-        my ($params, $final) = @_;
-        return 'ignore' unless defined $params && defined $final;
-        if ($final eq '~') {
-            return 'delete'  if $params eq '3';
-            return 'newline' if $params =~ /^27;(?:2|3|5);13$/;
-            return 'ignore';
-        }
-        return _decode_kitty_u($params) if $final eq 'u';
-        return 'ignore';
-    }
-
     sub _can_use_extended_keys {
         my ($is_tty, $is_legacy_darwin) = @_;
         $is_tty = (-t STDIN && -t STDOUT) ? 1 : 0 unless defined $is_tty;
