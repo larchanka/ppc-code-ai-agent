@@ -350,3 +350,37 @@
         return (0);
     }
 }
+
+sub show_keys {
+    my ($out_fh) = @_;
+    $out_fh ||= \*STDOUT;
+    print $out_fh "\nKeyboard shortcuts:\n";
+    print $out_fh "  Navigation:\n";
+    print $out_fh "    Ctrl-A / Home          - Start of current line\n";
+    print $out_fh "    Ctrl-E / End           - End of current line\n";
+    print $out_fh "    Ctrl-B / Left          - Move back one character\n";
+    print $out_fh "    Ctrl-F / Right         - Move forward one character\n";
+    print $out_fh "    Alt-B / Ctrl/Alt-Left  - Move back one word\n";
+    print $out_fh "    Alt-F / Ctrl/Alt-Right - Move forward one word\n";
+    print $out_fh "    Ctrl-P / Up            - Previous line or history entry\n";
+    print $out_fh "    Ctrl-N / Down          - Next line or history entry\n";
+    print $out_fh "\n  Editing & Kill-Ring:\n";
+    print $out_fh "    Backspace / Delete     - Delete previous / next character\n";
+    print $out_fh "    Ctrl-W                 - Delete previous whitespace-delimited word\n";
+    print $out_fh "    Alt-Backspace          - Delete previous alphanumeric word\n";
+    print $out_fh "    Alt-D                  - Delete next word\n";
+    print $out_fh "    Ctrl-K                 - Kill to end of current line\n";
+    print $out_fh "    Ctrl-U                 - Kill to start of current line\n";
+    print $out_fh "    Ctrl-Y                 - Yank (paste) last killed text\n";
+    print $out_fh "    Ctrl-T                 - Transpose two characters\n";
+    print $out_fh "\n  Input & Session:\n";
+    print $out_fh "    Enter                  - Submit prompt\n";
+    print $out_fh "    Shift/Alt/Ctrl+Enter   - Insert newline (multiline input)\n";
+    print $out_fh "    Ctrl-L                 - Clear screen and redraw prompt\n";
+    print $out_fh "    Ctrl-C                 - Cancel / clear current input\n";
+    print $out_fh "    Ctrl-D                 - Exit when input is empty\n";
+    print $out_fh "    Esc Esc                - Interrupt active request\n";
+    print $out_fh "\n  Menus (/models, /sessions):\n";
+    print $out_fh "    Up/Down, 0-9           - Move selection or jump by number\n";
+    print $out_fh "    Enter / Esc, Ctrl-C    - Confirm / cancel\n";
+}

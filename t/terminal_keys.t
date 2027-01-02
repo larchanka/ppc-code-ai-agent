@@ -310,4 +310,27 @@ subtest 'Slice 7: Ctrl-T transposes two UTF-8 characters around cursor' => sub {
     is($kitty_t, 'yx', 'Kitty Ctrl-T transposes characters');
 };
 
+# ==================================================================
+# 10. show_keys and show_help documentation
+# ==================================================================
+subtest 'show_keys and show_help document shortcuts and /exit' => sub {
+    my $keys_out = '';
+    open(my $kfh, '>', \$keys_out) or die $!;
+    show_keys($kfh);
+    close($kfh);
+    like($keys_out, qr/Ctrl-A \/ Home/,   'show_keys documents Ctrl-A / Home');
+    like($keys_out, qr/Ctrl-K/,          'show_keys documents Ctrl-K');
+    like($keys_out, qr/Ctrl-Y/,          'show_keys documents Ctrl-Y');
+    like($keys_out, qr/Ctrl-L/,          'show_keys documents Ctrl-L');
+    like($keys_out, qr/Esc Esc/,         'show_keys documents Esc Esc');
+
+    my $help_out = '';
+    open(my $hfh, '>', \$help_out) or die $!;
+    show_help($hfh);
+    close($hfh);
+    like($help_out, qr{^\s*/keys\b}m,   'show_help documents /keys');
+    like($help_out, qr{^\s*/exit\b}m,   'show_help documents /exit with leading slash');
+    like($help_out, qr{/quit\b},         'show_help mentions /quit alias');
+};
+
 done_testing();

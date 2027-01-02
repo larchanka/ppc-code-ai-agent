@@ -368,12 +368,10 @@ while (1) {
     if ($is_trigger) { execute_user_turn(get_current_session(), $input); next; }
     $input = decode('UTF-8', $input, FB_DEFAULT);
     next if $input eq '';
-    last if $input eq 'exit' || $input eq '/exit';
+    last if $input eq 'exit' || $input eq '/exit' || $input eq '/quit';
 
-    if ($input eq '/help') {
-        show_help();
-        next;
-    }
+    if ($input eq '/help') { show_help(); next; }
+    if ($input eq '/keys') { show_keys(); next; }
 
     if ($input eq '/new') {
         handle_new_command();
