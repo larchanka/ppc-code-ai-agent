@@ -177,62 +177,6 @@
         _editor_redraw($st);
     }
 
-    sub _act_submit {
-        my ($st) = @_;
-        _editor_finish_line($st);
-        return (1, $st->{buf});
-    }
-
-    sub _act_ctrl_c {
-        my ($st) = @_;
-        _editor_finish_line($st);
-        return (1, '');
-    }
-
-    sub _act_ctrl_d {
-        my ($st) = @_;
-        return (0) unless $st->{buf} eq '';
-        print $COLOR_RESET if $st->{color};
-        return (1, undef);
-    }
-
-    sub _act_newline {
-        my ($st) = @_;
-        substr($st->{buf}, $st->{pos}, 0) = "\n";
-        $st->{pos} += 1;
-        _editor_redraw($st);
-        return (0);
-    }
-
-    sub _act_backspace {
-        my ($st) = @_;
-        return (0) unless $st->{pos} > 0;
-        my $s = _utf8_prev_pos($st->{buf}, $st->{pos});
-        substr($st->{buf}, $s, $st->{pos} - $s, '');
-        $st->{pos} = $s;
-        _editor_redraw($st);
-        return (0);
-    }
-
-    sub _act_delete {
-        my ($st) = @_;
-        return (0) unless $st->{pos} < length($st->{buf});
-        substr($st->{buf}, $st->{pos}, _utf8_char_len(substr($st->{buf}, $st->{pos}, 1)), '');
-        _editor_redraw($st);
-        return (0);
-    }
-
-    sub _act_esc {
-        my ($st, $was_esc) = @_;
-        if ($was_esc && is_interrupt_watch_active()) {
-            trigger_interrupt();
-            print $COLOR_RESET if $st->{color};
-            return (1, undef);
-        }
-        $st->{prev_esc} = 1;
-        return (0);
-    }
-
     my %_EDITOR_ACTIONS = (
         submit    => \&_act_submit,
         ctrl_c    => \&_act_ctrl_c,
@@ -241,12 +185,40 @@
         backspace => \&_act_backspace,
         delete    => \&_act_delete,
         esc       => \&_act_esc,
+        home           => \&_act_home,
+        end            => \&_act_end,
+        left           => \&_act_left,
+        right          => \&_act_right,
+        up             => \&_act_up,
+        down           => \&_act_down,
+        kill_to_end    => \&_act_kill_to_end,
+        kill_to_start  => \&_act_kill_to_start,
+        kill_word_back => \&_act_kill_word_back,
+        yank           => \&_act_yank,
+        clear_screen   => \&_act_clear_screen,
+        word_left       => \&_act_word_left,
+        word_right      => \&_act_word_right,
+        kill_alnum_back => \&_act_kill_alnum_back,
+        kill_word_fwd   => \&_act_kill_word_fwd,
+        transpose       => \&_act_transpose,
     );
 
     my %_RAW_BYTE_ACTION = (
+        1   => 'home',
+        2   => 'left',
         3   => 'ctrl_c',
         4   => 'ctrl_d',
+        5   => 'end',
+        6   => 'right',
         8   => 'backspace',
+        11  => 'kill_to_end',
+        12  => 'clear_screen',
+        14  => 'down',
+        16  => 'up',
+        20  => 'transpose',
+        21  => 'kill_to_start',
+        23  => 'kill_word_back',
+        25  => 'yank',
         127 => 'backspace',
     );
 
@@ -268,26 +240,27 @@
     }
 
     sub _editor_handle_csi {
-        my ($st, $was_esc, $history_ref) = @_;
+        my ($st, $was_esc) = @_;
         my $c3 = _editor_read_byte($st);
         return (0) unless defined $c3;
-        if ($c3 eq 'C' || $c3 eq 'D') {
-            _editor_move_horizontal($st, ($c3 eq 'C' ? 1 : -1));
-        } elsif ($c3 eq 'A' || $c3 eq 'B') {
-            _editor_move_vertical($st, ($c3 eq 'A' ? -1 : 1), $history_ref);
-        } elsif ($c3 =~ /[0-9;:]/) {
+        my $nav = _nav_final_action($c3);
+        return _editor_apply_action($st, $nav, $was_esc) if defined $nav;
+        if ($c3 =~ /[0-9;:]/) {
             return _editor_apply_action($st, _editor_read_csi($st, $c3), $was_esc);
         }
         return (0);
     }
 
     sub _editor_handle_escape {
-        my ($st, $was_esc, $history_ref) = @_;
+        my ($st, $was_esc) = @_;
         my $c2 = _editor_read_byte($st);
         return (0) unless defined $c2;
         return _editor_apply_action($st, 'newline', $was_esc) if $c2 eq "\r" || $c2 eq "\n";
         return _editor_apply_action($st, 'esc', 1) if $c2 eq "\x1b" && is_interrupt_watch_active();
-        return _editor_handle_csi($st, $was_esc, $history_ref) if $c2 eq '[';
+        return _editor_handle_csi($st, $was_esc) if $c2 eq '[';
+        return _editor_handle_ss3($st, $was_esc) if $c2 eq 'O';
+        my $esc_act = _escape_char_action($c2);
+        return _editor_apply_action($st, $esc_act, $was_esc) if defined $esc_act;
         return (0);
     }
 
@@ -348,6 +321,7 @@
             rows_used => $init_row + 1, cursor_row => $init_row, pending => $pending_ref,
             last_was_lnext => 0, prev_esc => 0,
             allow_trigger => ($allow_trigger ? 1 : 0), triggered_prompt => undef,
+            history => \@HISTORY, kill_ring => '',
         };
     }
 
@@ -361,7 +335,7 @@
         if (defined $_RAW_BYTE_ACTION{$b}) {
             return _editor_apply_action($st, $_RAW_BYTE_ACTION{$b}, $was_esc);
         }
-        return _editor_handle_escape($st, $was_esc, \@HISTORY) if $b == 27;
+        return _editor_handle_escape($st, $was_esc) if $b == 27;
         _editor_insert_char($st, $ch);
         return (0);
     }
